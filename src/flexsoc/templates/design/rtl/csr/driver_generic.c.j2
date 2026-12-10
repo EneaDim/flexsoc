@@ -1,0 +1,24 @@
+/* FlexSoC generated register-level driver. The hardware address map is
+ * supplied by the integrator, not embedded in this source file.
+ */
+#include "<<: bank :>>.h"
+
+void <<: bank :>>_init(<<: bank :>>_device_t *device, uintptr_t base)
+{
+    /* Do not touch the hardware: reset/configuration is device-specific. */
+    device->base = base;
+}
+
+uint32_t <<: bank :>>_read32(const <<: bank :>>_device_t *device, uintptr_t offset)
+{
+    /* A read may clear or consume status. Do not read merely to inspect
+     * a register with side effects. Platform ordering is the caller's duty. */
+    return *(volatile const uint32_t *)(device->base + offset);
+}
+
+void <<: bank :>>_write32(const <<: bank :>>_device_t *device, uintptr_t offset, uint32_t value)
+{
+    /* One raw write. For W1C, use only the intended clear mask; never assume
+     * the previous register value can safely be written back. */
+    *(volatile uint32_t *)(device->base + offset) = value;
+}

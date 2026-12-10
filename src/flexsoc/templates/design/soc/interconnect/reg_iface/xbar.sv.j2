@@ -1,0 +1,59 @@
+// FlexSoC generated RegIface fabric using PULP register_interface/common_cells.
+module xbar_<<: xbar :>> (
+  input logic <<: clock :>>,
+  input logic <<: reset :>>,
+<<% for node in nodes %>>  <<: 'input' if node.role == 'host' else 'output' :>> reg_<<: xbar :>>_pkg::reg_req_t reg_<<: node.name :>>_<<: 'i' if node.role == 'host' else 'o' :>>,
+  <<: 'output' if node.role == 'host' else 'input' :>> reg_<<: xbar :>>_pkg::reg_rsp_t reg_<<: node.name :>>_<<: 'o' if node.role == 'host' else 'i' :>><<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>);
+  import reg_<<: xbar :>>_pkg::*;
+
+<<% for host in hosts %>><<% set h = host.node.name %>><<% set n = host.targets|length %>>  reg_req_t s1n_<<: h :>>_us_req;
+  reg_rsp_t s1n_<<: h :>>_us_rsp;
+  reg_req_t [<<: n :>>:0] s1n_<<: h :>>_ds_req;
+  reg_rsp_t [<<: n :>>:0] s1n_<<: h :>>_ds_rsp;
+  logic [<<: host.select_width - 1 :>>:0] dev_sel_<<: h :>>;
+<<% if host.node.pipeline %>>  reg_cut #(.req_t(reg_req_t), .rsp_t(reg_rsp_t)) cut_<<: h :>> (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>),
+    .src_req_i(reg_<<: h :>>_i), .src_rsp_o(reg_<<: h :>>_o),
+    .dst_req_o(s1n_<<: h :>>_us_req), .dst_rsp_i(s1n_<<: h :>>_us_rsp)
+  );
+<<% else %>>  assign s1n_<<: h :>>_us_req = reg_<<: h :>>_i;
+  assign reg_<<: h :>>_o = s1n_<<: h :>>_us_rsp;
+<<% endif %>>  // Decode only the destinations accessible to this host, plus a local error target.
+  addr_decode #(.NoIndices(<<: n + 1 :>>), .NoRules(<<: host.rules|length :>>),
+                .addr_t(decode_addr_t), .rule_t(rule_t)) u_decode_<<: h :>> (
+    .addr_i({1'b0, s1n_<<: h :>>_us_req.addr}), .addr_map_i(ADDR_MAP_<<: h|upper :>>),
+    .idx_o(dev_sel_<<: h :>>), .dec_valid_o(), .dec_error_o(),
+    .en_default_idx_i(1'b1), .default_idx_i(<<: host.select_width :>>'d<<: n :>>)
+  );
+  reg_demux #(.NoPorts(<<: n + 1 :>>), .req_t(reg_req_t), .rsp_t(reg_rsp_t)) s1n_<<: h :>> (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>), .in_select_i(dev_sel_<<: h :>>),
+    .in_req_i(s1n_<<: h :>>_us_req), .in_rsp_o(s1n_<<: h :>>_us_rsp),
+    .out_req_o(s1n_<<: h :>>_ds_req), .out_rsp_i(s1n_<<: h :>>_ds_rsp)
+  );
+  reg_err_slv #(.DW(32), .ERR_VAL(32'hffffffff), .req_t(reg_req_t), .rsp_t(reg_rsp_t)) err_<<: h :>> (
+    .req_i(s1n_<<: h :>>_ds_req[<<: n :>>]), .rsp_o(s1n_<<: h :>>_ds_rsp[<<: n :>>])
+  );
+
+<<% endfor %>><<% for device in devices %>><<% set d = device.node.name %>><<% set n = device.inputs|length %>>  reg_req_t sm1_<<: d :>>_ds_req;
+  reg_rsp_t sm1_<<: d :>>_ds_rsp;
+<<% if n > 1 %>>  reg_req_t [<<: n - 1 :>>:0] sm1_<<: d :>>_us_req;
+  reg_rsp_t [<<: n - 1 :>>:0] sm1_<<: d :>>_us_rsp;
+<<% for h, index in device.inputs %>>  assign sm1_<<: d :>>_us_req[<<: loop.index0 :>>] = s1n_<<: h :>>_ds_req[<<: index :>>];
+  assign s1n_<<: h :>>_ds_rsp[<<: index :>>] = sm1_<<: d :>>_us_rsp[<<: loop.index0 :>>];
+<<% endfor %>>  reg_mux #(.NoPorts(<<: n :>>), .AW(32), .DW(32), .req_t(reg_req_t), .rsp_t(reg_rsp_t)) sm1_<<: d :>> (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>),
+    .in_req_i(sm1_<<: d :>>_us_req), .in_rsp_o(sm1_<<: d :>>_us_rsp),
+    .out_req_o(sm1_<<: d :>>_ds_req), .out_rsp_i(sm1_<<: d :>>_ds_rsp)
+  );
+<<% else %>><<% set h, index = device.inputs[0] %>>  assign sm1_<<: d :>>_ds_req = s1n_<<: h :>>_ds_req[<<: index :>>];
+  assign s1n_<<: h :>>_ds_rsp[<<: index :>>] = sm1_<<: d :>>_ds_rsp;
+<<% endif %>><<% if device.node.pipeline %>>  reg_cut #(.req_t(reg_req_t), .rsp_t(reg_rsp_t)) cut_<<: d :>> (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>),
+    .src_req_i(sm1_<<: d :>>_ds_req), .src_rsp_o(sm1_<<: d :>>_ds_rsp),
+    .dst_req_o(reg_<<: d :>>_o), .dst_rsp_i(reg_<<: d :>>_i)
+  );
+<<% else %>>  assign reg_<<: d :>>_o = sm1_<<: d :>>_ds_req;
+  assign sm1_<<: d :>>_ds_rsp = reg_<<: d :>>_i;
+<<% endif %>>
+<<% endfor %>>endmodule

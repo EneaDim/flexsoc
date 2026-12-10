@@ -1,0 +1,166 @@
+{
+  "name": "demo_adc",
+  "human_name": "demo_adc",
+  "one_line_desc": "ADC-domain source selection and loss accounting.",
+  "one_paragraph_desc": "ADC-domain source selection and loss accounting.",
+  "cip_id": "1",
+  "design_spec": "",
+  "dv_doc": "",
+  "hw_checklist": "",
+  "sw_checklist": "",
+  "revisions": [
+    {
+      "version": "1.0.0",
+      "life_stage": "L0",
+      "design_stage": "D0",
+      "verification_stage": "V0",
+      "commit_id": "",
+      "notes": "DSP candidate."
+    }
+  ],
+  "clocking": [
+    {
+      "clock": "clk_i",
+      "reset": "rst_ni"
+    }
+  ],
+  "bus_interfaces": [
+    {
+      "protocol": "reg_iface",
+      "direction": "device"
+    }
+  ],
+  "regwidth": "32",
+  "registers": [
+    {
+      "name": "CTRL",
+      "desc": "Shadow frontend source and enable.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "EN",
+          "bits": "0",
+          "desc": "Shadow frontend source and enable.",
+          "resval": "1"
+        },
+        {
+          "name": "LOOPBACK",
+          "bits": "1",
+          "desc": "Shadow frontend source and enable.",
+          "resval": "0"
+        }
+      ]
+    },
+    {
+      "name": "COMMAND",
+      "desc": "Commit source once per coordinated reset epoch.",
+      "swaccess": "wo",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "COMMIT",
+          "bits": "0",
+          "desc": "Commit source once per coordinated reset epoch.",
+          "resval": "0"
+        }
+      ],
+      "hwqe": "true",
+      "hwext": "true"
+    },
+    {
+      "name": "STATUS",
+      "desc": "Active frontend configuration and sticky fault flags.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "CONFIGURED",
+          "bits": "0",
+          "desc": "Active frontend configuration and sticky fault flags."
+        },
+        {
+          "name": "OVERFLOW",
+          "bits": "1",
+          "desc": "Active frontend configuration and sticky fault flags."
+        },
+        {
+          "name": "ERROR",
+          "bits": "2",
+          "desc": "Active frontend configuration and sticky fault flags."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "ADC_SAMPLE_COUNT",
+      "desc": "Selected ADC samples presented, including dropped samples.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Selected ADC samples presented, including dropped samples."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "TX_SAMPLE_COUNT",
+      "desc": "Accepted TX loopback samples in ADC domain.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Accepted TX loopback samples in ADC domain."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "DROPPED_SAMPLES",
+      "desc": "Selected ADC samples discarded due to loss or stopped faulted epoch.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Selected ADC samples discarded due to loss or stopped faulted epoch."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "TX_FIFO_DEPTH",
+      "desc": "TX FIFO readable words in ADC domain.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "TX FIFO readable words in ADC domain."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "DSP_FIFO_DEPTH",
+      "desc": "DSP FIFO written words in ADC domain.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "DSP FIFO written words in ADC domain."
+        }
+      ],
+      "hwext": "true"
+    }
+  ]
+}

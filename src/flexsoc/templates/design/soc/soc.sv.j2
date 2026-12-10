@@ -1,16 +1,22 @@
-module soc #(
-  parameter string SramInitFile = ""
-) (
-  // Clock and reset.
-  input  logic clk_i,
-  input  logic rst_ni<<% if port_declarations %>>,
-  // I/O
-<<: port_declarations :>><<% endif %>>
-);
+// FlexSoC generated SoC top. Edit soc.hjson and xbar.hjson, not this file.
+<<% if axi_full|default(false) %>>`include "axi/typedef.svh"
+<<% endif %>>// Module interface: external ports resolve from the accepted component bindings.
+module <<: top :>> (
+  input logic <<: clock :>>,
+  input logic <<: reset :>><<% if ports %>>,<<% endif %>>
+<<% for port, info in ports.items() %>>  <<: 'input' if info.direction == 'In' else 'output' :>> logic<<% if info.width > 1 or (axi_full|default(false) and port.endswith(("id", "user"))) %>> [<<: info.width - 1 :>>:0]<<% endif %>> <<: port :>><<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>);
 
-<<: defaults :>>
-<<: tl_signals :>>
-<<: xbar :>>
-<<: module_instances :>>
+  // Native request/response wires are independent of the selected fabric.
+<<% for signal, datatype in (native_signals|default({})).items() %>>  <<: datatype :>> <<: signal :>>;
+<<% endfor %>>
+  // Protocol-specific fabric, memory adapters and device connections.
+<<% block fabric %>><<% endblock %>>
+  // Host adapters and component instances share the same port/parameter binding across fabrics.
+<<% for instance in instances %>>  <<: instance.module :>><<% if instance.parameters %>> #(
+<<% for parameter, value in instance.parameters.items() %>>    .<<: parameter :>>(<<: value :>>)<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>  )<<% endif %>> u_<<: instance.name :>> (
+<<% for port, signal in instance.wiring.items() %>>    .<<: port :>>(<<: signal :>>)<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>  );
 
-endmodule
+<<% endfor %>>endmodule

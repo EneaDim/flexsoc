@@ -1,0 +1,27 @@
+// FlexSoC register interface: reg_iface.
+// Direct register request/response transport; no protocol conversion.
+// All ports belong to the bank clock/reset domain. No CDC is inserted.
+// The generated register core owns access permissions and field side effects.
+module <<: block :>>_reg_top
+  import <<: block :>>_reg_pkg::*;
+(
+  input logic clk_i,
+  input logic rst_ni,
+  input reg_req_t reg_req_i,
+  output reg_rsp_t reg_rsp_o,
+  output <<: block :>>_reg2hw_t reg2hw,
+  input <<: block :>>_hw2reg_t hw2reg,
+  input logic devmode_i
+);
+
+  <<: block :>>_reg_core u_reg_core (
+    .clk_i(clk_i),
+    .rst_ni(rst_ni),
+    .reg_req_i(reg_req_i),
+    .reg_rsp_o(reg_rsp_o),
+    .reg2hw(reg2hw),
+    .hw2reg(hw2reg),
+    .devmode_i(devmode_i)
+  );
+
+endmodule : <<: block :>>_reg_top

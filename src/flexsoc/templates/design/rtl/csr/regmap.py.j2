@@ -1,0 +1,219 @@
+"""Generated Python CSR map and asynchronous register access for <<: top :>>.
+
+HJSON source(s): <<: source_names :>>.
+All accesses are bank-relative and 32-bit. The supplied bus owns protocol,
+ordering and instance address. Field writes construct a complete value from
+reset defaults; they do not preserve live fields or perform read-modify-write.
+For side-effect registers use an explicit value/mask justified by the spec.
+Regenerate with ``fx csr --py --force``. Behavioral code belongs in
+``<<: top :>>_model.py`` and test scenarios belong in ``<<: top :>>_tests.py``.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+TOP = <<: top_repr :>>
+PRIMARY_DOMAIN = <<: primary_domain_repr :>>
+
+
+@dataclass(frozen=True)
+class Field:
+    """One HJSON field, including access semantics and bit encoding."""
+
+    name: str
+    lsb: int
+    msb: int
+    swaccess: str
+    hwaccess: str
+    reset: int | None = None
+
+    @property
+    def width(self) -> int:
+        return self.msb - self.lsb + 1
+
+    @property
+    def mask(self) -> int:
+        return ((1 << self.width) - 1) << self.lsb
+
+    @property
+    def readable(self) -> bool:
+        return self.swaccess in <<: readable_repr :>>
+
+    @property
+    def writable(self) -> bool:
+        return self.swaccess in <<: writable_repr :>>
+
+    def encode(self, value: int) -> int:
+        if not 0 <= value < (1 << self.width):
+            raise ValueError(
+                f"value {value} does not fit {self.width}-bit field {self.name}"
+            )
+        return (value << self.lsb) & self.mask
+
+    def decode(self, register_value: int) -> int:
+        return (register_value & self.mask) >> self.lsb
+
+
+@dataclass(frozen=True)
+class Register:
+    """Metadata and value construction for a bank-relative register."""
+
+    domain: str
+    name: str
+    offset: int
+    reset: int
+    mask: int
+    fields: tuple[Field, ...]
+
+    @property
+    def path(self) -> str:
+        return f"{self.domain}.{self.name}"
+
+    @property
+    def readable(self) -> bool:
+        return any(item.readable for item in self.fields)
+
+    @property
+    def writable(self) -> bool:
+        return any(item.writable for item in self.fields)
+
+    def field(self, name: str) -> Field:
+        key = name.upper()
+        for item in self.fields:
+            if item.name == key:
+                return item
+        known = ", ".join(item.name for item in self.fields)
+        raise KeyError(f"unknown field {self.path}.{name}; known: {known}")
+
+    def __call__(self, **values: int) -> int:
+        """Build a complete value from reset defaults; never read current state."""
+
+        result = self.reset & 0xFFFF_FFFF
+        for name, value in values.items():
+            item = self.field(name)
+            result = (result & ~item.mask) | item.encode(value)
+        return result & 0xFFFF_FFFF
+
+    def fields_mask(self, *names: str) -> int:
+        """Return the bit mask covering the selected HJSON fields."""
+
+        result = 0
+        for name in names:
+            result |= self.field(name).mask
+        return result & 0xFFFF_FFFF
+
+    def _value(self, value: int | None, fields: dict[str, int]) -> int:
+        if value is not None and fields:
+            raise ValueError(
+                f"pass either a raw value or field values for {self.path}, not both"
+            )
+        return self(**fields) if value is None else value & 0xFFFF_FFFF
+
+
+
+@dataclass(frozen=True)
+class RegisterDomain:
+    name: str
+    registers: tuple[Register, ...]
+
+    def reg(self, name: str) -> Register:
+        key = name.upper()
+        for item in self.registers:
+            if item.name == key:
+                return item
+        known = ", ".join(item.name for item in self.registers)
+        raise KeyError(f"unknown register {self.name}.{name}; known: {known}")
+
+    def has(self, name: str) -> bool:
+        key = name.upper()
+        return any(item.name == key for item in self.registers)
+
+    def __getattr__(self, name: str) -> Register:
+        try:
+            return self.reg(name)
+        except KeyError as exc:
+            raise AttributeError(name) from exc
+
+    @property
+    def readable(self) -> tuple[Register, ...]:
+        return tuple(item for item in self.registers if item.readable)
+
+    @property
+    def writable(self) -> tuple[Register, ...]:
+        return tuple(item for item in self.registers if item.writable)
+
+    def __iter__(self):
+        return iter(self.registers)
+
+
+DOMAINS: dict[str, RegisterDomain] = {
+<<% for domain in domains %>>
+    <<: domain.name | tojson :>>: RegisterDomain(
+        name=<<: domain.name | tojson :>>,
+        registers=(
+<<% for register in domain.registers %>>
+            Register(
+                domain=<<: domain.name | tojson :>>,
+                name=<<: register.name | tojson :>>,
+                offset=<<: register.offset :>>,
+                reset=<<: register.reset :>>,
+                mask=<<: register.mask :>>,
+                fields=(
+<<% for field in register.fields %>>
+                    Field(name=<<: field.name | tojson :>>,
+                          lsb=<<: field.lsb :>>, msb=<<: field.msb :>>,
+                          swaccess=<<: field.swaccess | tojson :>>,
+                          hwaccess=<<: field.hwaccess | tojson :>>,
+                          reset=<<: field.reset :>>),
+<<% endfor %>>
+                ),
+            ),
+<<% endfor %>>
+        ),
+    ),
+<<% endfor %>>
+}
+PRIMARY = DOMAINS[PRIMARY_DOMAIN]
+
+
+def domain(name: str) -> RegisterDomain:
+    """Return one generated register domain by its HJSON/clock name."""
+
+    try:
+        return DOMAINS[name]
+    except KeyError as exc:
+        known = ", ".join(DOMAINS)
+        raise KeyError(f"unknown {TOP} register domain {name!r}; known: {known}") from exc
+
+
+_lookup_domain = domain
+
+class CSR:
+    """Access one HJSON register bank using an injected asynchronous bus."""
+
+    def __init__(self, bus, *, domain: str | None = None):
+        """Select the register bank without binding to a simulator or protocol."""
+        self.bus = bus
+        self.bank = _lookup_domain(domain or PRIMARY_DOMAIN)
+
+    async def write(self, name: str, value: int | None = None, **fields: int) -> None:
+        """Write a complete value; field overrides start from reset, not live state."""
+        register = getattr(self.bank, name.upper())
+        if not register.writable:
+            raise ValueError(f"register {register.path} is not writable")
+        if any(not register.field(field).writable for field in fields):
+            raise ValueError(f"register {register.path} includes a non-writable field")
+        await self.bus.write(register.offset, register._value(value, fields))
+
+    async def read(self, name: str) -> int:
+        """Read one software-readable register via the supplied master."""
+        register = getattr(self.bank, name.upper())
+        if not register.readable:
+            raise ValueError(f"register {register.path} is not readable")
+        return await self.bus.read(register.offset)
+
+    async def expect(self, name: str, expected: int, mask: int = 0xFFFFFFFF) -> None:
+        """Check a register readback without hiding an unexpected response."""
+        actual = await self.read(name)
+        if (actual & mask) != (expected & mask):
+            raise AssertionError(f"{name}: got {actual:#010x}, expected {expected:#010x}")

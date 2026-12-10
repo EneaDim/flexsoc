@@ -1,0 +1,39 @@
+<<% extends "design/soc/soc.sv.j2" %>>
+<<% block fabric %>>
+  import axi_lite_<<: xbar :>>_pkg::*;
+<<% for node in nodes %>>  axi_lite_req_t axi_<<: node.name :>>_req;
+  axi_lite_rsp_t axi_<<: node.name :>>_rsp;
+<<% endfor %>>
+<<% for device in devices %>>  <<: device.ip :>>_axi_lite_pkg::axi_lite_req_t local_<<: device.name :>>_req;
+  <<: device.ip :>>_axi_lite_pkg::axi_lite_rsp_t local_<<: device.name :>>_rsp;
+  // Decode uses the full address; the CSR bank receives its exact local offset.
+  assign local_<<: device.name :>>_req = '{aw: '{addr: axi_<<: device.node :>>_req.aw.addr[<<: device.width - 1 :>>:0],
+      prot: axi_<<: device.node :>>_req.aw.prot}, aw_valid: axi_<<: device.node :>>_req.aw_valid,
+      w: axi_<<: device.node :>>_req.w, w_valid: axi_<<: device.node :>>_req.w_valid,
+      b_ready: axi_<<: device.node :>>_req.b_ready,
+      ar: '{addr: axi_<<: device.node :>>_req.ar.addr[<<: device.width - 1 :>>:0],
+      prot: axi_<<: device.node :>>_req.ar.prot}, ar_valid: axi_<<: device.node :>>_req.ar_valid,
+      r_ready: axi_<<: device.node :>>_req.r_ready};
+  assign axi_<<: device.node :>>_rsp = local_<<: device.name :>>_rsp;
+
+<<% endfor %>>  xbar_<<: xbar :>> u_xbar_<<: xbar :>> (
+    .<<: clock :>>(<<: clock :>>), .<<: reset :>>(<<: reset :>>),
+<<% for node in nodes %>>    .axi_<<: node.name :>>_i(axi_<<: node.name :>>_<<: 'req' if node.role == 'host' else 'rsp' :>>),
+    .axi_<<: node.name :>>_o(axi_<<: node.name :>>_<<: 'rsp' if node.role == 'host' else 'req' :>>)<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>  );
+
+<<% if memories %>>  // Native PULP AXI-Lite to register bridge feeds the shared memory endpoint.
+  typedef struct packed {logic valid, write; logic [31:0] addr, wdata; logic [3:0] wstrb;} reg_req_t;
+  typedef struct packed {logic [31:0] rdata; logic error, ready;} reg_rsp_t;
+<<% for mem in memories %>>  reg_req_t reg_<<: mem.name :>>_req;
+  reg_rsp_t reg_<<: mem.name :>>_rsp;
+  axi_lite_to_reg #(
+    .ADDR_WIDTH(32), .DATA_WIDTH(32), .axi_lite_req_t(axi_lite_req_t),
+    .axi_lite_rsp_t(axi_lite_rsp_t), .reg_req_t(reg_req_t), .reg_rsp_t(reg_rsp_t)
+  ) u_mem_bridge_<<: mem.name :>> (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>),
+    .axi_lite_req_i(axi_<<: mem.name :>>_req), .axi_lite_rsp_o(axi_<<: mem.name :>>_rsp),
+    .reg_req_o(reg_<<: mem.name :>>_req), .reg_rsp_i(reg_<<: mem.name :>>_rsp)
+  );
+<<% endfor %>><<% endif %>>
+<<% endblock %>>

@@ -1,0 +1,405 @@
+<<% if target == 'csr_core' %>>
+// Generated common register-core proof. Addresses, data and HW updates are symbolic.
+module flexsoc_csr_fpv (
+  input logic clk_i,
+  input <<: block :>>_reg_pkg::reg_req_t request_i,
+  input <<: block :>>_reg_pkg::<<: block :>>_hw2reg_t hw2reg_i
+);
+  import <<: block :>>_reg_pkg::*;
+  logic rst_ni = 1'b0;
+  always @(posedge clk_i) rst_ni <= 1'b1;
+  reg_req_t req;
+  reg_rsp_t rsp;
+  <<: block :>>_reg2hw_t reg2hw;
+  always_comb begin
+    req = request_i;
+    req.valid = request_i.valid && rst_ni;
+    req.wstrb = '1;
+  end
+  wire fire = req.valid && rsp.ready;
+  <<: block :>>_reg_core dut (
+    .clk_i(clk_i), .rst_ni(rst_ni), .reg_req_i(req), .reg_rsp_o(rsp),
+    .reg2hw(reg2hw), .hw2reg(hw2reg_i), .devmode_i(1'b1), .intg_err_o()
+  );
+  // Independent address and access contract from flattened HJSON metadata.
+  logic [<<: register_count :>>-1:0] decoded_hit;
+  logic legal_access;
+  logic [DW-1:0] read_value;
+  always_comb begin
+    decoded_hit = '0;
+    legal_access = 1'b0;
+    read_value = '0;
+<<% for reg in registers %>>
+    decoded_hit[<<: reg.index :>>] = req.addr == AW'(<<: reg.offset :>>);
+<<% endfor %>>
+<<% for op in operations %>>
+    if (req.addr == AW'(<<: op.offset :>>) && req.write == 1'b<<: op.write :>>) legal_access = 1'b1;
+<<% endfor %>>
+<<% for reg in registers %>>
+    if (decoded_hit[<<: reg.index :>>]) begin
+<<% for field in reg.fields if field.readable %>>
+<<% if field.external %>>
+      read_value[<<: field.msb :>>:<<: field.lsb :>>] = <<: 'hw2reg_i.' + field.path + '.d' if field.hw_write else "'0" :>>;
+<<% elif field.constant %>>
+      read_value[<<: field.msb :>>:<<: field.lsb :>>] = <<: field.width :>>'d<<: field.reset :>>;
+<<% elif field.sw == 'rc' and field.hw_write %>>
+      read_value[<<: field.msb :>>:<<: field.lsb :>>] = hw2reg_i.<<: field.path :>>.de ?
+          hw2reg_i.<<: field.path :>>.d : dut.u_<<: field.name :>>.q;
+<<% else %>>
+      read_value[<<: field.msb :>>:<<: field.lsb :>>] = dut.u_<<: field.name :>>.q;
+<<% endif %>>
+<<% endfor %>>
+    end
+<<% endfor %>>
+  end
+  always_comb begin
+    CoreDecode_A: assert (dut.addr_hit == decoded_hit);
+    CoreReady_A: assert (!req.valid || rsp.ready);
+    CoreLegalNoError_A: assert (!(fire && legal_access) || !rsp.error);
+    CoreUnmappedError_A: assert (!(fire && !(|decoded_hit)) || rsp.error);
+    CoreReadMux_A: assert (!(fire && !req.write && (|decoded_hit)) || rsp.rdata == read_value);
+  end
+  always @(posedge clk_i) begin
+    ResetReleased_C: cover (rst_ni);
+<<% for op in operations %>>
+    <<: op.name :>>_C: cover (fire && !rsp.error && decoded_hit[<<: op.index :>>] && req.write == 1'b<<: op.write :>>);
+<<% endfor %>>
+  end
+
+  // Check field wiring and one-step state transitions independently of DUT parameters.
+  logic history_valid = 1'b0;
+  logic previous_reset_released = 1'b0;
+  always @(posedge clk_i) begin
+    history_valid <= 1'b1;
+    previous_reset_released <= rst_ni;
+  end
+<<% for reg in registers %>>
+<<% if reg.fields | selectattr('hwqe') | selectattr('hw_read') | rejectattr('external') | list %>>
+  // RegGen registers the AND of the enabled writable fields, masking read-only fields.
+  logic reg_<<: reg.index :>>_qe_expected;
+  always @(posedge clk_i) begin
+    reg_<<: reg.index :>>_qe_expected <= rst_ni
+<<% for field in reg.fields if field.writable and field.sw != 'rc' %>>
+      && ((fire && decoded_hit[<<: reg.index :>>] && req.write)<<% if field.hw_write %>> || hw2reg_i.<<: field.path :>>.de<<% endif %>>)
+<<% endfor %>>
+      ;
+  end
+<<% endif %>>
+<<% for field in reg.fields if not field.constant %>>
+  wire <<: field.name :>>_sw = <<% if field.writable %>>fire && decoded_hit[<<: reg.index :>>] && <<: '!' if field.sw == 'rc' else '' :>>req.write<<% else %>>1'b0<<% endif %>>;
+  wire [<<: field.width :>>-1:0] <<: field.name :>>_wd = <<: "'1" if field.sw == 'rc' else 'req.wdata[' + (field.msb | string) + ':' + (field.lsb | string) + ']' :>>;
+  always_comb begin
+    <<: field.name :>>_Enable_A: assert (dut.u_<<: field.name :>>.we == <<: field.name :>>_sw);
+    <<: field.name :>>_WriteData_A: assert (!<<: field.name :>>_sw || dut.u_<<: field.name :>>.wd == <<: field.name :>>_wd);
+<<% if field.hw_write %>>
+    <<: field.name :>>_HardwareData_A: assert (dut.u_<<: field.name :>>.d == hw2reg_i.<<: field.path :>>.d);
+<<% if not field.external %>>
+    <<: field.name :>>_HardwareEnable_A: assert (dut.u_<<: field.name :>>.de == hw2reg_i.<<: field.path :>>.de);
+<<% endif %>>
+<<% elif not field.external %>>
+    <<: field.name :>>_HardwareEnable_A: assert (!dut.u_<<: field.name :>>.de);
+<<% endif %>>
+<<% if field.hw_read %>>
+    <<: field.name :>>_HardwareLink_A: assert (reg2hw.<<: field.path :>>.q == dut.u_<<: field.name :>>.q);
+<<% endif %>>
+<<% if field.external %>>
+<<% if field.hwre and field.hw_read %>>
+    <<: field.name :>>_HardwareReadStrobe_A: assert (reg2hw.<<: field.path :>>.re ==
+      <<% if field.readable %>>(fire && decoded_hit[<<: reg.index :>>] && !req.write)<<% else %>>1'b0<<% endif %>>);
+<<% endif %>>
+    <<: field.name :>>_ExternalWrite_A: assert (!<<: field.name :>>_sw || dut.u_<<: field.name :>>.q == <<: field.name :>>_wd);
+    <<: field.name :>>_ExternalEnable_A: assert (dut.u_<<: field.name :>>.qe == <<: field.name :>>_sw);
+<<% if field.hw_read and field.hwqe %>>
+    <<: field.name :>>_HardwareStrobe_A: assert (reg2hw.<<: field.path :>>.qe ==
+      <<% if reg.fields | selectattr('writable') | list %>> (fire && decoded_hit[<<: reg.index :>>] && req.write)<<% else %>>1'b0<<% endif %>>);
+<<% endif %>>
+<<% endif %>>
+  end
+<<% if not field.external %>>
+  wire [<<: field.width :>>-1:0] <<: field.name :>>_base =
+<<% if field.hw_write %>>
+      hw2reg_i.<<: field.path :>>.de ? hw2reg_i.<<: field.path :>>.d : dut.u_<<: field.name :>>.q;
+<<% else %>>
+      dut.u_<<: field.name :>>.q;
+<<% endif %>>
+  logic [<<: field.width :>>-1:0] <<: field.name :>>_next;
+  always @(posedge clk_i) begin
+<<% if field.hwqe and field.hw_read %>>
+    if (history_valid)
+      <<: field.name :>>_HardwareStrobe_A: assert (reg2hw.<<: field.path :>>.qe == reg_<<: reg.index :>>_qe_expected);
+<<% endif %>>
+    if (history_valid<<% if field.reset is none %>> && rst_ni && previous_reset_released<<% endif %>>)
+      <<: field.name :>>_State_A: assert (dut.u_<<: field.name :>>.q == <<: field.name :>>_next);
+    if (!rst_ni) <<: field.name :>>_next <= <<% if field.reset is none %>>'0<<% else %>><<: field.width :>>'d<<: field.reset :>><<% endif %>>;
+    else if (<<: field.name :>>_sw) begin
+<<% if field.sw in ('rw', 'wo') %>>
+      <<: field.name :>>_next <= <<: field.name :>>_wd;
+<<% elif field.sw in ('rw1c', 'r0w1c') %>>
+      <<: field.name :>>_next <= <<: field.name :>>_base & ~<<: field.name :>>_wd;
+<<% elif field.sw == 'rw1s' %>>
+      <<: field.name :>>_next <= <<: field.name :>>_base | <<: field.name :>>_wd;
+<<% elif field.sw == 'rw0c' %>>
+      <<: field.name :>>_next <= <<: field.name :>>_base & <<: field.name :>>_wd;
+<<% elif field.sw == 'rc' %>>
+      <<: field.name :>>_next <= '0;
+<<% else %>>
+      <<: field.name :>>_next <= <<: field.name :>>_base;
+<<% endif %>>
+    end else <<: field.name :>>_next <= <<: field.name :>>_base;
+  end
+<<% endif %>>
+<<% endfor %>>
+<<% endfor %>>
+endmodule
+<<% else %>>
+// Generated FORMAL-only master for a single actual RegGen bank and transport.
+// One outstanding aligned full-word transaction, arbitrary legal address/data.
+// Reset once, accept every response. No assumptions on the DUT's outputs.
+
+module flexsoc_csr_fpv (
+  input logic clk_i,
+  input logic [31:0] choice_i,
+<<% if interface == "axi_lite" %>>
+  input logic [1:0] launch_i,
+<<% endif %>>
+  input logic [<<: block :>>_reg_pkg::DW-1:0] data_i,
+  input <<: block :>>_reg_pkg::<<: block :>>_hw2reg_t hw2reg_i
+);
+  import <<: block :>>_reg_pkg::*;
+  logic rst_ni = 1'b0;
+  always @(posedge clk_i) rst_ni <= 1'b1;
+
+  typedef enum logic [1:0] {Choose, Send, WaitRsp} phase_t;
+  phase_t phase_q;
+  localparam int ChoiceWidth = (<<: operations | length :>> > 1) ? $clog2(<<: operations | length :>>) : 1;
+  logic [ChoiceWidth-1:0] choice_q;
+  logic [AW-1:0] addr_q;
+  logic [DW-1:0] data_q, read_q;
+  logic write_q, seen_q;
+  int unsigned age_q;
+  logic req_fire, rsp_fire, rsp_error;
+  logic [DW-1:0] rsp_data;
+  <<: block :>>_reg2hw_t reg2hw;
+
+<<% if interface == 'reg_iface' %>>
+  reg_req_t bus_req;
+  reg_rsp_t bus_rsp;
+  always_comb bus_req = '{valid: phase_q == Send && rst_ni, write: write_q,
+                          addr: addr_q, wdata: data_q, wstrb: '1};
+  assign req_fire = bus_req.valid && bus_rsp.ready;
+  assign rsp_fire = req_fire;
+  assign rsp_error = bus_rsp.error;
+  assign rsp_data = bus_rsp.rdata;
+<<% elif interface == 'tlul' %>>
+  tlul_pkg::tl_h2d_t bus_req;
+  tlul_pkg::tl_d2h_t bus_rsp;
+  always_comb begin
+    bus_req = tlul_pkg::TL_H2D_DEFAULT;
+    bus_req.a_valid = phase_q == Send && rst_ni;
+    bus_req.a_opcode = write_q ? tlul_pkg::PutFullData : tlul_pkg::Get;
+    bus_req.a_size = $clog2(DBW);
+    bus_req.a_address = addr_q;
+    bus_req.a_mask = '1;
+    bus_req.a_data = data_q;
+    bus_req.d_ready = 1'b1;
+  end
+  assign req_fire = bus_req.a_valid && bus_rsp.a_ready;
+  assign rsp_fire = bus_rsp.d_valid && bus_req.d_ready;
+  assign rsp_error = bus_rsp.d_error;
+  assign rsp_data = bus_rsp.d_data;
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      ResponseOpcode_A: assert (!rsp_fire ||
+          (bus_rsp.d_opcode == (write_q ? tlul_pkg::AccessAck : tlul_pkg::AccessAckData)));
+  end
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      ResponseSource_A: assert (!rsp_fire || bus_rsp.d_source == '0);
+  end
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      ResponseSize_A: assert (!rsp_fire || bus_rsp.d_size == $clog2(DBW));
+  end
+<<% else %>>
+  <<: block :>>_axi_lite_pkg::axi_lite_req_t bus_req;
+  <<: block :>>_axi_lite_pkg::axi_lite_rsp_t bus_rsp;
+  // AW and W are held independently until their own handshake.
+  logic aw_done_q, w_done_q;
+  logic [1:0] launch_q;
+  logic aw_fire, w_fire;
+  assign aw_fire = bus_req.aw_valid && bus_rsp.aw_ready;
+  assign w_fire = bus_req.w_valid && bus_rsp.w_ready;
+  always_comb begin
+    bus_req = '0;
+    bus_req.aw.addr = addr_q;
+    bus_req.aw_valid = phase_q == Send && rst_ni && write_q && !aw_done_q &&
+                       (!launch_q[0] || age_q != 0);
+    bus_req.w.data = data_q;
+    bus_req.w.strb = '1;
+    bus_req.w_valid = phase_q == Send && rst_ni && write_q && !w_done_q &&
+                      (!launch_q[1] || age_q != 0);
+    bus_req.ar.addr = addr_q;
+    bus_req.ar_valid = phase_q == Send && rst_ni && !write_q;
+    bus_req.b_ready = 1'b1;
+    bus_req.r_ready = 1'b1;
+  end
+  always @(posedge clk_i) begin
+    if (!rst_ni || phase_q == Choose) begin
+      aw_done_q <= 1'b0;
+      w_done_q <= 1'b0;
+      launch_q <= launch_i;
+    end else begin
+      if (aw_fire) aw_done_q <= 1'b1;
+      if (w_fire) w_done_q <= 1'b1;
+    end
+  end
+  assign req_fire = write_q ? ((aw_done_q || aw_fire) && (w_done_q || w_fire) &&
+                               phase_q == Send) : (bus_req.ar_valid && bus_rsp.ar_ready);
+  assign rsp_fire = bus_rsp.b_valid || bus_rsp.r_valid;
+  assign rsp_error = write_q ? (bus_rsp.b.resp != axi_pkg::RESP_OKAY) :
+                               (bus_rsp.r.resp != axi_pkg::RESP_OKAY);
+  assign rsp_data = bus_rsp.r.data;
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      ResponseChannel_A: assert (!rsp_fire ||
+          (write_q ? (bus_rsp.b_valid && !bus_rsp.r_valid) :
+                     (bus_rsp.r_valid && !bus_rsp.b_valid)));
+  end
+<<% endif %>>
+
+  <<: block :>>_reg_top dut (
+    .clk_i(clk_i), .rst_ni(rst_ni),
+<<% if interface == 'reg_iface' %>>
+    .reg_req_i(bus_req), .reg_rsp_o(bus_rsp),
+<<% elif interface == 'tlul' %>>
+    .tl_i(bus_req), .tl_o(bus_rsp),
+<<% else %>>
+    .axi_lite_i(bus_req), .axi_lite_o(bus_rsp),
+<<% endif %>>
+    .reg2hw(reg2hw), .hw2reg(hw2reg_i), .devmode_i(1'b1)
+  );
+  // Observe the actual common register bus; its semantics are proved separately.
+  reg_req_t core_req;
+  reg_rsp_t core_rsp;
+  assign core_req = dut.u_reg_core.reg_req_i;
+  assign core_rsp = dut.u_reg_core.reg_rsp_o;
+  wire core_fire = core_req.valid && core_rsp.ready;
+  always_comb begin
+    addr_q = '0;
+    write_q = 1'b0;
+    case (choice_q)
+<<% for op in operations %>>
+      <<: loop.index0 :>>: begin
+        addr_q = AW'(<<: op.offset :>>);
+        write_q = 1'b<<: op.write :>>;
+      end
+<<% endfor %>>
+      default: ;
+    endcase
+  end
+
+  always @(posedge clk_i) begin
+    if (!rst_ni) begin
+      phase_q <= Choose;
+      choice_q <= '0;
+      data_q <= '0;
+      read_q <= '0;
+      seen_q <= 1'b0;
+      age_q <= '0;
+    end else begin
+      if (phase_q == Choose) begin
+        LegalSelection_M: assume (choice_i < <<: operations | length :>>);
+        choice_q <= ChoiceWidth'(choice_i);
+        data_q <= data_i;
+        seen_q <= 1'b0;
+        age_q <= '0;
+        phase_q <= Send;
+      end else begin
+        if (age_q < <<: response_cycles :>>) age_q <= age_q + 1;
+        if (req_fire) phase_q <= WaitRsp;
+        if (core_fire) begin
+          seen_q <= 1'b1;
+          read_q <= core_rsp.rdata;
+        end
+        if (rsp_fire) phase_q <= Choose;
+      end
+    end
+  end
+
+  // Prove the harness invariant, rather than assuming correlated DUT state.
+  always @(posedge clk_i) begin
+    if (rst_ni) begin
+      MasterPhase_A: assert (phase_q inside {Choose, Send, WaitRsp});
+<<% if interface == "reg_iface" %>>
+      MasterNoWait_A: assert (phase_q != WaitRsp);
+<<% endif %>>
+      MasterSelection_A: assert (choice_q < <<: operations | length :>>);
+    end
+  end
+
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      CoreExactlyOnce_A: assert (!core_fire || (phase_q != Choose && !seen_q));
+  end
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      CoreAddress_A: assert (!core_fire || core_req.addr == addr_q);
+  end
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      CoreDirection_A: assert (!core_fire || core_req.write == write_q);
+  end
+<<% if operations | selectattr("write", "equalto", 1) | list %>>
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      CoreWriteData_A: assert (!(core_fire && write_q) ||
+          (core_req.wdata == data_q && core_req.wstrb == '1));
+  end
+<<% endif %>>
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      CoreNoError_A: assert (!core_fire || !core_rsp.error);
+  end
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      ResponseOnce_A: assert (!rsp_fire ||
+          (phase_q != Choose && (phase_q == WaitRsp || req_fire) && (seen_q || core_fire)));
+  end
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      ResponseNoError_A: assert (!rsp_fire || !rsp_error);
+  end
+<<% if operations | selectattr("write", "equalto", 0) | list %>>
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      ReadData_A: assert (!(rsp_fire && !write_q) ||
+          rsp_data == (core_fire ? core_rsp.rdata : read_q));
+  end
+<<% endif %>>
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      ResponseDeadline_A: assert (phase_q == Choose || age_q < <<: response_cycles :>> || rsp_fire);
+  end
+
+<<% if interface == 'axi_lite' and operations | selectattr('write', 'equalto', 1) | list %>>
+  always @(posedge clk_i) begin
+    if (rst_ni) begin
+      AwFirst_C: cover (rsp_fire && write_q && launch_q == 2'b10);
+      WFirst_C: cover (rsp_fire && write_q && launch_q == 2'b01);
+    end
+  end
+<<% endif %>>
+  // Positive access witnesses, one per allocated read or write operation.
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      ResetReleased_C: cover (rst_ni);
+  end
+<<% for op in operations %>>
+  always @(posedge clk_i) begin
+    if (rst_ni)
+      <<: op.name :>>_C: cover (rsp_fire && !rsp_error && (seen_q || core_fire) &&
+          choice_q == <<: loop.index0 :>>);
+  end
+<<% endfor %>>
+endmodule
+<<% endif %>>

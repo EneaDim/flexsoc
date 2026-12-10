@@ -1,0 +1,31 @@
+// FlexSoC generated RegIface address package. Edit xbar.hjson, not this file.
+package reg_<<: xbar :>>_pkg;
+  localparam int unsigned N_HOST = <<: hosts|length :>>;
+  localparam int unsigned N_DEVICE = <<: devices|length :>>;
+  typedef logic [31:0] addr_t;
+  typedef logic [31:0] data_t;
+  typedef struct packed {
+    logic valid;
+    logic write;
+    addr_t addr;
+    data_t wdata;
+    logic [3:0] wstrb;
+  } reg_req_t;
+  typedef struct packed {
+    data_t rdata;
+    logic error;
+    logic ready;
+  } reg_rsp_t;
+
+  // An extra bit represents the exclusive end of the final 32-bit aperture.
+  typedef logic [32:0] decode_addr_t;
+  typedef struct packed {
+    int unsigned idx;
+    decode_addr_t start_addr;
+    decode_addr_t end_addr;
+  } rule_t;
+<<% for host in hosts %>>
+  localparam rule_t [<<: host.rules|length - 1 :>>:0] ADDR_MAP_<<: host.node.name|upper :>> = '{
+<<% for rule in host.rules %>>    <<: loop.index0 :>>: '{idx: <<: rule.index :>>, start_addr: 33'h<<: rule.base :>>, end_addr: 33'h<<: rule.end :>>}<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>  };
+<<% endfor %>>endpackage

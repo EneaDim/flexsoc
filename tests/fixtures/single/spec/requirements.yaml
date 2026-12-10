@@ -1,0 +1,86 @@
+# Atomic current-design requirements; candidate extensions remain in the CDS.
+schema: 1
+ip: demo
+requirements:
+- id: DEMO-DSP-001
+  statement: Adapt the real FIR from the current output computed with the old tap vector, using a constant-modulus
+    error and no desired-input port.
+  category: technical
+  spec_refs:
+  - TDS-001
+- id: DEMO-DSP-002
+  statement: Use newest-sample-first coefficient order and signed nearest-ties-to-even rounding with
+    saturation at sample and tap quantizers.
+  category: technical
+  spec_refs:
+  - TDS-002
+- id: DEMO-DSP-003
+  statement: Inhibit gradient and coefficient updates below the configured input-power threshold.
+  category: technical
+  spec_refs:
+  - TDS-003
+- id: DEMO-DSP-004
+  statement: Apply an accepted idle commit to the active controls and initial coefficients as a new
+    processing epoch, clearing live sample history and loop state.
+  category: technical
+  spec_refs:
+  - TDS-004
+- id: DEMO-DSP-005
+  statement: Produce one ordered bit-exact output per accepted input and hold an outstanding output
+    stable until handshake.
+  category: technical
+  spec_refs:
+  - TDS-005
+- id: DEMO-DSP-006
+  statement: Hold the programmed coefficient vector unchanged while adaptation is disabled.
+  category: technical
+  spec_refs:
+  - TDS-003
+- id: DEMO-DSP-007
+  statement: Reject an all-zero initial active coefficient vector in the adapting numerical reference.
+  category: technical
+  spec_refs:
+  - TDS-003
+- id: DEMO-DSP-008
+  statement: Meet the specified BPSK/ISI MSE, improvement, fixed/float deviation and update-count
+    limits for each of the three reference seeds.
+  category: technical
+  spec_refs:
+  - TDS-008
+- id: DEMO-DSP-009
+  statement: Match the immutable 1024-sample default-format output and tap-update vectors in each
+    executed model language.
+  category: technical
+  spec_refs:
+  - TDS-008
+- id: DEMO-DSP-010
+  statement: Use the elaborated tap count for filtering and adaptation and return zero in unused CSR
+    snapshot slots.
+  category: technical
+  spec_refs:
+  - TDS-006
+- id: DEMO-DSP-011
+  statement: Capture active taps, last output and live transaction/clipping counters together on an
+    accepted snapshot, readable on the next bus transaction.
+  category: technical
+  spec_refs:
+  - TDS-007
+- id: DEMO-DSP-012
+  statement: Restore independent initial sample history and loop state after reset and explicit recommit.
+  category: technical
+  spec_refs:
+  - TDS-007
+- id: DEMO-DSP-013
+  statement: Meet the derived handshake-to-valid latency and initiation intervals in TDS-005 with
+    no downstream stall.
+  category: technical
+  spec_refs:
+  - TDS-005
+  - TDS-009
+- id: DEMO-DSP-014
+  statement: Reject busy, invalid or simultaneous commit/snapshot requests without corrupting active
+    state or pending output; report sticky error.
+  category: technical
+  spec_refs:
+  - TDS-004
+  - TDS-009

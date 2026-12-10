@@ -1,0 +1,21 @@
+// Authored functional core. Keep the algorithm and state independent of the
+// external bus frontend; register banks exchange reg2hw/hw2reg where present.
+// The port list reflects Config authoring hints, not a required architecture.
+module <<: core_module :>> (
+<<% for port in ports %>>  <<: port :>><<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>);
+
+  // Local parameters and types: specify widths, signedness and units explicitly.
+
+  // Internal signals and state: use descriptive names and _d/_q for next/state.
+
+  // Functional datapath and control: implement the specified behavior here.
+  // Instantiate reusable primitives or authored submodules where appropriate.
+
+  // Sequential logic: define reset, enables and state updates per clock domain.
+  // Cross-domain transfers require explicit synchronization or a safe protocol.
+
+  // Output connections: define handshake, errors and valid output conditions.
+  // No placeholder behavior is provided; complete and verify the actual design.
+
+endmodule : <<: core_module :>>

@@ -1,0 +1,5 @@
+"""Authored random_seed_1 scenario."""
+from .common import make
+
+def build(seed=1):
+    return make("random_seed_1", seed)

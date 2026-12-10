@@ -1,0 +1,126 @@
+"""Independent CDC lifecycle over recorded Graph artifacts."""
+from dataclasses import dataclass, fields
+from pathlib import Path
+import json
+from flexsoc.tasks.base import InternalTask
+from flexsoc.tasks.core.evidence.store import EvidenceStore
+from flexsoc.tasks.dv.rtl.crossing.structural import load_design
+from flexsoc.tasks.dv.rtl.crossing.records import CrossingRecord
+from flexsoc.tasks.dv.rtl.crossing.review import update_reviews
+from .checks import RULES, parse_static_intent, run_checks
+
+
+@dataclass(frozen=True)
+class CdcRequest:
+    """Select an explicit operation and persisted RTL interface."""
+    action: str = "summary"
+    run_dir: Path | None = None
+    interface: str = "reg_iface"
+    project_root: Path | None = None
+    selector: str | None = None
+    message: str = ""
+    reviewer: str = ""
+    reference: str = ""
+
+
+@dataclass(frozen=True)
+class CdcResult:
+    """Return the recorded result and independent Evidence dimensions."""
+    action: str
+    scope: str
+    interface: str
+    top: str
+    technical_status: str
+    freshness: str
+    integrity: str
+    upstream: str
+    status: str
+    summary: Path | None
+    report: Path | None
+    details: dict
+    review: dict
+
+    def as_dict(self) -> dict:
+        """Expose the typed result as JSON-compatible data."""
+        data = {field.name: getattr(self, field.name) for field in fields(self)}
+        for name in ("summary", "report"):
+            if data[name] is not None:
+                data[name] = str(data[name])
+        return data
+
+
+class CdcTask(InternalTask[CdcResult]):
+    """Own the CDC analysis without executing another stage."""
+
+    def __init__(self, request: CdcRequest):
+        """Retain explicit intent without performing I/O."""
+        self.request = request
+
+    def run(self) -> CdcResult:
+        """Dispatch production or read-only inspection."""
+        action = self.request.action
+        if action == "run":
+            return self.execute_analysis()
+        if action == "docs":
+            return self.docs()
+        if action not in {"validate", "summary", "show", "debug", "accept", "revoke"}:
+            raise ValueError("unsupported CDC action")
+        record = CrossingRecord(self.request, "cdc")
+        graph = record.graph
+        if action in {"accept", "revoke"}:
+            def inspect():
+                """Read the technical snapshot and independent review ledger."""
+                return record.inspect()
+            return CdcResult(**update_reviews(self.request, graph, f"dv/rtl/cdc/{self.request.interface}", inspect))
+        result = record.inspect()
+        if action == "debug":
+            self.debug(result)
+        return CdcResult(**result)
+
+    def docs(self) -> CdcResult:
+        """Return the supported rule catalog without accessing a workspace."""
+        selector = self.request.selector
+        if selector and selector not in RULES:
+            raise ValueError(f"unknown CDC rule: {selector}")
+        rules = [{"id": key, **value} for key, value in RULES.items() if not selector or key == selector]
+        return CdcResult("docs", "cdc", self.request.interface, "", "NOT_RUN", "N/A", "N/A", "N/A",
+                         "DOCUMENTED", None, None, {"rules": rules}, {})
+
+    def debug(self, result: dict) -> None:
+        """Validate the requested recorded identifier without changing the report."""
+        selector = self.request.selector
+        checks = result["details"].get("checks", ())
+        known = {check["id"] for check in checks}
+        for check in checks:
+            for index, item in enumerate(check["findings"], 1):
+                known.add(item.get("finding_id", f"{check['id']}-F{index:03d}"))
+                if item.get("crossing_id"):
+                    known.add(item["crossing_id"])
+        known.update(t["key"] for t in result["review"].get("targets", ()))
+        known.update(t["id"] for t in result["review"].get("targets", ()))
+        known.update(f"{t['dimension']}:{t['finding_id']}" for t in result["review"].get("targets", ()))
+        if selector not in known:
+            raise ValueError(f"unknown recorded CDC identifier: {selector}; use --show or --docs")
+
+    def execute_analysis(self) -> CdcResult:
+        """Consume clean Graph artifacts and record the supported checks."""
+        record = CrossingRecord(self.request, "cdc")
+        graph = record.graph
+        state = graph.inspect()
+        if state.status != "CLEAN":
+            raise ValueError(f"Graph is {state.status}; run fx graph --run --itf {self.request.interface}")
+        inputs = record.inputs()
+        snapshot = EvidenceStore(graph.run_dir).fingerprint(inputs)
+        config = json.loads(graph.flist.settings.read_text(encoding="utf-8"))
+        design = load_design(json.loads(graph.ast.read_text(encoding="utf-8")), graph.top, config)
+        intent_path = graph.run_dir / "dv/rtl/cdc" / self.request.interface / "intent.tcl"
+        intent = (parse_static_intent(intent_path.read_text(encoding="utf-8"), graph.top)
+                  if intent_path in inputs.values() else None)
+        data = run_checks(design, config, state.ports, intent)
+        data.update(schema="flexsoc.cdc.slang.v11", top=graph.top,
+                    interface=self.request.interface, sequential_elements=len(design.registers),
+                    scope="cdc", analysis="Slang AST: supported static composite paths and conservative fallback")
+        del design
+        record.publish(data, snapshot)
+        del data
+        return CdcResult(**record.inspect())

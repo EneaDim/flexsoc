@@ -1,0 +1,165 @@
+# syntax=docker/dockerfile:1.7
+
+FROM ubuntu:24.04 AS implementation-builder
+
+ARG DEBIAN_FRONTEND=noninteractive
+ARG FLEXSOC_JOBS=2
+
+COPY src/flexsoc/tasks/core/toolchain/toolchain.lock /tmp/toolchain.lock
+
+RUN --mount=type=cache,id=flexsoc-impl-apt-cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=flexsoc-impl-apt-lists,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates git
+
+WORKDIR /src
+
+RUN set -eux; \
+    . /tmp/toolchain.lock; \
+    git init /src/orfs; \
+    git -C /src/orfs remote add origin "$ORFS_REPO"; \
+    git -C /src/orfs fetch --depth=1 origin "$ORFS_REF_PREFIX"; \
+    orfs_ref="$(git -C /src/orfs rev-parse FETCH_HEAD)"; \
+    test "$orfs_ref" = "$ORFS_REF_PREFIX"; \
+    git -C /src/orfs checkout --detach "$orfs_ref"; \
+    required_klayout="$(sed -n 's/^[^=]*klayoutVersion[^=]*=[^0-9]*\([0-9][0-9.]*\).*$/\1/p' /src/orfs/etc/DependencyInstaller.sh | head -n 1)"; \
+    test -n "$required_klayout"; \
+    test "$required_klayout" = "$KLAYOUT_VERSION" || { \
+      echo "KLayout lock mismatch: ORFS requires $required_klayout, FlexSoC locks $KLAYOUT_VERSION" >&2; \
+      exit 2; \
+    }; \
+    printf '%s\n' "$required_klayout" > /src/orfs-klayout.version; \
+    openroad_ref="$(git -C /src/orfs ls-tree HEAD tools/OpenROAD | awk '{print $3}')"; \
+    test -n "$openroad_ref"; \
+    case "$openroad_ref" in "$OPENROAD_REF_PREFIX"*) ;; *) exit 2 ;; esac; \
+    git -C /src/orfs submodule update --init --recursive --depth=1 tools/OpenROAD \
+      || git -C /src/orfs submodule update --init --recursive tools/OpenROAD; \
+    test "$(git -C /src/orfs/tools/OpenROAD rev-parse HEAD)" = "$openroad_ref"; \
+    printf '%s\n' "$orfs_ref" > /src/orfs.ref; \
+    printf '%s\n' "$openroad_ref" > /src/openroad.ref; \
+    test -f /src/orfs/flow/Makefile
+
+RUN --mount=type=cache,id=flexsoc-impl-apt-cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=flexsoc-impl-apt-lists,target=/var/lib/apt/lists,sharing=locked \
+    cd /src/orfs/tools/OpenROAD \
+ && ./etc/DependencyInstaller.sh -base -threads="$FLEXSOC_JOBS"
+
+RUN cd /src/orfs/tools/OpenROAD \
+ && ./etc/DependencyInstaller.sh \
+      -common \
+      -prefix=/opt/openroad-deps \
+      -threads="$FLEXSOC_JOBS" \
+      -save-deps-prefixes=/tmp/openroad_deps_prefixes.txt
+
+RUN set -eux; \
+    export PATH="/opt/openroad-deps/bin:$PATH"; \
+    export LD_LIBRARY_PATH="/opt/openroad-deps/lib:/opt/openroad-deps/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; \
+    cd /src/orfs/tools/OpenROAD; \
+    for command_name in cmake bison flex swig gcc g++; do \
+      command -v "$command_name"; \
+    done; \
+    if ! ./etc/Build.sh \
+      -cmake-build \
+      -no-gui \
+      -no-tests \
+      -threads="$FLEXSOC_JOBS" \
+      -dir=/tmp/openroad-build \
+      -prefix=/opt/openroad-install \
+      -deps-prefixes-file=/tmp/openroad_deps_prefixes.txt \
+      -cmake='-DLINK_TIME_OPTIMIZATION=OFF'; then \
+      echo "===== OpenROAD build log ====="; \
+      cat /tmp/openroad-build/openroad_build.log 2>/dev/null || true; \
+      exit 1; \
+    fi; \
+    cmake --install /tmp/openroad-build --strip; \
+    /opt/openroad-install/bin/openroad -version
+
+# Retain only installed OpenROAD and the ORFS runtime flow, not source/build trees.
+FROM ubuntu:24.04 AS openroad-checkpoint
+COPY --from=implementation-builder /opt/openroad-install /opt/openroad-install
+COPY --from=implementation-builder /opt/openroad-deps /opt/openroad-deps
+COPY --from=implementation-builder /src/orfs/flow /src/orfs/flow
+COPY --from=implementation-builder /src/orfs.ref /src/orfs.ref
+COPY --from=implementation-builder /src/orfs-klayout.version /src/orfs-klayout.version
+COPY --from=implementation-builder /src/openroad.ref /src/openroad.ref
+
+FROM ubuntu:24.04 AS native-builder
+ARG DEBIAN_FRONTEND=noninteractive
+ARG FLEXSOC_JOBS=2
+ENV FLEXSOC_JOBS=${FLEXSOC_JOBS}
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl git build-essential autoconf automake libtool \
+    cmake ninja-build bison flex gawk pkg-config python3 python3-pip python3-venv \
+    libfl-dev libffi-dev libreadline-dev tcl-dev zlib1g-dev libgmp-dev libmpfr-dev \
+    libboost-all-dev libeigen3-dev libgtk-3-dev libbz2-dev liblzma-dev libjudy-dev \
+    liblz4-dev libzstd-dev libxml2-dev swig gperf help2man meson unzip xz-utils \
+    haskell-stack libgmp-dev libtinfo-dev ccache clang lld \
+ && rm -rf /var/lib/apt/lists/*
+COPY src/flexsoc/tasks/core/toolchain/toolchain.lock /opt/locks/toolchain.lock
+COPY deploy/runtime.lock /opt/locks/runtime.lock
+COPY deploy/scripts/install-toolchain.sh /opt/build/install-toolchain.sh
+RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain rtl
+RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain formal
+RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain analysis
+RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain sv2v \
+ && rm -rf /root/.stack /root/.cache
+
+FROM ubuntu:24.04 AS runtime
+ENV UV_PYTHON_INSTALL_DIR=/opt/flexsoc-python-install
+ARG DEBIAN_FRONTEND=noninteractive
+ARG SOURCE_URL=""
+LABEL org.opencontainers.image.title="FlexSoC 1.0.0" \
+      org.opencontainers.image.description="Complete FlexSoC engineering toolchain" \
+      org.opencontainers.image.source="$SOURCE_URL"
+COPY deploy/runtime.lock /opt/locks/runtime.lock
+COPY src/flexsoc/tasks/core/toolchain/toolchain.lock /opt/locks/toolchain.lock
+RUN set -eux; \
+    . /opt/locks/runtime.lock; \
+    . /opt/locks/toolchain.lock; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      ca-certificates curl git build-essential cmake ninja-build pkg-config \
+      python3 python3-venv python3-pip octave \
+      libffi8 libreadline8t64 tcl zlib1g libgmp10 libmpfr6 libgtk-3-0t64 \
+      libbz2-1.0 liblzma5 libjudydebian1 liblz4-1 libzstd1 libxml2 \
+      libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-xfixes0 libxcb-shape0 \
+      libxcb-render0 libxcb-randr0 libxcb-xkb1 libx11-xcb1 libasound2t64 \
+      libyaml-cpp0.8 patchelf rsync ruby time bc file jq unzip xz-utils \
+      python3-click python3-numpy python3-pandas python3-yaml python3-yamlfix tcl-tclreadline \
+      "gcc-riscv64-unknown-elf=$RISCV_GCC_PACKAGE" "binutils-riscv64-unknown-elf=$RISCV_BINUTILS_PACKAGE"; \
+    curl --fail --location --retry 3 "$KLAYOUT_URL" -o /tmp/klayout.deb; \
+    printf '%s  %s\n' "$KLAYOUT_MD5" /tmp/klayout.deb | md5sum --check --strict; \
+    apt-get install -y --no-install-recommends /tmp/klayout.deb; \
+    rm -f /tmp/klayout.deb; \
+    python3 -m venv /opt/uv; \
+    /opt/uv/bin/pip install --no-cache-dir "uv==$UV_VERSION"; \
+    /opt/uv/bin/uv python install "$PYTHON_VERSION"; \
+    rm -rf /var/lib/apt/lists/* /root/.cache
+COPY --from=native-builder /opt/flexsoc/toolchain /opt/flexsoc/toolchain
+# Keep OpenROAD's dependency prefix separate from independently pinned OpenSTA.
+COPY --from=openroad-checkpoint /opt/openroad-install /opt/openroad-install
+COPY --from=openroad-checkpoint /opt/openroad-deps /opt/openroad-deps
+COPY --from=openroad-checkpoint /src/orfs/flow /opt/flexsoc/toolchain/share/orfs/flow
+COPY --from=openroad-checkpoint /src/orfs.ref /opt/flexsoc/toolchain/.flexsoc/orfs.ref
+COPY --from=openroad-checkpoint /src/openroad.ref /opt/flexsoc/toolchain/.flexsoc/openroad.ref
+COPY --from=openroad-checkpoint /src/orfs-klayout.version /opt/flexsoc/toolchain/.flexsoc/orfs-klayout.version
+ENV UV_PROJECT_ENVIRONMENT=/opt/flexsoc-venv \
+    FLEXSOC_TOOLCHAIN=/opt/flexsoc/toolchain \
+    ORFS_ROOT=/opt/flexsoc/toolchain/share/orfs \
+    OPENROAD_EXE=/opt/openroad-install/bin/openroad \
+    YOSYS_EXE=/opt/flexsoc/toolchain/bin/yosys \
+    KLAYOUT_CMD=/usr/bin/klayout \
+    PYTHON_EXE=/usr/bin/python3 \
+    VIRTUAL_ENV=/opt/flexsoc-venv \
+    PATH=/opt/flexsoc/toolchain/bin:/opt/openroad-install/bin:/opt/flexsoc-venv/bin:/opt/uv/bin:${PATH} \
+    LD_LIBRARY_PATH=/opt/flexsoc/toolchain/lib:/opt/flexsoc/toolchain/lib64:/opt/openroad-install/lib:/opt/openroad-deps/lib:/opt/openroad-deps/lib64:/opt/openroad-deps/or-tools/lib:/opt/openroad-deps/or-tools/lib64 \
+    PYTHONUNBUFFERED=1 \
+    UV_LINK_MODE=copy
+COPY pyproject.toml uv.lock /opt/flexsoc-python/
+WORKDIR /opt/flexsoc-python
+RUN printf '# FlexSoC dependency build\n' > README.md \
+ && . /opt/locks/runtime.lock && uv sync --locked --no-install-project --python "$PYTHON_VERSION" \
+ && rm -rf /root/.cache/uv
+COPY deploy/scripts/verify-toolchain.sh /opt/flexsoc/verify-toolchain.sh
+WORKDIR /workspace
+CMD ["bash"]

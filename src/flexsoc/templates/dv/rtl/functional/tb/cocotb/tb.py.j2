@@ -1,0 +1,34 @@
+"""Authored structural assembly for the shared FlexSoC Cocotb runtime."""
+import cocotb
+from flexsoc.tasks.dv.rtl.functional.tests import Testbench, ScenarioRunner, Scoreboard
+<<% if csr_bindings %>>from flexsoc.tasks.dv.rtl.functional.tests import <<: driver_class :>>
+<<% endif %>><<% if bindings %>>from flexsoc.tasks.dv.rtl.functional.tests import StreamBinding, StreamDriver, StreamSink, StreamMonitor
+<<% endif %>>
+
+def build_tb(dut, scenario):
+    """Assemble the actual DUT capabilities; do not start simulation tasks here."""
+    tb = Testbench(dut, scenario, inputs=<<: inputs :>>, outputs=<<: outputs :>>, scoreboard=Scoreboard())
+
+    # CLOCKS
+<<% for signal, period, driven in clocks %>>    tb.add_clock(<<: signal :>>, <<: period :>>, <<: driven :>>)
+<<% endfor %>>
+    # RESETS
+<<% for name, clock, signal, low in resets %>>    tb.add_reset(<<: name :>>, <<: clock :>>, <<: signal :>>, <<: low :>>)
+<<% endfor %>>
+    # CSR MASTERS (one per physical window)
+<<% for binding in csr_bindings %>>    tb.add_csr(<<: binding.name :>>, <<: driver_class :>>(
+        dut, <<: binding.name :>>, getattr(dut, <<: binding.clock :>>), tb.clocks[<<: binding.clock :>>][0]<<% if driver_class == "AXILiteDriver" %>>,
+        reset=<<% if binding.reset %>>getattr(dut, <<: binding.reset :>>)<<% else %>>None<<% endif %>>, active_low=<<: binding.active_low :>><<% endif %>>), <<: binding.clock :>>)
+<<% endfor %>>
+    # FUNCTIONAL SOURCES, SINKS AND INDEPENDENT MONITORS
+<<% for binding in bindings %>>    stream_<<: loop.index :>> = StreamBinding(<<: binding.clock :>>, <<: binding.valid :>>, <<: binding.ready :>>, <<: binding.fields :>>)
+<<% if not binding.output %>>    tb.add_driver(<<: binding.name :>>, StreamDriver(dut, stream_<<: loop.index :>>, tb.clocks[<<: binding.clock :>>][0]))
+<<% elif binding.sink %>>    tb.add_sink(<<: binding.name :>>, StreamSink(dut, stream_<<: loop.index :>>))
+<<% endif %>>    tb.add_monitor(<<: binding.name :>>, StreamMonitor(dut, stream_<<: loop.index :>>, tb.clocks[<<: binding.clock :>>][0], output=<<: 'True' if binding.output else 'False' :>>))
+<<% endfor %>>    return tb
+
+
+@cocotb.test()
+async def scenario_test(dut):
+    """Run the selected authored scenario using the common lifecycle."""
+    await ScenarioRunner().run(dut, build_tb)

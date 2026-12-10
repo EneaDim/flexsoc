@@ -1,0 +1,91 @@
+# Atomic current-design requirements; candidate extensions remain in the CDS.
+schema: 1
+ip: demo
+requirements:
+- id: DEMO-DSP-001
+  statement: Use a common fractional sampling position for signed I and Q, with nearest-ties-to-even
+    interpolation and saturation.
+  category: technical
+  spec_refs:
+  - TDS-001
+- id: DEMO-DSP-002
+  statement: Compute the Gardner error with the specified sign and update the bounded PI/NCO without
+    using transmitted symbols.
+  category: technical
+  spec_refs:
+  - TDS-002
+- id: DEMO-DSP-003
+  statement: Transfer selected sample pairs across the integer gearbox, FIFO boundaries and unpacker without reordering.
+  category: technical
+  spec_refs:
+  - TDS-003
+- id: DEMO-DSP-004
+  statement: Record selected ADC loss, invalidate the acquisition and permit recovery only after coordinated
+    reset and reconfiguration.
+  category: technical
+  spec_refs:
+  - TDS-004
+- id: DEMO-DSP-005
+  statement: Return recovered symbols only at scheduled symbol events on the accepted-sample time
+    axis; use nominal spacing in open-loop mode.
+  category: technical
+  spec_refs:
+  - TDS-001
+  - TDS-002
+- id: DEMO-DSP-006
+  statement: Meet the QPSK timing residual, frequency error, sign-decision and fixed/float limits
+    in all specified reference timing and seed combinations.
+  category: technical
+  spec_refs:
+  - TDS-009
+- id: DEMO-DSP-007
+  statement: Match immutable default-format valid positions, symbol values and loop state for all
+    1024 input samples in each executed model language.
+  category: technical
+  spec_refs:
+  - TDS-009
+- id: DEMO-DSP-008
+  statement: Hold an outstanding recovered symbol under downstream stall and preserve ordered TX loopback
+    transactions with backpressure.
+  category: technical
+  spec_refs:
+  - TDS-005
+- id: DEMO-DSP-009
+  statement: Reject a second ADC source commit and select the new source only after coordinated reset
+    and reprogramming.
+  category: technical
+  spec_refs:
+  - TDS-004
+  - TDS-006
+- id: DEMO-DSP-010
+  statement: Reject DSP configuration commit after synchronized loss.
+  category: technical
+  spec_refs:
+  - TDS-004
+  - TDS-006
+- id: DEMO-DSP-011
+  statement: Expose local source counts, loss and FIFO occupancy and capture coherent DSP error, phase,
+    frequency and symbol count on snapshot.
+  category: technical
+  spec_refs:
+  - TDS-008
+- id: DEMO-DSP-012
+  statement: Respect the elaborated gearbox factor and operate across the specified independent clock
+    relationships.
+  category: technical
+  spec_refs:
+  - TDS-007
+- id: DEMO-DSP-013
+  statement: Reject invalid DSP gain, frequency or step bounds, simultaneous commit/snapshot and a
+    second DSP commit.
+  category: technical
+  spec_refs:
+  - TDS-006
+  - TDS-010
+- id: DEMO-DSP-014
+  statement: Measure acceptance rate with ready high against the one-sample-per-DSP-cycle control
+    contract and the reference end-to-end rate budget.
+  category: technical
+  spec_refs:
+  - TDS-005
+  - TDS-010

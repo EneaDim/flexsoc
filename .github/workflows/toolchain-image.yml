@@ -12,9 +12,9 @@ on:
         default: false
 
 permissions:
-  actions: write
   contents: write
   packages: write
+  actions: write
 
 concurrency:
   group: flexsoc-toolchain-image-${{ github.ref }}
@@ -22,138 +22,89 @@ concurrency:
 
 jobs:
   image:
-    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
-
+    env:
+      IMAGE_REPOSITORY: ghcr.io/eneadim/flexsoc/flexsoc-1.0.0
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      # Fail before invoking BuildKit if the runtime toolchain files move again.
-      - name: Validate build-context toolchain inputs
-        shell: bash
-        run: |
-          bash -n docker/scripts/common.sh
-          bash -n src/flexsoc/backend/core/runtime/deps.sh
-          source docker/scripts/common.sh
-          test -s "$TOOLCHAIN_LOCK"
-          test -s "$DEPS_SCRIPT"
-          inputs_sha256
-
-      - name: Check frozen toolchain image
+      - name: Check frozen image
         id: frozen
-        shell: bash
         env:
           FORCE_REBUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.force_rebuild || false }}
         run: |
           current=false
-          image_ref=
-
-          if [[ "$FORCE_REBUILD" != true ]]; then
-            if image_ref=$(bash -lc 'source docker/scripts/common.sh; validate_lock' 2>/tmp/flexsoc-lock-error); then
-              if docker buildx imagetools inspect "$image_ref" >/dev/null 2>&1; then
-                current=true
-              else
-                echo "Frozen image is missing from GHCR: $image_ref"
-              fi
-            else
-              cat /tmp/flexsoc-lock-error || true
-            fi
+          if [[ "$FORCE_REBUILD" != true ]] && ref=$(bash deploy/scripts/image.sh resolve) && docker manifest inspect "$ref" >/dev/null; then
+            current=true
           fi
-
           echo "current=$current" >> "$GITHUB_OUTPUT"
-          echo "image_ref=$image_ref" >> "$GITHUB_OUTPUT"
-
-          if [[ "$current" == true ]]; then
-            echo "Toolchain image is already frozen and current: $image_ref"
-          else
-            echo "Toolchain image refresh required."
-          fi
-
+          echo "tag=$(bash deploy/scripts/image.sh tag)" >> "$GITHUB_OUTPUT"
       - name: Free runner disk space
         if: steps.frozen.outputs.current != 'true'
         run: |
-          sudo rm -rf \
-            /usr/local/lib/android \
-            /usr/share/dotnet \
-            /opt/ghc \
-            /usr/local/.ghcup \
-            /opt/hostedtoolcache/CodeQL
-          docker system prune --all --force || true
-
-      - name: Show runner resources
-        if: steps.frozen.outputs.current != 'true'
-        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker system prune -a -f
           df -h
           free -h
-          docker system df
-
-      - name: Configure registry build cache
+      - uses: docker/setup-buildx-action@v4
         if: steps.frozen.outputs.current != 'true'
-        shell: bash
-        run: |
-          cache_ref=$(bash -lc 'source docker/scripts/common.sh; printf "%s:buildcache\n" "$(registry_repository)"')
-          echo "BUILDX_CACHE_REF=$cache_ref" >> "$GITHUB_ENV"
-          echo "Build cache: $cache_ref"
-
-      - name: Build toolchain image
+        with:
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 1
+      - name: Build and verify locally on runner
         if: steps.frozen.outputs.current != 'true'
         env:
-          FLEXSOC_JOBS: "2"
-          PERSIST_BUILD_CHECKPOINTS: "1"
-        run: bash docker/scripts/build.sh
-
-      - name: Verify toolchain image
+          TAG: ${{ steps.frozen.outputs.tag }}
+        run: |
+          docker buildx build --platform linux/amd64 --load \
+            --file deploy/dockerfile --tag "$TAG" \
+            --build-arg FLEXSOC_JOBS=2 \
+            --build-arg "SOURCE_URL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --cache-from "type=registry,ref=$IMAGE_REPOSITORY:buildcache" \
+            --cache-to "type=registry,ref=$IMAGE_REPOSITORY:buildcache,mode=min" .
+          docker run --rm "$TAG" bash /opt/flexsoc/verify-toolchain.sh
+          docker run --rm -v "$PWD:/workspace" "$TAG" bash -ec 'cd /workspace; uv sync --locked; fx doctor --show; python -m pytest -q --require-eda tests/unit/core/toolchain tests/unit/design/soc/test_ibex_firmware_build.py tests/integration/dv/model/test_model_native_entrypoints.py::test_native_octave "tests/integration/dv/rtl/functional/test_cocotb_closure_flow.py::test_real_cocotb_transport_and_scenario_closure[tlul-single]"'
+      - name: Publish verified image and freeze digest
         if: steps.frozen.outputs.current != 'true'
-        run: bash docker/scripts/verify.sh
-
-      - name: Publish and freeze toolchain image
-        if: steps.frozen.outputs.current != 'true'
-        run: bash docker/scripts/publish.sh
-
-      - name: Upload image lock
+        env:
+          TAG: ${{ steps.frozen.outputs.tag }}
+        run: |
+          docker push "$TAG"
+          ref=$(docker image inspect "$TAG" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -F "$IMAGE_REPOSITORY@sha256:" | head -n1)
+          digest=${ref##*@}
+          docker manifest inspect "$IMAGE_REPOSITORY@$digest" >/dev/null
+          bash deploy/scripts/image.sh freeze "$digest"
+          bash deploy/scripts/image.sh resolve
+      - name: Upload verified image lock
         if: steps.frozen.outputs.current != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: flexsoc-ci-image-lock
-          path: docker/ci/image.lock
+          name: flexsoc-1.0.0-image-lock
+          path: deploy/image.lock
           if-no-files-found: error
-
       - name: Commit image lock
-        if: steps.frozen.outputs.current != 'true' && github.ref_type == 'branch'
-        env:
-          BRANCH: ${{ github.ref_name }}
+        if: steps.frozen.outputs.current != 'true'
         run: |
-          git fetch origin "$BRANCH"
-          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/$BRANCH)" || {
-            echo "Branch moved while the image was building; rerun the workflow." >&2
+          git fetch origin main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" || {
+            echo 'Branch moved during build; rerun the workflow.' >&2
             exit 2
           }
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docker/ci/image.lock
-          if git diff --cached --quiet; then
-            echo "image.lock is already current"
-          else
-            git commit -m "ci: lock verified toolchain image"
-            git push origin "HEAD:$BRANCH"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add deploy/image.lock
+          if ! git diff --cached --quiet; then
+            git commit -m 'ci: lock verified FlexSoC image'
+            git push origin HEAD:main
           fi
-
-      - name: Dispatch project CI on frozen image
-        # The image-lock commit triggers another push; only the first run
-        # dispatches project CI. Ordinary pushes with a frozen image still do.
-        if: "github.ref_type == 'branch' && (github.event_name != 'push' || github.actor != 'github-actions[bot]' || github.event.head_commit.message != 'ci: lock verified toolchain image')"
+      - name: Dispatch project CI
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.ref_name }}
-        run: gh workflow run ci.yml --ref "$BRANCH"
+        run: gh workflow run ci.yml --ref main

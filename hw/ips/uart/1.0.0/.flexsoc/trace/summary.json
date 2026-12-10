@@ -1,0 +1,259 @@
+{
+  "issues": [],
+  "model_status": "PASS",
+  "rows": [
+    {
+      "cds": [
+        "CDS-001",
+        "CDS-002"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "UART-RST-001",
+        "UART-STAT-001",
+        "UART-LOOP-001"
+      ],
+      "rtl_tests": [
+        "smoke",
+        "line_loopback"
+      ],
+      "tds": [
+        "TDS-001",
+        "TDS-002",
+        "TDS-005"
+      ],
+      "testplan": "UART-TP-001"
+    },
+    {
+      "cds": [
+        "CDS-001",
+        "CDS-002"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "UART-TX-001",
+        "UART-RX-001",
+        "UART-LOOP-002"
+      ],
+      "rtl_tests": [
+        "reconfig",
+        "parity_reconfig",
+        "tx_serial"
+      ],
+      "tds": [
+        "TDS-001",
+        "TDS-005"
+      ],
+      "testplan": "UART-TP-002"
+    },
+    {
+      "cds": [
+        "CDS-001"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "parity_error": "PASS",
+        "parity_reconfig": "PASS"
+      },
+      "requirements": [
+        "UART-RX-002",
+        "UART-PAR-001"
+      ],
+      "rtl_tests": [
+        "parity_reconfig",
+        "parity_error",
+        "framing_error"
+      ],
+      "tds": [
+        "TDS-003"
+      ],
+      "testplan": "UART-TP-003"
+    },
+    {
+      "cds": [
+        "CDS-001"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "UART-FIFO-001",
+        "UART-FIFO-002"
+      ],
+      "rtl_tests": [
+        "rx_fifo",
+        "fifo_reset"
+      ],
+      "tds": [
+        "TDS-002"
+      ],
+      "testplan": "UART-TP-004"
+    },
+    {
+      "cds": [
+        "CDS-003"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "UART-FILT-001"
+      ],
+      "rtl_tests": [
+        "noise_filter"
+      ],
+      "tds": [
+        "TDS-006"
+      ],
+      "testplan": "UART-TP-005"
+    },
+    {
+      "cds": [
+        "CDS-001"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "corners": "PASS"
+      },
+      "requirements": [
+        "UART-DATA-001"
+      ],
+      "rtl_tests": [
+        "corners",
+        "random_seed_1",
+        "random_seed_2"
+      ],
+      "tds": [
+        "TDS-001"
+      ],
+      "testplan": "UART-TP-006"
+    },
+    {
+      "cds": [
+        "CDS-002"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "UART-CFG-001"
+      ],
+      "rtl_tests": [
+        "smoke",
+        "reconfig",
+        "parity_reconfig",
+        "noise_filter"
+      ],
+      "tds": [
+        "TDS-004"
+      ],
+      "testplan": "UART-TP-007"
+    },
+    {
+      "cds": [
+        "CDS-004"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "UART-REG-001"
+      ],
+      "rtl_tests": [
+        "smoke",
+        "corners",
+        "reconfig",
+        "auto_toggle",
+        "random_seed_1",
+        "random_seed_2"
+      ],
+      "tds": [
+        "TDS-007"
+      ],
+      "testplan": "UART-TP-008"
+    },
+    {
+      "cds": [
+        "CDS-005"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "UART-HOST-001",
+        "UART-HOST-004"
+      ],
+      "rtl_tests": [
+        "smoke",
+        "host_ownership"
+      ],
+      "tds": [
+        "TDS-008",
+        "TDS-009"
+      ],
+      "testplan": "UART-TP-HOST-001"
+    },
+    {
+      "cds": [
+        "CDS-005"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "test_host_case[host_alignment]": "PASS",
+        "test_host_case[host_byte_enable]": "PASS",
+        "test_host_case[host_read]": "PASS",
+        "test_host_case[host_write]": "PASS"
+      },
+      "requirements": [
+        "UART-HOST-002"
+      ],
+      "rtl_tests": [
+        "host_read",
+        "host_write",
+        "host_alignment",
+        "host_byte_enable"
+      ],
+      "tds": [
+        "TDS-009"
+      ],
+      "testplan": "UART-TP-HOST-002"
+    },
+    {
+      "cds": [
+        "CDS-005"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "test_host_case[read_response_format]": "PASS"
+      },
+      "requirements": [
+        "UART-HOST-003"
+      ],
+      "rtl_tests": [
+        "host_read",
+        "host_write"
+      ],
+      "tds": [
+        "TDS-009"
+      ],
+      "testplan": "UART-TP-HOST-003"
+    },
+    {
+      "cds": [
+        "CDS-005"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "UART-HOST-005"
+      ],
+      "rtl_tests": [
+        "host_boot"
+      ],
+      "tds": [
+        "TDS-010"
+      ],
+      "testplan": "UART-TP-HOST-004"
+    }
+  ],
+  "schema": 1,
+  "unmapped": [],
+  "unplanned_requirements": []
+}

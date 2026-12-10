@@ -1,0 +1,135 @@
+{
+  "name": "ethernet",
+  "version": "1.0.0",
+  "clock_domains": [
+    {
+      "name": "main",
+      "clock": "clk_i",
+      "reset": "rst_ni",
+      "reset_polarity": "active_low",
+      "period_ns": 10.0
+    },
+    {
+      "name": "phy_gtx",
+      "clock": "phy_gtx_clk_i",
+      "reset": "phy_rst_i",
+      "reset_polarity": "active_high",
+      "period_ns": 8
+    },
+    {
+      "name": "phy_rx",
+      "clock": "phy_gmii_rx_clk_i",
+      "reset": "phy_rst_i",
+      "reset_polarity": "active_high",
+      "period_ns": 8
+    },
+    {
+      "name": "phy_mii_tx",
+      "clock": "phy_mii_tx_clk_i",
+      "reset": "phy_rst_i",
+      "reset_polarity": "active_high",
+      "period_ns": 40
+    }
+  ],
+  "csr_banks": {
+    "main": {
+      "domain": "main",
+      "block": "ethernet",
+      "reg2hw": "reg2hw",
+      "hw2reg": "hw2reg",
+      "prefix": ""
+    }
+  },
+  "verification_interfaces": {
+    "packet_tx": {
+      "clock": "tx_clk_o",
+      "period_ns": 8,
+      "direction": "input",
+      "valid": "tx_valid_i",
+      "ready": "tx_ready_o",
+      "fields": {
+        "data": "tx_data_i",
+        "last": "tx_last_i",
+        "error": "tx_error_i"
+      }
+    },
+    "wire_tx": {
+      "clock": "phy_gmii_tx_clk_o",
+      "period_ns": 8,
+      "direction": "output",
+      "valid": "phy_gmii_tx_en_o",
+      "fields": {
+        "data": "phy_gmii_txd_o",
+        "error": "phy_gmii_tx_er_o"
+      }
+    },
+    "wire_rx": {
+      "clock": "phy_gmii_rx_clk_i",
+      "direction": "input",
+      "valid": "phy_gmii_rx_dv_i",
+      "fields": {
+        "data": "phy_gmii_rxd_i",
+        "error": "phy_gmii_rx_er_i"
+      }
+    },
+    "packet_rx": {
+      "clock": "rx_clk_o",
+      "period_ns": 8,
+      "direction": "output",
+      "valid": "rx_valid_o",
+      "fields": {
+        "data": "rx_data_o",
+        "last": "rx_last_o",
+        "error": "rx_error_o"
+      }
+    }
+  },
+  "clock_relationships": [
+    {
+      "clocks": [
+        "clk_i",
+        "phy_gtx_clk_i"
+      ],
+      "relation": "asynchronous"
+    },
+    {
+      "clocks": [
+        "clk_i",
+        "phy_gmii_rx_clk_i"
+      ],
+      "relation": "asynchronous"
+    },
+    {
+      "clocks": [
+        "clk_i",
+        "phy_mii_tx_clk_i"
+      ],
+      "relation": "asynchronous"
+    },
+    {
+      "clocks": [
+        "phy_gtx_clk_i",
+        "phy_gmii_rx_clk_i"
+      ],
+      "relation": "asynchronous"
+    },
+    {
+      "clocks": [
+        "phy_gtx_clk_i",
+        "phy_mii_tx_clk_i"
+      ],
+      "relation": "asynchronous"
+    },
+    {
+      "clocks": [
+        "phy_gmii_rx_clk_i",
+        "phy_mii_tx_clk_i"
+      ],
+      "relation": "asynchronous"
+    }
+  ],
+  "input_clock_domains": {
+    "phy_speed_i": "clk_i",
+    "phy_speed_valid_i": "clk_i"
+  }
+}

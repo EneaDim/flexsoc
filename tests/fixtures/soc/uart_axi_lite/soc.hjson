@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "instances": [
+    {
+      "name": "uart0",
+      "source": {
+        "type": "package",
+        "name": "uart",
+        "version": "1.0.0"
+      },
+      "interface": "axi_lite",
+      "domain": "main",
+      "parameters": {
+        "EnableHost": 1
+      },
+      "endpoints": [
+        {
+          "name": "host",
+          "type": "host",
+          "protocol": "req_rsp"
+        },
+        {
+          "name": "csr",
+          "type": "device",
+          "protocol": "axi_lite",
+          "connected": false
+        }
+      ],
+      "ports": {
+        "rx_i": "uart_rx_i",
+        "tx_o": "uart_tx_o",
+        "cio_tx_en_o": "uart_tx_en_o"
+      }
+    },
+    {
+      "name": "gpio0",
+      "source": {
+        "type": "package",
+        "name": "gpio",
+        "version": "1.0.0"
+      },
+      "interface": "axi_lite",
+      "domain": "main",
+      "parameters": {},
+      "endpoints": [
+        {
+          "name": "csr",
+          "type": "device",
+          "protocol": "axi_lite",
+          "connected": true
+        }
+      ],
+      "ports": {
+        "cio_gpio_i": "gpio_i",
+        "cio_gpio_o": "gpio_o",
+        "cio_gpio_en_o": "gpio_en_o",
+        "intr_gpio_o": "gpio_irq_o"
+      }
+    },
+    {
+      "name": "timer0",
+      "source": {
+        "type": "package",
+        "name": "rv_timer",
+        "version": "1.0.0"
+      },
+      "interface": "axi_lite",
+      "domain": "main",
+      "parameters": {},
+      "endpoints": [
+        {
+          "name": "csr",
+          "type": "device",
+          "protocol": "axi_lite",
+          "connected": true
+        }
+      ],
+      "ports": {
+        "gpio_intr_i": "2'b00",
+        "intr_timer_expired_hart0_timer0_o": "timer_irq_o"
+      }
+    }
+  ]
+}

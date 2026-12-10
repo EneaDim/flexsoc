@@ -1,0 +1,153 @@
+//------------------------------------------------------------------------------
+// FlexSoC generated RTL testbench
+//------------------------------------------------------------------------------
+`timescale 1ns/1ps
+
+module <<: top :>>_tb<<% for statement in imports %>>
+    <<: statement :>><<% endfor %>><<% if parameters %>> #(
+    <<: parameters | indent(4) :>>
+)<<% endif %>> ();
+
+    // 1. Clock and reset signals
+<<: clock_decls :>>
+
+    // 2. CSR interface signals
+<<% if interface == "reg_iface" %>>
+<<% for window in windows %>>    // Bank: <<: window.name :>>
+    <<: window.request_type if window.package else default_package ~ "::" ~ window.request_type :>> <<: window.request :>>;
+    <<: window.response_type if window.package else default_package ~ "::" ~ window.response_type :>> <<: window.response :>>;
+    logic <<: window.name :>>_reg_req_valid;
+    logic <<: window.name :>>_reg_req_write;
+    logic [<<: window.package or default_package :>>::AW-1:0] <<: window.name :>>_reg_req_addr;
+    logic [<<: window.package or default_package :>>::DW-1:0] <<: window.name :>>_reg_req_wdata;
+    logic [<<: window.package or default_package :>>::DBW-1:0] <<: window.name :>>_reg_req_wstrb;
+    logic <<: window.name :>>_reg_rsp_ready;
+    logic <<: window.name :>>_reg_rsp_error;
+    logic [<<: window.package or default_package :>>::DW-1:0] <<: window.name :>>_reg_rsp_rdata;
+<<% endfor %>>
+<<% elif interface == "tlul" %>>
+<<% for window in windows %>>    // Bank: <<: window.name :>>
+    <<: window.request_decl :>>;
+    <<: window.response_decl :>>;
+<<% for field in ['a_valid','a_opcode','a_param','a_size','a_source','a_address','a_mask','a_data','d_ready'] %>>    logic [$bits(<<: window.request :>>.<<: field :>>)-1:0] <<: window.name :>>_<<: field :>>;
+<<% endfor %>><<% for field in ['a_ready','d_valid','d_opcode','d_source','d_size','d_data','d_error'] %>>    logic [$bits(<<: window.response :>>.<<: field :>>)-1:0] <<: window.name :>>_<<: field :>>;
+<<% endfor %>><<% endfor %>>
+<<% else %>>
+<<% for window in windows %>>    // Bank: <<: window.name :>>
+    <<: window.request_decl :>>;
+    <<: window.response_decl :>>;
+    <<: window.package :>>::addr_t <<: window.name :>>_axi_awaddr;
+    logic [2:0] <<: window.name :>>_axi_awprot;
+    logic <<: window.name :>>_axi_awvalid;
+    logic <<: window.name :>>_axi_awready;
+    <<: window.package :>>::data_t <<: window.name :>>_axi_wdata;
+    <<: window.package :>>::strb_t <<: window.name :>>_axi_wstrb;
+    logic <<: window.name :>>_axi_wvalid;
+    logic <<: window.name :>>_axi_wready;
+    logic [1:0] <<: window.name :>>_axi_bresp;
+    logic <<: window.name :>>_axi_bvalid;
+    logic <<: window.name :>>_axi_bready;
+    <<: window.package :>>::addr_t <<: window.name :>>_axi_araddr;
+    logic [2:0] <<: window.name :>>_axi_arprot;
+    logic <<: window.name :>>_axi_arvalid;
+    logic <<: window.name :>>_axi_arready;
+    <<: window.package :>>::data_t <<: window.name :>>_axi_rdata;
+    logic [1:0] <<: window.name :>>_axi_rresp;
+    logic <<: window.name :>>_axi_rvalid;
+    logic <<: window.name :>>_axi_rready;
+<<% endfor %>>
+<<% endif %>>
+
+    // 3. Functional input signals
+<<: input_decls :>>
+
+    // 4. Functional output signals
+<<: output_decls :>>
+<<% if other_decls %>>
+    // Other ports
+<<: other_decls :>>
+<<% endif %>>
+    // 5. CSR protocol binding
+<<% if interface == "reg_iface" %>>
+<<% for window in windows %>>    // Bank: <<: window.name :>>
+    assign <<: window.request :>> = '{
+        valid: <<: window.name :>>_reg_req_valid,
+        write: <<: window.name :>>_reg_req_write,
+        addr: <<: window.name :>>_reg_req_addr,
+        wdata: <<: window.name :>>_reg_req_wdata,
+        wstrb: <<: window.name :>>_reg_req_wstrb
+    };
+    assign <<: window.name :>>_reg_rsp_ready = <<: window.response :>>.ready;
+    assign <<: window.name :>>_reg_rsp_error = <<: window.response :>>.error;
+    assign <<: window.name :>>_reg_rsp_rdata = <<: window.response :>>.rdata;
+
+<<% endfor %>>
+<<% elif interface == "tlul" %>>
+<<% for window in windows %>>    // Bank: <<: window.name :>>
+    always_comb begin
+        <<: window.request :>> = tlul_pkg::TL_H2D_DEFAULT;
+<<% for field in ['a_valid','a_param','a_size','a_source','a_address','a_mask','a_data','d_ready'] %>>        <<: window.request :>>.<<: field :>> = <<: window.name :>>_<<: field :>>;
+<<% endfor %>>        <<: window.request :>>.a_opcode = tlul_pkg::tl_a_op_e'(<<: window.name :>>_a_opcode);
+        <<: window.request :>>.a_user.cmd_intg = tlul_pkg::get_cmd_intg(<<: window.request :>>);
+        <<: window.request :>>.a_user.data_intg = tlul_pkg::get_data_intg(<<: window.request :>>.a_data);
+    end
+<<% for field in ['a_ready','d_valid','d_opcode','d_source','d_size','d_data','d_error'] %>>    assign <<: window.name :>>_<<: field :>> = <<: window.response :>>.<<: field :>>;
+<<% endfor %>><<% endfor %>>
+<<% else %>>
+<<% for window in windows %>>    // Bank: <<: window.name :>>
+    assign <<: window.request :>> = '{
+        aw: '{addr: <<: window.name :>>_axi_awaddr, prot: <<: window.name :>>_axi_awprot},
+        aw_valid: <<: window.name :>>_axi_awvalid,
+        w: '{data: <<: window.name :>>_axi_wdata, strb: <<: window.name :>>_axi_wstrb},
+        w_valid: <<: window.name :>>_axi_wvalid,
+        b_ready: <<: window.name :>>_axi_bready,
+        ar: '{addr: <<: window.name :>>_axi_araddr, prot: <<: window.name :>>_axi_arprot},
+        ar_valid: <<: window.name :>>_axi_arvalid,
+        r_ready: <<: window.name :>>_axi_rready
+    };
+    assign <<: window.name :>>_axi_awready = <<: window.response :>>.aw_ready;
+    assign <<: window.name :>>_axi_wready = <<: window.response :>>.w_ready;
+    assign <<: window.name :>>_axi_bresp = <<: window.response :>>.b.resp;
+    assign <<: window.name :>>_axi_bvalid = <<: window.response :>>.b_valid;
+    assign <<: window.name :>>_axi_arready = <<: window.response :>>.ar_ready;
+    assign <<: window.name :>>_axi_rdata = <<: window.response :>>.r.data;
+    assign <<: window.name :>>_axi_rresp = <<: window.response :>>.r.resp;
+    assign <<: window.name :>>_axi_rvalid = <<: window.response :>>.r_valid;
+
+<<% endfor %>><<% endif %>>
+
+    // 6. DUT instantiation
+    <<: top :>><<% if parameter_names %>> #(
+<<% for name in parameter_names %>>        .<<: name :>>(<<: name :>>)<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>    )<<% endif %>> u_dut (
+<<: dut_pins :>>
+    );
+
+    // 7. Simulation control
+    // Each Cocotb run supplies its own FST destination via +WAVE.
+    string wave_path;
+    initial begin
+        if ($value$plusargs("WAVE=%s", wave_path) && wave_path != "") begin
+            $dumpfile(wave_path);
+            $dumpvars(0, <<: top :>>_tb);
+        end
+    end
+
+    `ifdef FLEXSOC_ENABLE_SDF
+        string sdf_path;
+        initial begin
+            if (!$value$plusargs("SDF=%s", sdf_path)) sdf_path = "";
+            if (sdf_path != "") begin
+                `ifdef FLEXSOC_SDF_MIN
+                    $sdf_annotate(sdf_path, u_dut);
+                `elsif FLEXSOC_SDF_TYP
+                    $sdf_annotate(sdf_path, u_dut);
+                `else
+                    $sdf_annotate(sdf_path, u_dut);
+                `endif
+            end
+        end
+    `endif
+
+
+endmodule

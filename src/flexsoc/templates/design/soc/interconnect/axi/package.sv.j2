@@ -1,0 +1,17 @@
+// FlexSoC generated AXI4+ATOP fabric types. Edit xbar.hjson, not this file.
+`include "axi/typedef.svh"
+package axi_<<: xbar :>>_pkg;
+  localparam int unsigned AddrWidth = <<: addr_width :>>;
+  localparam int unsigned DataWidth = <<: data_width :>>;
+  localparam int unsigned HostIdWidth = <<: id_width :>>;
+  localparam int unsigned DeviceIdWidth = HostIdWidth + $clog2(<<: hosts|length :>>);
+  localparam int unsigned UserWidth = <<: user_width :>>;
+  typedef logic [AddrWidth-1:0] addr_t;
+  typedef logic [DataWidth-1:0] data_t;
+  typedef logic [DataWidth/8-1:0] strb_t;
+  typedef logic [HostIdWidth-1:0] host_id_t;
+  typedef logic [DeviceIdWidth-1:0] device_id_t;
+  typedef logic [UserWidth-1:0] user_t;
+  `AXI_TYPEDEF_ALL_CT(axi_host, axi_host_req_t, axi_host_rsp_t, addr_t, host_id_t, data_t, strb_t, user_t)
+  `AXI_TYPEDEF_ALL_CT(axi_device, axi_device_req_t, axi_device_rsp_t, addr_t, device_id_t, data_t, strb_t, user_t)
+endpackage

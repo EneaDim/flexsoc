@@ -1,0 +1,56 @@
+// FlexSoC generated AXI4-Lite crossbar. Edit xbar.hjson, not this file.
+module xbar_<<: xbar :>> (
+  input logic <<: clock :>>,
+  input logic <<: reset :>>,
+<<% for node in nodes %>>  input axi_lite_<<: xbar :>>_pkg::axi_lite_<<: 'req' if node.role == 'host' else 'rsp' :>>_t axi_<<: node.name :>>_i,
+  output axi_lite_<<: xbar :>>_pkg::axi_lite_<<: 'rsp' if node.role == 'host' else 'req' :>>_t axi_<<: node.name :>>_o<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>);
+  import axi_lite_<<: xbar :>>_pkg::*;
+  localparam int unsigned NumHosts = <<: hosts|length :>>;
+  localparam int unsigned NumDevices = <<: devices|length :>>;
+  localparam int unsigned NumRules = <<: rules|length :>>;
+  localparam axi_pkg::xbar_cfg_t Cfg = '{NoSlvPorts: NumHosts, NoMstPorts: NumDevices,
+      MaxMstTrans: 1, MaxSlvTrans: 1, FallThrough: 1'b0,
+      LatencyMode: axi_pkg::NO_LATENCY, PipelineStages: 0,
+      AxiIdWidthSlvPorts: 0, AxiIdUsedSlvPorts: 0, UniqueIds: 1'b0,
+      AxiAddrWidth: 32, AxiDataWidth: 32, NoAddrRules: NumRules};
+  // Exclusive upper bound can be 2**32, so use the native 64-bit rule type.
+  localparam axi_pkg::xbar_rule_64_t [NumRules-1:0] AddrMap = '{
+<<% for rule in rules|reverse %>>    '{idx: <<: rule.index :>>, start_addr: 64'h<<: rule.base :>>, end_addr: 64'h<<: rule.end :>>}<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>  };
+  axi_lite_req_t [NumHosts-1:0] host_req;
+  axi_lite_rsp_t [NumHosts-1:0] host_rsp;
+  axi_lite_req_t [NumDevices-1:0] device_req;
+  axi_lite_rsp_t [NumDevices-1:0] device_rsp;
+
+<<% for group in [hosts, devices] %>><<% for node in group %>>
+<<% set req_in = 'axi_' ~ node.name ~ '_i' if node.role == 'host' else 'device_req[' ~ loop.index0 ~ ']' %>>
+<<% set req_out = 'host_req[' ~ loop.index0 ~ ']' if node.role == 'host' else 'axi_' ~ node.name ~ '_o' %>>
+<<% set rsp_in = 'host_rsp[' ~ loop.index0 ~ ']' if node.role == 'host' else 'axi_' ~ node.name ~ '_i' %>>
+<<% set rsp_out = 'axi_' ~ node.name ~ '_o' if node.role == 'host' else 'device_rsp[' ~ loop.index0 ~ ']' %>>
+<<% if node.pipeline %>>  // Independent channel cuts for the selected port only.
+<<% for channel in ['aw', 'w', 'ar', 'b', 'r'] %>>
+<<% set forward = channel in ['aw', 'w', 'ar'] %>>
+<<% set tx = req_in if forward else rsp_in %>>
+<<% set rx = req_out if forward else rsp_out %>>
+<<% set ready_in = rsp_in if forward else req_in %>>
+<<% set ready_out = rsp_out if forward else req_out %>>  spill_register #(.T(axi_lite_<<: channel :>>_chan_t)) u_cut_<<: node.name :>>_<<: channel :>> (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>),
+    .valid_i(<<: tx :>>.<<: channel :>>_valid), .ready_o(<<: ready_out :>>.<<: channel :>>_ready),
+    .data_i(<<: tx :>>.<<: channel :>>), .valid_o(<<: rx :>>.<<: channel :>>_valid),
+    .ready_i(<<: ready_in :>>.<<: channel :>>_ready), .data_o(<<: rx :>>.<<: channel :>>)
+  );
+<<% endfor %>><<% else %>>  assign <<: req_out :>> = <<: req_in :>>;
+  assign <<: rsp_out :>> = <<: rsp_in :>>;
+<<% endif %>><<% endfor %>><<% endfor %>>
+  axi_lite_xbar #(
+    .Cfg(Cfg), .aw_chan_t(axi_lite_aw_chan_t), .w_chan_t(axi_lite_w_chan_t),
+    .b_chan_t(axi_lite_b_chan_t), .ar_chan_t(axi_lite_ar_chan_t), .r_chan_t(axi_lite_r_chan_t),
+    .axi_req_t(axi_lite_req_t), .axi_resp_t(axi_lite_rsp_t), .rule_t(axi_pkg::xbar_rule_64_t)
+  ) u_axi_lite_xbar (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>), .test_i(1'b0),
+    .slv_ports_req_i(host_req), .slv_ports_resp_o(host_rsp),
+    .mst_ports_req_o(device_req), .mst_ports_resp_i(device_rsp), .addr_map_i(AddrMap),
+    .en_default_mst_port_i('0), .default_mst_port_i('0)
+  );
+endmodule

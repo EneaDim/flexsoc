@@ -1,0 +1,20 @@
+# Plan observable verification objectives before implementation.
+# Testpoints allocate requirements to named cases, not to assumed results.
+# Use an independent expected outcome, boundary conditions and tolerances.
+schema: 1
+ip: <<: ip_name | tojson :>>
+items: []
+# Replace the empty list with authored entries, for example:
+# items:
+#   - id: TP-001
+#     requirements: [REQ-001]
+#     description: >
+#       Exercise backpressure; verify stable pending output until handshake.
+#     methods: [simulation]
+#     qualification_level: L2
+#     model_cases: []
+#     tests: [output_backpressure]
+# L1 links model_cases; L2 links tests (RTL scenarios). Optional L2
+# qualification_gates are the existing interface-scoped policy identifiers:
+# graph, sdc, lint, cdc, rdc, formal, functional, coverage.
+# A planned name or method does not establish a passing execution.

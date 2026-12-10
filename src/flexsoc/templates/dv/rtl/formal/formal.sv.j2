@@ -1,0 +1,91 @@
+// Generated FORMAL compilation unit. Production RTL remains in separate units.
+<<% if target in ('csr_bank', 'csr_core') %>>
+<<% include 'dv/rtl/formal/csr_bank.sv.j2' %>>
+<<% else %>>
+<<% if default_environment %>>
+// Startup-only reset environment; independent clock schedules.
+// A shared reset epoch is held until each associated clock has sampled it.
+<<% for group in reset_environment %>>
+<<% set group_index = loop.index0 %>>
+<<% set resets = group | unique(attribute='reset') | list %>>
+module flexsoc_reset_<<: group_index :>> (
+<<% for domain in group %>>
+  input logic clk_<<: loop.index0 :>>,
+<<% endfor %>>
+<<% for domain in resets %>>
+  input logic reset_<<: loop.index0 :>><<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>
+);
+<<% for domain in group %>>
+  logic started_<<: loop.index0 :>> = 1'b0;
+  always @(posedge clk_<<: loop.index0 :>>) started_<<: loop.index0 :>> <= 1'b1;
+<<% endfor %>>
+  wire released = <<% for domain in group %>>started_<<: loop.index0 :>><<% if not loop.last %>> && <<% endif %>><<% endfor %>>;
+<<% for domain in resets %>>
+  always_comb ResetSequence_<<: group_index :>>_<<: loop.index0 :>>_M: assume (
+    released != <<: '!' if domain.reset_polarity == 'active_low' else '' :>>reset_<<: loop.index0 :>>);
+<<% endfor %>>
+  always @(posedge clk_0) ResetReleased_<<: group_index :>>_C: cover (released);
+endmodule
+bind <<: top :>> flexsoc_reset_<<: group_index :>> flexsoc_reset_<<: group_index :>>_i (
+<<% for domain in group %>>
+  .clk_<<: loop.index0 :>>(<<: domain.clock :>>),
+<<% endfor %>>
+<<% for domain in resets %>>
+  .reset_<<: loop.index0 :>>(<<: domain.reset :>>)<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>
+);
+<<% endfor %>>
+<<% endif %>>
+<<% if target == 'csr_top' %>>
+// Composition check: the actual IP top connects its public CSR ports to each
+// proven bank wrapper and the bank's register interfaces to the actual core.
+<<% for bank in banks %>>
+module flexsoc_csr_link_<<: bank.label :>> (
+  input logic clk, bank_clk, reset_n, bank_reset_n,
+  input <<: bank.req_type :>> external_req, bank_req,
+  input <<: bank.rsp_type :>> external_rsp, bank_rsp,
+  input <<: bank.block :>>_reg_pkg::<<: bank.block :>>_reg2hw_t bank_reg2hw, core_reg2hw,
+  input <<: bank.block :>>_reg_pkg::<<: bank.block :>>_hw2reg_t bank_hw2reg, core_hw2reg
+);
+  always_comb <<: bank.label :>>_ClockLink_A: assert (clk == bank_clk);
+  always_comb <<: bank.label :>>_ResetLink_A: assert (reset_n == bank_reset_n);
+  always_comb <<: bank.label :>>_RequestLink_A: assert (external_req == bank_req);
+  always_comb <<: bank.label :>>_ResponseLink_A: assert (external_rsp == bank_rsp);
+  always_comb <<: bank.label :>>_Reg2hwLink_A: assert (bank_reg2hw == core_reg2hw);
+  always_comb <<: bank.label :>>_Hw2regLink_A: assert (bank_hw2reg == core_hw2reg);
+<<% if bank.req == 'reg_req_i' %>>
+  always @(posedge clk) begin
+    if (reset_n)
+      <<: bank.label :>>_TopAccess_C: cover (external_req.valid && external_rsp.ready &&
+          !external_rsp.error);
+  end
+<<% elif bank.req == 'tl_i' %>>
+  always @(posedge clk) begin
+    if (reset_n)
+      <<: bank.label :>>_TopAccess_C: cover (external_rsp.d_valid && external_req.d_ready &&
+          !external_rsp.d_error);
+  end
+<<% else %>>
+  always @(posedge clk) begin
+    if (reset_n)
+      <<: bank.label :>>_TopAccess_C: cover ((external_rsp.r_valid && external_req.r_ready && external_rsp.r.resp == axi_pkg::RESP_OKAY) ||
+          (external_rsp.b_valid && external_req.b_ready && external_rsp.b.resp == axi_pkg::RESP_OKAY));
+  end
+<<% endif %>>
+endmodule
+bind <<: top :>> flexsoc_csr_link_<<: bank.label :>> flexsoc_csr_link_<<: bank.label :>>_i (
+  .clk(<<: bank.clock :>>), .bank_clk(u_<<: bank.label :>>_reg.clk_i),
+  .reset_n(<<: bank.reset :>>), .bank_reset_n(u_<<: bank.label :>>_reg.rst_ni),
+  .external_req(<<: bank.prefix :>><<: bank.req :>>), .bank_req(u_<<: bank.label :>>_reg.<<: bank.req :>>),
+  .external_rsp(<<: bank.prefix :>><<: bank.rsp :>>), .bank_rsp(u_<<: bank.label :>>_reg.<<: bank.rsp :>>),
+  .bank_reg2hw(u_<<: bank.label :>>_reg.reg2hw), .core_reg2hw(u_core.<<: bank.reg2hw :>>),
+  .bank_hw2reg(u_<<: bank.label :>>_reg.hw2reg), .core_hw2reg(u_core.<<: bank.hw2reg :>>)
+);
+<<% endfor %>>
+<<% else %>>
+<<% for source in formal_sources %>>
+`include "<<: source :>>"
+<<% endfor %>>
+<<% endif %>>
+<<% endif %>>

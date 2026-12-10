@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "name": "main",
+  "type": "xbar",
+  "protocol": "axi",
+  "clock": "clk_i",
+  "reset": "rst_ni",
+  "clock_connections": {"clk_i": "main"},
+  "reset_connections": {"rst_ni": "main"},
+  "addr_width": 64,
+  "data_width": 64,
+  "id_width": 4,
+  "user_width": 1,
+  "max_outstanding": 4,
+  "nodes": [
+    {"name": "cpu", "type": "host", "endpoint": "cpu.axi", "pipeline": false},
+    {"name": "dma", "type": "host", "endpoint": "dma.axi", "pipeline": false},
+    {"name": "ram", "type": "device", "endpoint": "ram.axi", "pipeline": false,
+     "addr_range": [{"base_addr": "0x80000000", "size_byte": "0x10000"}]},
+    {"name": "peripheral", "type": "device", "endpoint": "peripheral.axi", "pipeline": false,
+     "addr_range": [{"base_addr": "0x10000000", "size_byte": "0x1000"}]}
+  ],
+  "connections": {"cpu": ["ram", "peripheral"], "dma": ["ram"]},
+  "unmapped_access": "error"
+}

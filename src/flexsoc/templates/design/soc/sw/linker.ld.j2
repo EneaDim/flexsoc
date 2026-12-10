@@ -1,0 +1,52 @@
+/* Generated from the authored SoC address map.
+ * ROM holds vectors, executable code and initial data; RAM holds writable data,
+ * zero-initialized objects, the test signature and stack.
+ */
+OUTPUT_ARCH(riscv)
+ENTRY(_start)
+MEMORY {
+    ROM (rx)  : ORIGIN = <<: rom_base :>>, LENGTH = <<: rom_size :>>
+    RAM (rwx) : ORIGIN = <<: ram_base :>>, LENGTH = <<: ram_size :>>
+}
+SECTIONS {
+    .vectors ORIGIN(ROM) : {
+        __vectors_start = .;
+        KEEP(*(.vectors))
+    } > ROM
+    .text (ORIGIN(ROM) + 0x80) : {
+        KEEP(*(.text.startup))
+        *(.text .text.*)
+        *(.rodata .rodata.* .srodata .srodata.*)
+        . = ALIGN(4);
+    } > ROM
+    /* Authored application diagnostics, outside the C data/BSS ranges.
+     * Reserve at least the existing default-trap scratch area.
+     */
+    .signature ORIGIN(RAM) (NOLOAD) : {
+        __signature_start = .;
+        KEEP(*(.signature))
+        . = MAX(., __signature_start + 32);
+        . = ALIGN(4);
+        __signature_end = .;
+    } > RAM
+    .data : ALIGN(4) {
+        __data_start = .;
+        *(.data .data.* .sdata .sdata.*)
+        . = ALIGN(4);
+        __data_end = .;
+    } > RAM AT > ROM
+    __data_load = LOADADDR(.data);
+    PROVIDE(__global_pointer$ = __data_start + 0x800);
+    .bss (NOLOAD) : ALIGN(4) {
+        __bss_start = .;
+        *(.bss .bss.* .sbss .sbss.* COMMON)
+        . = ALIGN(4);
+        __bss_end = .;
+    } > RAM
+    __stack_top = (ORIGIN(RAM) + LENGTH(RAM)) & ~15;
+    /* Ibex requires a 256-byte aligned base, not a 256-byte table. */
+    ASSERT((ADDR(.vectors) & 0xff) == 0, "Unaligned Ibex vector base")
+    ASSERT(_start == ADDR(.vectors) + 0x80, "Incorrect Ibex reset entry")
+    ASSERT(SIZEOF(.vectors) == 0x80, "Incorrect Ibex vector table size")
+    ASSERT(__bss_end + 1024 <= __stack_top, "Insufficient test stack")
+}

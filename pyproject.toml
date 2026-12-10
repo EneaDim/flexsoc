@@ -33,7 +33,9 @@ dependencies = [
   "markupsafe==3.0.2",
   "systemrdl-compiler==1.30.1",
   "peakrdl-systemrdl==1.0.0",
-  "cocotb==2.0.0",
+  "cocotb==2.1.0",
+  "cocotbext-axi==0.1.28",
+  "cocotb-bus==0.3.0",
   "ciel>=2.3.1",
   "numpy",
   "scipy",
@@ -47,8 +49,8 @@ dependencies = [
 neovim = ["msgpack>=1.0,<2"]
 
 [project.scripts]
-flexsoc = "flexsoc.cli:app"
-fx = "flexsoc.cli:app"
+flexsoc = "flexsoc.interfaces.cli.main:app"
+fx = "flexsoc.interfaces.cli.main:app"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
@@ -59,13 +61,9 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 flexsoc = [
-  "backend/core/runtime/deps.sh",
-  "backend/core/runtime/toolchain.lock",
-  "backend/design/fsm/fsm_gen/Makefile",
-  "backend/design/fsm/fsm_gen/README.md",
-  "backend/design/fsm/fsm_gen/examples/*",
+  "tasks/core/toolchain/toolchain.lock",
+  "tasks/design/rtl/lint/priority-map.json",
   "templates/**/*",
-  "backend/dv/rtl_viewer/web/*",
 ]
 
 [tool.ruff]
@@ -74,7 +72,12 @@ target-version = "py310"
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
-testpaths = ["tests"]
+testpaths = ["tests/unit", "tests/integration", "tests/e2e"]
+norecursedirs = [".*", "build", "dist", "old_tests"]
 markers = [
+  "unit: focused public stage lifecycle or isolated component rules",
+  "integration: cross-stage behavior in real temporary workspaces",
+  "component: isolated algorithm or policy inputs; not evidence of native stage success",
+  "eda: requires external synthesis, simulation or RTL analysis tools",
   "e2e: launches real fx commands and external EDA/toolchain flows",
 ]

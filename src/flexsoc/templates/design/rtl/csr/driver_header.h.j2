@@ -1,0 +1,39 @@
+/*
+ * FlexSoC generated register-level C driver for <<: bank :>>.
+ *
+ * The register map is IP-relative. The SoC supplies the base address of each
+ * instance (or bank); multiple instances may be used independently.
+ * See <<: bank :>>_regs.h for offsets, masks and field definitions, and the CSR
+ * documentation for access rights and register side effects.
+ */
+#ifndef <<: guard :>>
+#define <<: guard :>>
+
+#include <stdint.h>
+#include "<<: bank :>>_regs.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* One independently mapped register bank. */
+typedef struct {
+    uintptr_t base;
+} <<: bank :>>_device_t;
+
+/* Bind the address only; no register is written during initialization. */
+void <<: bank :>>_init(<<: bank :>>_device_t *device, uintptr_t base);
+
+/* Perform a single aligned 32-bit access at a register-relative offset.
+ * The caller must respect access permissions and read/write side effects.
+ * The base and offset must be aligned; the mapped address must be accessible.
+ * Volatile accesses are not CPU memory barriers or atomic transactions.
+ * Device-specific ordering, locking and configuration belong to authored code.
+ */
+uint32_t <<: bank :>>_read32(const <<: bank :>>_device_t *device, uintptr_t offset);
+void <<: bank :>>_write32(const <<: bank :>>_device_t *device, uintptr_t offset, uint32_t value);
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* <<: guard :>> */

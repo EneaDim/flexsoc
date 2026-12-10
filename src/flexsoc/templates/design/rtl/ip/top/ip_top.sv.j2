@@ -1,0 +1,48 @@
+// =============================================================================
+// FlexSoC - Generated RTL IP Top
+// =============================================================================
+// IP        : <<: top :>>
+// Interface : selected CSR frontend (compile only this variant)
+// Source    : Slang AST/CST core boundary and RegGen CSR packages
+// =============================================================================
+
+module <<: top :>><<% if imports | default([]) %>>
+<<% for statement in imports %>>  <<: statement :>>
+<<% endfor %>><<% endif %>><<% if parameters | default("") %>> #(
+  <<: parameters :>>
+) (
+<<% else %>> (
+<<% endif %>><<% set ns = namespace(index=0) %>><<% for section in port_sections %>>  // <<: section.title :>>
+<<% for port in section.ports %>><<% set ns.index = ns.index + 1 %>>  <<: port :>><<% if ns.index < port_count %>>,<<% endif %>>
+<<% endfor %>><<% if not loop.last %>>
+<<% endif %>><<% endfor %>>);
+
+  // --------------------------------------------------------------------------
+  // CSR register interfaces
+  // --------------------------------------------------------------------------
+<<% for bank in banks %>>  <<: bank.block :>>_reg_pkg::<<: bank.block :>>_reg2hw_t <<: bank.reg2hw :>>;
+  <<: bank.block :>>_reg_pkg::<<: bank.block :>>_hw2reg_t <<: bank.hw2reg :>>;
+<<% endfor %>>
+  // --------------------------------------------------------------------------
+  // CSR register instances (local clock/reset; no implicit CDC or arbitration)
+  // --------------------------------------------------------------------------
+<<% for bank in banks %>>  // Bank: <<: bank.label :>>
+  <<: bank.block :>>_reg_top u_<<: bank.label :>>_reg (
+    .clk_i(<<: bank.clock :>>),
+    .rst_ni(<<: bank.reset :>>),
+<<% for pin in bank.bus_pins %>>    <<: pin :>>,
+<<% endfor %>>    .reg2hw(<<: bank.reg2hw :>>),
+    .hw2reg(<<: bank.hw2reg :>>),
+    .devmode_i(1'b1)
+  );
+
+<<% endfor %>>  // --------------------------------------------------------------------------
+  // Functional IP core (forward the public parameters without fixing widths)
+  // --------------------------------------------------------------------------
+  <<: core_module :>><<% if parameter_names | default([]) %>> #(
+<<% for parameter in parameter_names %>>    .<<: parameter :>>(<<: parameter :>>)<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>  )<<% endif %>> u_core (
+<<% for pin in core_pins %>>    <<: pin :>><<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>  );
+
+endmodule : <<: top :>>

@@ -310,7 +310,7 @@ class Mapping1:
 
     def import_from_upstream(self, upstream_path,
                              target_path, exclude_files, patch_dir):
-        '''Copy from the upstream checkout to target_path'''
+        """Copy one upstream mapping and apply its optional local patches."""
         from_path = upstream_path / self.from_path
         to_path = target_path / self.to_path
 
@@ -332,7 +332,8 @@ class Mapping1:
             patches = (patch_dir / self.patch_dir).glob('*.patch')
             for patch in sorted(patches):
                 log.info("Applying patch {} at {}".format(patch, to_path))
-                Mapping1.apply_patch(to_path, patch)
+                # A file mapping is patched relative to its containing directory.
+                Mapping1.apply_patch(to_path.parent if to_path.is_file() else to_path, patch)
 
 
 class Mapping:

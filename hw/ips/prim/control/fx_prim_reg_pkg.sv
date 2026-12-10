@@ -1,0 +1,14 @@
+// Software access policies for the FlexSoC register primitive.
+package fx_prim_reg_pkg;
+
+  typedef enum logic [2:0] {
+    SwAccessRW  = 3'd0,  // Read/write
+    SwAccessRO  = 3'd1,  // Read-only
+    SwAccessWO  = 3'd2,  // Write-only
+    SwAccessW1C = 3'd3,  // Write one to clear
+    SwAccessW1S = 3'd4,  // Write one to set
+    SwAccessW0C = 3'd5,  // Write zero to clear
+    SwAccessRC  = 3'd6   // Read to clear
+  } sw_access_e;
+
+endpackage

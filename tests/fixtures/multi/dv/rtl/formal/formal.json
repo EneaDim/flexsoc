@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "depth": 32,
+  "timeout_s": 120,
+  "response_cycles": 12,
+  "ip_top": null,
+  "ip_targets": {
+    "ip_frontend": {
+      "sources": [
+        "vip/demo_rx_frontend_assert_fpv.sv",
+        "tb/demo_rx_frontend_bind_fpv.sv"
+      ],
+      "cover_depth": 192,
+      "timeout_s": 300
+    },
+    "ip_gearbox": {
+      "sources": [
+        "vip/demo_gearbox_assert_fpv.sv",
+        "tb/demo_gearbox_bind_fpv.sv"
+      ],
+      "cover_depth": 192,
+      "timeout_s": 300
+    },
+    "ip_unpacker": {
+      "sources": [
+        "vip/demo_unpacker_assert_fpv.sv",
+        "tb/demo_unpacker_bind_fpv.sv"
+      ]
+    },
+    "ip_timing": {
+      "sources": [
+        "vip/demo_timing_recovery_assert_fpv.sv",
+        "tb/demo_timing_recovery_bind_fpv.sv"
+      ]
+    }
+  }
+}

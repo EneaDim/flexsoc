@@ -1,0 +1,22 @@
+<<% extends "design/soc/soc.sv.j2" %>>
+<<% block fabric %>>
+  import reg_<<: xbar :>>_pkg::*;
+<<% for node in nodes %>>  reg_req_t reg_<<: node.name :>>_req;
+  reg_rsp_t reg_<<: node.name :>>_rsp;
+<<% endfor %>>
+<<% for device in devices %>>  <<: device.ip :>>_reg_pkg::reg_req_t local_<<: device.name :>>_req;
+  <<: device.ip :>>_reg_pkg::reg_rsp_t local_<<: device.name :>>_rsp;
+  // Explicit field conversion: package-specific CSR addresses are device-local.
+  assign local_<<: device.name :>>_req = '{valid: reg_<<: device.node :>>_req.valid,
+      write: reg_<<: device.node :>>_req.write, addr: reg_<<: device.node :>>_req.addr[<<: device.width - 1 :>>:0],
+      wdata: reg_<<: device.node :>>_req.wdata, wstrb: reg_<<: device.node :>>_req.wstrb};
+  assign reg_<<: device.node :>>_rsp = '{ready: local_<<: device.name :>>_rsp.ready,
+      rdata: local_<<: device.name :>>_rsp.rdata, error: local_<<: device.name :>>_rsp.error};
+
+<<% endfor %>>  xbar_<<: xbar :>> u_xbar_<<: xbar :>> (
+    .<<: clock :>>(<<: clock :>>), .<<: reset :>>(<<: reset :>>),
+<<% for node in nodes %>>    .reg_<<: node.name :>>_i(reg_<<: node.name :>>_<<: 'req' if node.role == 'host' else 'rsp' :>>),
+    .reg_<<: node.name :>>_o(reg_<<: node.name :>>_<<: 'rsp' if node.role == 'host' else 'req' :>>)<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>  );
+
+<<% endblock %>>

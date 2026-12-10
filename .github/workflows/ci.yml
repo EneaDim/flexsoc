@@ -14,57 +14,47 @@ concurrency:
 
 jobs:
   test:
-    name: FlexSoC tests in locked container
-    runs-on: ubuntu-latest
+    name: ${{ matrix.suite }} in locked FlexSoC image
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
-
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [unit, integration, e2e/ip, e2e/soc, e2e/workflows]
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
+      - uses: actions/checkout@v6
       - name: Free runner disk space
         run: |
-          sudo rm -rf \
-            /usr/local/lib/android \
-            /usr/share/dotnet \
-            /opt/ghc \
-            /usr/local/.ghcup \
-            /opt/hostedtoolcache/CodeQL
-          docker system prune --all --force || true
-
-      - name: Show runner resources
-        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker system prune -a -f
           df -h
-          free -h
-          docker system df
-
-      - name: Resolve locked image
+      - name: Resolve verified image
         id: image
-        shell: bash
         run: |
-          if ! image_ref=$(bash -lc 'source docker/scripts/common.sh; validate_lock'); then
-            echo "::error title=Toolchain image refresh required::docker/ci/image.lock does not match the current image inputs. Run the FlexSoC toolchain image workflow with publish=true."
-            exit 2
-          fi
-          echo "ref=$image_ref" >> "$GITHUB_OUTPUT"
-          echo "Locked image: $image_ref"
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
+          ref=$(bash deploy/scripts/image.sh resolve)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Cache project PDK downloads
-        uses: actions/cache@v4
-        with:
-          path: .flexsoc/pdks
-          key: flexsoc-pdks-${{ runner.os }}-${{ hashFiles('src/flexsoc/backend/core/core.py') }}
-          restore-keys: |
-            flexsoc-pdks-${{ runner.os }}-
-
-      - name: Run project tests
+      - name: Run real FlexSoC regression
         env:
-          FULL_E2E: "1"
-        run: bash docker/scripts/run-ci.sh "${{ steps.image.outputs.ref }}"
+          IMAGE: ${{ steps.image.outputs.ref }}
+          SUITE: ${{ matrix.suite }}
+        run: |
+          set -o pipefail
+          docker pull "$IMAGE"
+          docker run --rm -v "$PWD:/workspace" -e SUITE "$IMAGE" bash -ec '
+            cd /workspace
+            uv sync --locked
+            fx doctor --show
+            python -m pytest -v -rs --require-eda --basetemp=/tmp/flexsoc-tests -- "tests/$SUITE"
+          ' 2>&1 | tee regression.log
+      - name: Upload regression log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-${{ strategy.job-index }}
+          path: regression.log
+          if-no-files-found: warn

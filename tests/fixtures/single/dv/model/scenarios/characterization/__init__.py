@@ -1,0 +1,1 @@
+"""Authored characterization verification cases."""

@@ -1,0 +1,41 @@
+"""Independent functional checks for <<: top :>> (native pytest)."""
+import pytest
+from <<: top :>>_model import ReferenceModel
+
+
+# 1. Independent inputs and expected values.
+# Choose nominal cases, boundaries, state sequences and invalid inputs.
+# Do not calculate the expected values using the model under test.
+<<% if soc | default(false) %>># Configured fabric: <<: soc.protocol :>>; endpoints: <<: soc.hosts | join(', ') :>>
+# Exercise named functional endpoints; leave arbitration and timing to RTL tests.
+def verify(model):
+    """Compare component and system behavior with independent known answers."""
+    raise NotImplementedError("Define functional model checks")
+<<% else %>>def inputs():
+    """Return authored stimulus vectors."""
+    raise NotImplementedError("Define model inputs")
+
+
+def expected():
+    """Return independent known-answer outputs."""
+    raise NotImplementedError("Define model expected results")
+<<% endif %>>
+
+# 2. Test execution and acceptance criteria.
+# Adapt the example invocation to the actual model API; no class or
+# method names are required by FlexSoC. Organize additional tests freely.
+@pytest.mark.parametrize("case", ["functional"])
+def test_model_case(case):
+    """Exercise the reference model against an independent oracle."""
+    model = ReferenceModel()
+<<% if soc | default(false) %>>    verify(model)
+<<% else %>>    vectors = tuple(inputs())
+    reference = tuple(expected())
+    assert vectors and len(vectors) == len(reference)
+    model.reset()
+    assert tuple(model.compute(item) for item in vectors) == reference
+<<% endif %>>
+
+# 3. Optional results: write plots, vectors and metrics to
+# Path(os.environ["FLEXSOC_MODEL_ARTIFACTS"]) (import os and pathlib.Path),
+# not into authored sources.

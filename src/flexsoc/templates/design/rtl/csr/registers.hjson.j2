@@ -1,0 +1,35 @@
+{
+  // Register bank identity; the name matches the HJSON filename.
+  name: "<<: block :>>"
+  human_name: "<<: block :>>"
+  one_line_desc: "Authored register map"
+  one_paragraph_desc: "Define register behavior before generation."
+  cip_id: "1"
+  design_spec: ""
+  dv_doc: ""
+  hw_checklist: ""
+  sw_checklist: ""
+  revisions: [{ version: "1.0.0", life_stage: "L0", design_stage: "D0", verification_stage: "V0", commit_id: "", notes: "Scaffold" }]
+  // Local register clock/reset, not the SoC interconnect clock.
+  // The generated top connects these local pins to the configured bank domain.
+  // Cross-domain transfers require explicit design logic.
+  clocking: [{ clock: "clk_i", reset: "rst_ni" }]
+  // The internal register interface is independent of the external bus.
+  bus_interfaces: [{ protocol: "reg_iface", direction: "device" }]
+  regwidth: "32"
+  // Generated C and Python drivers currently perform 32-bit accesses.
+  // Add real registers here. Keep this empty until the design is specified.
+  // Example (replace with actual fields and reset semantics):
+  // registers: [
+  //   { name: "CTRL", desc: "Configuration", swaccess: "rw", hwaccess: "hro",
+  //     fields: [{ bits: "0", name: "ENABLE", desc: "Enable", resval: "0" }] }
+  //   { name: "STATUS", desc: "Hardware status", swaccess: "ro", hwaccess: "hwo",
+  //     fields: [{ bits: "0", name: "BUSY", desc: "Busy", resval: "0" }] }
+  // ]
+  // For events, specify write-one-to-clear (rw1c) or other access semantics
+  // deliberately; never assume that a normal read-modify-write is safe.
+  // Command strobes, hwext/hwqe/hwre and multireg require explicit behavior.
+  // Describe reserved address holes, reset values, field ownership and side
+  // effects. Use RegGen's native schema and documentation for these constructs.
+  registers: []
+}

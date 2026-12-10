@@ -1,0 +1,12 @@
+/* Generated physical addresses from the authored SoC topology.
+ * Device-specific register offsets and masks belong to the imported IP headers.
+ * These macros bind the same driver to different SoC instances without edits.
+ */
+#ifndef FLEXSOC_SOC_H
+#define FLEXSOC_SOC_H
+#include <stdint.h>
+
+<<% for name, base, size in windows %>>#define SOC_<<: name :>>_BASE UINT32_C(<<: base :>>)
+#define SOC_<<: name :>>_SIZE UINT32_C(<<: size :>>)
+<<% endfor %>>
+#endif /* FLEXSOC_SOC_H */

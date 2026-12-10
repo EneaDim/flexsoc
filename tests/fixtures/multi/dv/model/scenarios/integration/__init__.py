@@ -1,0 +1,1 @@
+"""Authored integration verification cases."""

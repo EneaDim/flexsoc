@@ -5,14 +5,14 @@ read_slang -I <<: pkgs :>> \
            -I ../hw/ips/prim_opentitan \
            -D SYNTHESIS \
            --ignore-assertions \
-<<% if clock_gate_map %>>           --blackboxed-module prim_clk_gate \
+<<% if clock_gate_map %>>           --blackboxed-module fx_prim_clk_gate \
 <<% endif %>><<% for filelist in filelists %>>           -f <<: filelist :>> \
 <<% endfor %>>           --top <<: top :>>
 
 hierarchy -check -top <<: top :>>
 <<% if clock_gate_map %>># legalize explicit RTL clock-gating intent before structural snapshot
 techmap -map <<: clock_gate_map :>>
-select -assert-count 0 t:prim_clk_gate
+select -assert-count 0 t:fx_prim_clk_gate
 select -clear
 <<% endif %>>proc
 select -module <<: top :>>

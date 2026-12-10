@@ -1,0 +1,59 @@
+// FlexSoC generated AXI4+ATOP crossbar. Edit xbar.hjson, not this file.
+module xbar_<<: xbar :>> (
+  input logic <<: clock :>>,
+  input logic <<: reset :>>,
+<<% for node in nodes %>>  input axi_<<: xbar :>>_pkg::axi_<<: node.role :>>_<<: 'req' if node.role == 'host' else 'rsp' :>>_t axi_<<: node.name :>>_i,
+  output axi_<<: xbar :>>_pkg::axi_<<: node.role :>>_<<: 'rsp' if node.role == 'host' else 'req' :>>_t axi_<<: node.name :>>_o<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>);
+  import axi_<<: xbar :>>_pkg::*;
+  localparam int unsigned NumHosts = <<: hosts|length :>>;
+  localparam int unsigned NumDevices = <<: devices|length :>>;
+  localparam int unsigned NumRules = <<: rules|length :>>;
+  localparam axi_pkg::xbar_cfg_t Cfg = '{NoSlvPorts: NumHosts, NoMstPorts: NumDevices,
+      MaxMstTrans: <<: max_outstanding :>>, MaxSlvTrans: <<: max_outstanding :>>, FallThrough: 1'b0,
+      LatencyMode: axi_pkg::NO_LATENCY, PipelineStages: 0,
+      AxiIdWidthSlvPorts: HostIdWidth, AxiIdUsedSlvPorts: HostIdWidth, UniqueIds: 1'b0,
+      AxiAddrWidth: AddrWidth, AxiDataWidth: DataWidth, NoAddrRules: NumRules};
+  localparam axi_pkg::xbar_rule_64_t [NumRules-1:0] AddrMap = '{
+<<% for rule in rules|reverse %>>    '{idx: <<: rule.index :>>, start_addr: 64'h<<: rule.base :>>, end_addr: 64'h<<: rule.end :>>}<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>  };
+  localparam bit [NumHosts-1:0][NumDevices-1:0] Connectivity = '{
+<<% for mask in connectivity|reverse %>>    <<: devices|length :>>'b<<: mask :>><<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>  };
+  axi_host_req_t [NumHosts-1:0] host_req;
+  axi_host_rsp_t [NumHosts-1:0] host_rsp;
+  axi_device_req_t [NumDevices-1:0] device_req;
+  axi_device_rsp_t [NumDevices-1:0] device_rsp;
+
+<<% for group in [hosts, devices] %>><<% for node in group %>>
+<<% set req_in = 'axi_' ~ node.name ~ '_i' if node.role == 'host' else 'device_req[' ~ loop.index0 ~ ']' %>>
+<<% set req_out = 'host_req[' ~ loop.index0 ~ ']' if node.role == 'host' else 'axi_' ~ node.name ~ '_o' %>>
+<<% set rsp_in = 'host_rsp[' ~ loop.index0 ~ ']' if node.role == 'host' else 'axi_' ~ node.name ~ '_i' %>>
+<<% set rsp_out = 'axi_' ~ node.name ~ '_o' if node.role == 'host' else 'device_rsp[' ~ loop.index0 ~ ']' %>>
+<<% if node.pipeline %>>  axi_cut #(
+    .aw_chan_t(axi_<<: node.role :>>_aw_chan_t), .w_chan_t(axi_<<: node.role :>>_w_chan_t),
+    .b_chan_t(axi_<<: node.role :>>_b_chan_t), .ar_chan_t(axi_<<: node.role :>>_ar_chan_t),
+    .r_chan_t(axi_<<: node.role :>>_r_chan_t), .axi_req_t(axi_<<: node.role :>>_req_t),
+    .axi_resp_t(axi_<<: node.role :>>_rsp_t)
+  ) u_cut_<<: node.name :>> (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>), .slv_req_i(<<: req_in :>>),
+    .slv_resp_o(<<: rsp_out :>>), .mst_req_o(<<: req_out :>>), .mst_resp_i(<<: rsp_in :>>)
+  );
+<<% else %>>  assign <<: req_out :>> = <<: req_in :>>;
+  assign <<: rsp_out :>> = <<: rsp_in :>>;
+<<% endif %>><<% endfor %>><<% endfor %>>
+  axi_xbar #(
+    .Cfg(Cfg), .ATOPs(1'b1), .Connectivity(Connectivity),
+    .slv_aw_chan_t(axi_host_aw_chan_t), .mst_aw_chan_t(axi_device_aw_chan_t),
+    .w_chan_t(axi_host_w_chan_t), .slv_b_chan_t(axi_host_b_chan_t), .mst_b_chan_t(axi_device_b_chan_t),
+    .slv_ar_chan_t(axi_host_ar_chan_t), .mst_ar_chan_t(axi_device_ar_chan_t),
+    .slv_r_chan_t(axi_host_r_chan_t), .mst_r_chan_t(axi_device_r_chan_t),
+    .slv_req_t(axi_host_req_t), .slv_resp_t(axi_host_rsp_t),
+    .mst_req_t(axi_device_req_t), .mst_resp_t(axi_device_rsp_t), .rule_t(axi_pkg::xbar_rule_64_t)
+  ) u_axi_xbar (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>), .test_i(1'b0),
+    .slv_ports_req_i(host_req), .slv_ports_resp_o(host_rsp),
+    .mst_ports_req_o(device_req), .mst_ports_resp_i(device_rsp), .addr_map_i(AddrMap),
+    .en_default_mst_port_i('0), .default_mst_port_i('0)
+  );
+endmodule

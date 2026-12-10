@@ -1,0 +1,472 @@
+schema: 1
+ip: ethernet
+version: 1.0.0
+lifecycle: DRAFT_NOT_CUSTOMER_APPROVED
+qualification:
+  required_evidence:
+  - traceability
+  - lint
+  - functional
+  - cdc_rdc
+  - formal
+items:
+- id: TP-CSR-reset_defaults
+  requirements:
+  - REQ-CSR-01
+  methods:
+  - simulation
+  - model
+  tests:
+  - reset_defaults
+  source: dv/rtl/functional/scenarios/
+  artifacts: generated/tests/reset_defaults/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L2
+  model_cases:
+  - test_functional_reset_defaults
+  - test_functional_reset_clears_events
+- id: TP-CSR-control_rw
+  requirements:
+  - REQ-CSR-01
+  - REQ-CSR-02
+  methods:
+  - simulation
+  - model
+  tests:
+  - control_rw
+  source: dv/rtl/functional/scenarios/
+  artifacts: generated/tests/control_rw/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L2
+  model_cases:
+  - test_functional_configuration
+  - test_functional_speed
+- id: TP-CSR-ifg_rw
+  requirements:
+  - REQ-CSR-03
+  methods:
+  - simulation
+  tests:
+  - ifg_rw
+  source: dv/rtl/functional/scenarios/
+  artifacts: generated/tests/ifg_rw/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L2
+- id: TP-CSR-irq_enable_rw
+  requirements:
+  - REQ-CSR-04
+  methods:
+  - simulation
+  - model
+  tests:
+  - irq_enable_rw
+  source: dv/rtl/functional/scenarios/
+  artifacts: generated/tests/irq_enable_rw/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L2
+  model_cases:
+  - test_functional_events
+  - test_functional_counter_wrap
+- id: TP-PKT-gmii_min_1000
+  requirements:
+  - REQ-TX-01
+  - REQ-RX-01
+  methods:
+  - model
+  - simulation
+  tests:
+  - gmii_min_1000
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L1
+  model_cases:
+  - test_crc_known[empty]
+  - test_crc_known[crc_reference_123456789]
+  - test_crc_known[zero_byte]
+  - test_crc_known[all_octets]
+  - gmii_min_1000
+  - test_random_independent_crc_crosscheck
+- id: TP-PKT-gmii_pad_1000
+  requirements:
+  - REQ-TX-02
+  - REQ-RX-01
+  methods:
+  - model
+  - simulation
+  tests:
+  - gmii_pad_1000
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L1
+  model_cases:
+  - test_roundtrip_pad[0]
+  - test_roundtrip_pad[1]
+  - test_roundtrip_pad[14]
+  - test_roundtrip_pad[59]
+  - test_roundtrip_pad[60]
+  - test_roundtrip_pad[61]
+  - test_roundtrip_pad[100]
+  - test_roundtrip_pad[1500]
+  - gmii_pad_1000
+- id: TP-PKT-mii_100
+  requirements:
+  - REQ-TX-01
+  - REQ-PHY-01
+  methods:
+  - model
+  - simulation
+  tests:
+  - mii_100
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L1
+  model_cases:
+  - test_mii_roundtrip[empty]
+  - test_mii_roundtrip[single_octet]
+  - test_mii_roundtrip[all_octets]
+  - test_speeds[10-0-MII-2500000]
+  - test_speeds[100-1-MII-25000000]
+  - test_speeds[1000-2-GMII-125000000]
+  - test_speed_unknown
+  - mii_100
+- id: TP-PKT-mii_10
+  requirements:
+  - REQ-TX-01
+  - REQ-PHY-01
+  methods:
+  - model
+  - simulation
+  tests:
+  - mii_10
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L1
+  model_cases:
+  - test_mii_order
+  - test_reject_bad_mii[nibbles0]
+  - test_reject_bad_mii[nibbles1]
+  - test_reject_bad_mii[nibbles2]
+  - mii_10
+- id: TP-PKT-gmii_bad_fcs
+  requirements:
+  - REQ-RX-02
+  methods:
+  - model
+  - simulation
+  tests:
+  - gmii_bad_fcs
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L1
+  model_cases:
+  - test_bad_fcs_each_octet[0]
+  - test_bad_fcs_each_octet[1]
+  - test_bad_fcs_each_octet[7]
+  - test_bad_fcs_each_octet[8]
+  - test_bad_fcs_each_octet[15]
+  - test_bad_fcs_each_octet[16]
+  - test_bad_fcs_each_octet[31]
+  - gmii_bad_fcs
+- id: TP-PKT-mii_phy_error
+  requirements:
+  - REQ-RX-03
+  methods:
+  - model
+  - simulation
+  tests:
+  - mii_phy_error
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L1
+  model_cases:
+  - test_phy_error_with_good_fcs
+  - test_short_or_bad_preamble
+  - mii_phy_error
+- id: TP-PKT-gmii_no_pad
+  requirements:
+  - REQ-TX-02
+  methods:
+  - model
+  - simulation
+  tests:
+  - gmii_no_pad
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L1
+  model_cases:
+  - test_no_padding[0]
+  - test_no_padding[1]
+  - test_no_padding[59]
+  - test_no_padding[60]
+  - test_no_padding[61]
+  - test_no_padding[1500]
+  - gmii_no_pad
+- id: TP-PKT-gmii_long
+  requirements:
+  - REQ-TX-01
+  - REQ-RX-01
+  methods:
+  - model
+  - simulation
+  tests:
+  - gmii_long
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L1
+  model_cases:
+  - test_long_frame_roundtrip
+  - gmii_long
+- id: TP-PKT-gmii_ifg_20
+  requirements:
+  - REQ-TX-03
+  methods:
+  - model
+  - simulation
+  tests:
+  - gmii_ifg_20
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L1
+  model_cases:
+  - test_ifg_rejected[0]
+  - test_ifg_rejected[1]
+  - test_ifg_rejected[11]
+  - test_ifg_rejected[256]
+  - test_ifg_valid
+  - gmii_ifg_20
+- id: TP-FULL-RTL-CSR
+  requirements:
+  - REQ-CSR-02
+  - REQ-CSR-04
+  - REQ-CSR-05
+  - REQ-CSR-07
+  - REQ-TX-03
+  methods:
+  - simulation
+  tests:
+  - reset_defaults
+  - control_rw
+  - ifg_rw
+  - irq_enable_rw
+  - gmii_ifg_20
+  - gmii_bad_fcs
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L2
+- id: TP-FULL-RTL
+  requirements:
+  - REQ-CSR-06
+  - REQ-RX-04
+  methods:
+  - simulation
+  tests:
+  - event_burst
+  - tx_underflow
+  - gmii_full_duplex
+  - mii_full_duplex
+  - enable_isolation
+  - reset_pending
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L2
+- id: TP-RTL-FULL-DUPLEX
+  requirements:
+  - REQ-TX-01
+  - REQ-RX-01
+  - REQ-RX-04
+  - REQ-PHY-01
+  - REQ-CDC-04
+  methods:
+  - simulation
+  tests:
+  - gmii_full_duplex
+  - mii_full_duplex
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L2
+- id: TP-RTL-ENABLE
+  requirements:
+  - REQ-CSR-02
+  - REQ-TX-04
+  - REQ-RX-04
+  methods:
+  - simulation
+  tests:
+  - enable_isolation
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L2
+- id: TP-RTL-EVENTS
+  requirements:
+  - REQ-CSR-04
+  - REQ-CSR-06
+  - REQ-CDC-02
+  - REQ-RX-04
+  methods:
+  - simulation
+  tests:
+  - event_burst
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L2
+- id: TP-RTL-UNDERFLOW
+  requirements:
+  - REQ-TX-04
+  - REQ-CSR-04
+  - REQ-CSR-06
+  - REQ-CDC-02
+  methods:
+  - simulation
+  tests:
+  - tx_underflow
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L2
+- id: TP-RTL-MAILBOX
+  requirements:
+  - REQ-CSR-03
+  - REQ-CSR-05
+  - REQ-TX-03
+  - REQ-CDC-01
+  methods:
+  - simulation
+  tests:
+  - mailbox_update
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L2
+- id: TP-RTL-RESET-PENDING
+  requirements:
+  - REQ-CSR-05
+  - REQ-CSR-06
+  - REQ-CDC-03
+  - REQ-TX-03
+  methods:
+  - simulation
+  tests:
+  - reset_pending
+  source: dv/rtl/functional/scenarios/
+  artifacts: dv/rtl/functional/interfaces/
+  status: AUTHORED_RTL_NOT_QUALIFIED
+  qualification_level: L2
+- id: TP-CDC
+  requirements:
+  - REQ-CDC-01
+  - REQ-CDC-02
+  - REQ-CDC-03
+  - REQ-CDC-04
+  methods:
+  - cdc_rdc
+  tests: []
+  source: fx cdc --summary; fx rdc --summary
+  artifacts: dv/rtl/cdc/; dv/rtl/rdc/
+  status: EVIDENCE_REQUIRED
+  qualification_level: L2
+  qualification_gates:
+  - cdc
+  - rdc
+- id: TP-FPGA
+  requirements:
+  - REQ-PHY-01
+  - REQ-PHY-02
+  methods:
+  - hardware
+  tests: []
+  source: future board timing+tests (physical target; outside RTL qualification)
+  artifacts: ''
+  status: EVIDENCE_REQUIRED
+  qualification_level: L5
+- id: TP-L2
+  requirements:
+  - REQ-QUAL-02
+  - REQ-QUAL-03
+  methods:
+  - lint
+  - formal
+  - cdc_rdc
+  - simulation
+  tests: []
+  source: fx qualify --run --level L2
+  artifacts: .flexsoc/qualification/L2/
+  status: EVIDENCE_REQUIRED
+  qualification_level: L2
+  qualification_gates:
+  - graph
+  - sdc
+  - lint
+  - cdc
+  - rdc
+  - formal
+  - functional
+  - coverage
+historical_items:
+- id: TP-AB-FCS
+  requirements:
+  - REQ-TX-01
+  - REQ-QUAL-01
+  methods:
+  - differential_simulation
+  tests: []
+  source: M1/out/equiv/summary.json
+  artifacts: ''
+  status: EVIDENCE_REQUIRED
+  qualification_level: L2
+  disposition: MIGRATION_ONLY_NOT_REVERIFIED
+- id: TP-AB-TX
+  requirements:
+  - REQ-TX-01
+  - REQ-TX-02
+  - REQ-TX-03
+  - REQ-TX-04
+  - REQ-TX-05
+  - REQ-QUAL-01
+  methods:
+  - differential_simulation
+  tests: []
+  source: M2/out/tx_equiv/summary.json
+  artifacts: ''
+  status: EVIDENCE_REQUIRED
+  qualification_level: L2
+  disposition: MIGRATION_ONLY_NOT_REVERIFIED
+- id: TP-AB-RX
+  requirements:
+  - REQ-RX-01
+  - REQ-RX-02
+  - REQ-RX-03
+  - REQ-QUAL-01
+  methods:
+  - differential_simulation
+  tests: []
+  source: M3/out/rx_equiv/summary.json
+  artifacts: ''
+  status: EVIDENCE_REQUIRED
+  qualification_level: L2
+  disposition: MIGRATION_ONLY_NOT_REVERIFIED
+- id: TP-AB-PHY
+  requirements:
+  - REQ-PHY-01
+  - REQ-QUAL-01
+  methods:
+  - differential_simulation
+  tests: []
+  source: M3/out/phy_equiv/summary.json
+  artifacts: ''
+  status: EVIDENCE_REQUIRED
+  qualification_level: L2
+  disposition: MIGRATION_ONLY_NOT_REVERIFIED

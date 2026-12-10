@@ -1,0 +1,139 @@
+<script>
+(() => {
+  const el = (tag, text, parent) => {
+    const node = document.createElement(tag);
+    if (text !== null) node.textContent = text;
+    if (parent) parent.append(node);
+    return node;
+  };
+  const control = (parent, title, tag, options) => {
+    const label = el('label', title + ' ', parent);
+    const node = el(tag, null, label);
+    if (options) for (const [value, text] of options) {
+      const option = el('option', text, node); option.value = value;
+    }
+    return node;
+  };
+  const number = (parent, title, value, max) => {
+    const node = control(parent, title, 'input');
+    node.type = 'number'; node.min = 0; node.max = max; node.value = value;
+    return node;
+  };
+  const table = (parent, headers, rows) => {
+    const t = el('table', null, parent), h = el('tr', null, t);
+    for (const key of headers) el('th', key, h);
+    for (const row of rows) {
+      const tr = el('tr', null, t);
+      row.forEach((value,i)=>{
+        const cell=el('td', String(value ?? '—'), tr);
+        if(headers[i]==='Difference' && value!==null && value!==0n) cell.className='delta';
+      });
+    }
+  };
+  const chart = (parent, series, scatter, start, end) => {
+    const points = series.flatMap(s => s.points).filter(p => p.every(Number.isFinite));
+    if (!points.length) return;
+    let x0 = scatter ? Math.min(...points.map(p => p[0])) : start;
+    let x1 = scatter ? Math.max(...points.map(p => p[0])) : Math.max(start + 1, end - 1);
+    let y0 = Math.min(...points.map(p => p[1])), y1 = Math.max(...points.map(p => p[1]));
+    if (x1 === x0) { x0 -= 1; x1 += 1; }
+    if (y1 === y0) { y0 -= 1; y1 += 1; }
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 760 244'); svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', scatter ? 'Field scatter plot' : 'Stream plot by transaction index');
+    parent.append(svg);
+    const draw = (tag, attrs, text) => {
+      const n = document.createElementNS(svg.namespaceURI, tag);
+      for (const [key, value] of Object.entries(attrs)) n.setAttribute(key, value);
+      if (text) n.textContent = text; svg.append(n);
+    };
+    const x = v => 72 + 670 * (v - x0) / (x1 - x0);
+    const y = v => 205 - 190 * (v - y0) / (y1 - y0);
+    draw('path', {d:'M72 15V205H742', stroke:'#94a3b8', fill:'none'});
+    for (let i=0;i<=4;i++) {
+      const v=y0+(y1-y0)*i/4, t=x0+(x1-x0)*i/4;
+      draw('line',{x1:72,y1:y(v),x2:742,y2:y(v),stroke:'#334155'});
+      draw('text',{x:68,y:y(v)+4,'text-anchor':'end',fill:'#94a3b8','font-size':11},v.toPrecision(4));
+      draw('text',{x:x(t),y:224,'text-anchor':'middle',fill:'#94a3b8','font-size':11},t.toPrecision(4));
+    }
+    for (const s of series) {
+      const valid = s.points.filter(p => p.every(Number.isFinite));
+      if (scatter) for (const p of valid) draw('circle',{cx:x(p[0]),cy:y(p[1]),r:2,fill:s.color,opacity:0.65});
+      else if (valid.length === 1) draw('circle',{cx:x(valid[0][0]),cy:y(valid[0][1]),r:3,fill:s.color});
+      else draw('polyline',{points:valid.map(p=>`${x(p[0])},${y(p[1])}`).join(' '),fill:'none',stroke:s.color,'stroke-width':1.7});
+    }
+    const legend=el('p',null,parent);
+    for (const s of series) {const item=el('span','● '+s.name+'  ',legend);item.style.color=s.color;}
+    el('span',scatter?' • X/Y are selected fields':' • X: transaction index',legend);
+  };
+  function stream(root, data) {
+    const fields = Object.keys(data.fields), records = data.records;
+    const names = Object.keys(records);
+    const pairs = [['expected','actual'],['requested','accepted'],['inputs','accepted']].filter(p=>p.every(n=>names.includes(n)));
+    const choices = [...pairs.map(p=>[p.join(','),p.join(' / ')]), ...names.map(n=>[n,n])];
+    const controls = el('div', null, root); controls.className='explorer-controls';
+    const selection = control(controls,'Records','select',choices);
+    const field = control(controls,'Field / X','select',fields.map(f=>[f,f]));
+    const second = control(controls,'Scatter Y','select',[['','None'],...fields.map(f=>[f,f])]);
+    const encoding = control(controls,'Encoding','select',[['unsigned','Unsigned'],['signed','Signed two’s complement']]);
+    const frac = number(controls,'Fractional bits',0,52);
+    const difference = control(controls,'Plot','select',[['values','Values'],['difference','Actual − reference']]);
+    const start = number(controls,'Start index',0,Math.max(...names.map(n=>records[n].length))-1);
+    const count = number(controls,'Window',256,1000); count.min=1;
+    const back = el('button','Previous',controls), next = el('button','Next',controls);
+    const view = el('div',null,root);
+    function render() {
+      view.replaceChildren();
+      const selected=selection.value.split(','), length=Math.max(...selected.map(n=>records[n].length));
+      const first=Math.min(Math.max(0,Math.trunc(Number(start.value)||0)),Math.max(0,length-1));
+      const last=Math.min(length,first+Math.max(1,Math.min(1000,Math.trunc(Number(count.value)||1))));
+      start.max=Math.max(0,length-1); start.value=first;
+      const f=field.value, j=fields.indexOf(f), k=fields.indexOf(second.value), bits=Math.max(0,Math.min(52,Math.trunc(Number(frac.value)||0)));
+      const value = (name,i,index) => {
+        const raw=records[name][i]?.[index]; if(raw===undefined) return null;
+        let n=BigInt(raw), w=BigInt(data.fields[fields[index]]);
+        if(encoding.value==='signed' && n >= (1n<<(w-1n))) n-=1n<<w;
+        return n;
+      };
+      const scaled = n => n===null ? NaN : Number(n)/2**bits;
+      const delta = i => { if(selected.length!==2) return null;
+        const a=value(selected[0],i,j), b=value(selected[1],i,j); return a===null||b===null ? null : b-a; };
+      const indexes=Array.from({length:last-first},(_,i)=>i+first);
+      const plotDelta=difference.value==='difference' && selected.length===2 && k<0;
+      const series=plotDelta ? [{name:'Difference',color:'#ff9b3d',points:indexes.map(i=>[i,scaled(delta(i))])}]
+        : selected.map((n,l)=>({name:n,color:l?'#4ade80':'#64c9ff',points:indexes.map(i=>[k<0?i:scaled(value(n,i,j)),scaled(value(n,i,k<0?j:k))])}));
+      el('p',`Records ${first}–${Math.max(first,last-1)} of ${length}; plot uses ${bits} fractional bits. Table shows exact unscaled integers; ordinal comparison only.`,view);
+      chart(view,series,k>=0,first,last);
+      const headers=['Index',...selected.flatMap(n=>[n+' '+f,...(k<0?[]:[n+' '+second.value]),...(data.times[n]?[n+' time (ps)']:[])]),...(selected.length===2?['Difference']:[])];
+      table(view,headers,indexes.map(i=>[i,...selected.flatMap(n=>[value(n,i,j),...(k<0?[]:[value(n,i,k)]),...(data.times[n]?[data.times[n][i]]:[])]),...(selected.length===2?[delta(i)]:[])]));
+      back.disabled=first===0; next.disabled=last>=length;
+      back.onclick=()=>{start.value=Math.max(0,first-(last-first));render();};
+      next.onclick=()=>{start.value=last;render();};
+    }
+    controls.addEventListener('change',render); render();
+  }
+  function csr(root,data) {
+    const controls=el('div',null,root), start=number(controls,'Start operation',0,data.rows.length-1);
+    const back=el('button','Previous',controls), next=el('button','Next',controls), view=el('div',null,root);
+    function render() {
+      view.replaceChildren(); const first=Math.min(data.rows.length-1,Math.max(0,Math.trunc(Number(start.value)||0)));
+      start.value=first; const keys=Object.keys(data.rows[0]);
+      table(view,keys,data.rows.slice(first,first+100).map(r=>keys.map(k=>r[k])));
+      back.disabled=first===0;next.disabled=first+100>=data.rows.length;
+      back.onclick=()=>{start.value=Math.max(0,first-100);render();};next.onclick=()=>{start.value=first+100;render();};
+    }
+    controls.addEventListener('change',render); render();
+  }
+  for(const detail of document.querySelectorAll('.stream-explorer,.csr-explorer')) {
+    detail.addEventListener('toggle',()=>{
+      if(!detail.open||detail.dataset.loaded) return;
+      const root=detail.querySelector('.explorer-content');
+      try {
+        const data=JSON.parse(detail.querySelector('script').textContent);
+        (detail.classList.contains('stream-explorer')?stream:csr)(root,data);
+        detail.dataset.loaded='1';
+      } catch(error) {root.textContent='Cannot display recorded data: '+error.message;}
+    });
+  }
+})();
+</script>

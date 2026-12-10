@@ -1,0 +1,242 @@
+{
+  "name": "demo_dsp",
+  "human_name": "demo_dsp",
+  "one_line_desc": "Complex Gardner timing loop configuration and snapshots.",
+  "one_paragraph_desc": "Complex Gardner timing loop configuration and snapshots.",
+  "cip_id": "1",
+  "design_spec": "",
+  "dv_doc": "",
+  "hw_checklist": "",
+  "sw_checklist": "",
+  "revisions": [
+    {
+      "version": "1.0.0",
+      "life_stage": "L0",
+      "design_stage": "D0",
+      "verification_stage": "V0",
+      "commit_id": "",
+      "notes": "DSP candidate."
+    }
+  ],
+  "clocking": [
+    {
+      "clock": "clk_i",
+      "reset": "rst_ni"
+    }
+  ],
+  "bus_interfaces": [
+    {
+      "protocol": "reg_iface",
+      "direction": "device"
+    }
+  ],
+  "regwidth": "32",
+  "registers": [
+    {
+      "name": "RECOVERY_CTRL",
+      "desc": "Shadow recovery enable; disabled uses nominal sample spacing.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "EN",
+          "bits": "0",
+          "desc": "Shadow recovery enable; disabled uses nominal sample spacing.",
+          "resval": "1"
+        }
+      ]
+    },
+    {
+      "name": "COMMAND",
+      "desc": "Commit controls once per reset epoch, or snapshot loop telemetry.",
+      "swaccess": "wo",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "COMMIT",
+          "bits": "0",
+          "desc": "Commit controls once per reset epoch, or snapshot loop telemetry.",
+          "resval": "0"
+        },
+        {
+          "name": "SNAPSHOT",
+          "bits": "1",
+          "desc": "Commit controls once per reset epoch, or snapshot loop telemetry.",
+          "resval": "0"
+        }
+      ],
+      "hwqe": "true",
+      "hwext": "true"
+    },
+    {
+      "name": "LOOP_GAIN",
+      "desc": "Shadow proportional and integral gain shifts.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "KP_SHIFT",
+          "bits": "4:0",
+          "desc": "Shadow proportional and integral gain shifts.",
+          "resval": "2"
+        },
+        {
+          "name": "KI_SHIFT",
+          "bits": "9:5",
+          "desc": "Shadow proportional and integral gain shifts.",
+          "resval": "9"
+        }
+      ]
+    },
+    {
+      "name": "PHASE_INIT",
+      "desc": "Initial nonnegative Q20 sample position.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Initial nonnegative Q20 sample position.",
+          "resval": "0"
+        }
+      ]
+    },
+    {
+      "name": "FREQ_INIT",
+      "desc": "Initial signed Q20 integral correction.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Initial signed Q20 integral correction.",
+          "resval": "0"
+        }
+      ]
+    },
+    {
+      "name": "INTEGRAL_LIMIT",
+      "desc": "Maximum integral correction magnitude in Q20.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Maximum integral correction magnitude in Q20.",
+          "resval": "41943"
+        }
+      ]
+    },
+    {
+      "name": "STEP_LIMIT",
+      "desc": "Maximum total step correction magnitude in Q20.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Maximum total step correction magnitude in Q20.",
+          "resval": "209715"
+        }
+      ]
+    },
+    {
+      "name": "STATUS",
+      "desc": "DSP configuration, sticky synchronized frontend loss and rejected command.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "CONFIGURED",
+          "bits": "0",
+          "desc": "DSP configuration, sticky synchronized frontend loss and rejected command."
+        },
+        {
+          "name": "FAULT",
+          "bits": "1",
+          "desc": "DSP configuration, sticky synchronized frontend loss and rejected command."
+        },
+        {
+          "name": "ERROR",
+          "bits": "2",
+          "desc": "DSP configuration, sticky synchronized frontend loss and rejected command."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "TED_ERROR_LO",
+      "desc": "Low 32 bits of signed Q30 error snapshot.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Low 32 bits of signed Q30 error snapshot."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "TED_ERROR_HI",
+      "desc": "High 32 bits of signed Q30 error snapshot.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "High 32 bits of signed Q30 error snapshot."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "PHASE_EST",
+      "desc": "Fractional Q20 symbol position snapshot.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "19:0",
+          "desc": "Fractional Q20 symbol position snapshot."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "FREQ_EST",
+      "desc": "Signed Q20 integral correction snapshot.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Signed Q20 integral correction snapshot."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "SYMBOL_COUNT",
+      "desc": "Generated symbols snapshot.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Generated symbols snapshot."
+        }
+      ],
+      "hwext": "true"
+    }
+  ]
+}

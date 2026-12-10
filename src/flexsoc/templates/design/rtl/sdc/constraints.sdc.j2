@@ -1,0 +1,132 @@
+# =============================================================================
+# FlexSoC - Timing Constraints
+# =============================================================================
+# Top       : <<: top :>>
+# Interface : <<: interface :>>
+# Elaborated top ports : <<: top_port_count :>> (including clocks and resets)
+# Source    : Elaborated Slang / FlexSoC Graph
+# Timing    : Config with provisional defaults; review external timing intent.
+# Editable  : After editing, accept with fx sdc --validate.
+# Scope     : Structural SDC, NOT STA signoff or CDC/RDC verification.
+# =============================================================================
+
+
+# =============================================================================
+# 1. PRIMARY CLOCKS
+# =============================================================================
+
+<<% for clock in clocks %>># Domain : <<: clock.name :>>
+# Port   : <<: clock.port :>>
+# Period : <<: clock.period_text :>> ns (<<: clock.period_origin :>>)
+create_clock -name {<<: clock.port :>>} -period <<: clock.period_text :>> [get_ports {<<: clock.port :>>}]
+
+<<% else %>># No primary clocks established. Review the Graph and Config.
+
+<<% endfor %>>
+# =============================================================================
+# 2. GENERATED CLOCKS
+# =============================================================================
+
+# None inferred. Add generated clocks only with a proven source and transformation.
+# Example: create_generated_clock -name {div_clk} -source [get_ports {clk_i}] \
+#              -divide_by 2 [get_pins {u_div/clk_o}]
+
+
+# =============================================================================
+# 3. CLOCK RELATIONSHIPS
+# =============================================================================
+
+<<% for relation in relationships %>><<% if relation.kind == "asynchronous" %>># <<: relation.origin :>>: <<: relation.first :>> and <<: relation.second :>> are asynchronous.
+# This cuts timing paths between the two clock groups; review CDC separately.
+set_clock_groups -asynchronous \
+    -group [get_clocks {<<: relation.first :>>}] \
+    -group [get_clocks {<<: relation.second :>>}]
+
+<<% else %>># Config: <<: relation.first :>> and <<: relation.second :>> are synchronous.
+# No exception is applied; inter-clock timing paths remain analyzed.
+
+<<% endif %>><<% else %>># No inter-clock relationships to configure.
+
+<<% endfor %>>
+# =============================================================================
+# 4. CLOCK UNCERTAINTY
+# =============================================================================
+
+# Provisional uncertainty = configured/default fraction of each clock period.
+# Replace with actual jitter/skew/margin values for the target environment.
+<<% for clock in clocks %>># Clock : <<: clock.port :>> (<<: clock.uncertainty_percent :>>% of <<: clock.period_text :>> ns)
+set_clock_uncertainty <<: clock.uncertainty_text :>> [get_clocks {<<: clock.port :>>}]
+
+<<% endfor %>>
+
+
+# =============================================================================
+# 5. RESET AND ASYNCHRONOUS CONTROLS
+# =============================================================================
+
+<<% for note in reset_notes %>># Reset: <<: note :>>
+
+<<% endfor %>><<% for note in control_notes %>># Control: <<: note :>>
+
+<<% endfor %>><<% if not reset_notes and not control_notes %>># No classified reset or asynchronous control ports.
+
+<<% endif %>># Do not automatically false-path resets; review recovery/removal requirements.
+
+
+# =============================================================================
+# 6. INPUT CONSTRAINTS
+# =============================================================================
+
+# Values are provisional external timing assumptions, not inferred from RTL.
+<<% for port in inputs %>>
+# Port  : <<: port.name :>>
+<<% if port.status == "UNTIMED" %>># Status: UNTIMED - unable to prove one clock domain
+# Graph sources: <<: port.sources :>>
+# TODO: assign a justified input delay reference and transition
+<<% else %>># Status: TIMED
+# Clock : <<: port.clock :>> (Graph register frontier)
+set_input_delay -clock {<<: port.clock :>>} -min 0 [get_ports {<<: port.name :>>}]
+set_input_delay -clock {<<: port.clock :>>} -max <<: port.delay :>> [get_ports {<<: port.name :>>}]
+set_input_transition <<: port.electrical :>> [get_ports {<<: port.name :>>}]
+<<% endif %>>
+<<% else %>># No mapped data input constraints.
+<<% endfor %>>
+
+# =============================================================================
+# 7. OUTPUT CONSTRAINTS
+# =============================================================================
+
+# Load units depend on the downstream Liberty/STA timing environment.
+<<% for port in outputs %>>
+# Port  : <<: port.name :>>
+<<% if port.status == "UNTIMED" %>># Status: UNTIMED - unable to prove one clock domain
+# Graph sources: <<: port.sources :>>
+# TODO: assign a justified output delay reference and load
+<<% else %>># Status: TIMED
+# Clock : <<: port.clock :>> (Graph register frontier)
+set_output_delay -clock {<<: port.clock :>>} -min 0 [get_ports {<<: port.name :>>}]
+set_output_delay -clock {<<: port.clock :>>} -max <<: port.delay :>> [get_ports {<<: port.name :>>}]
+set_load <<: port.electrical :>> [get_ports {<<: port.name :>>}]
+<<% endif %>>
+<<% else %>># No mapped data output constraints.
+<<% endfor %>>
+
+# =============================================================================
+# 8. TIMING EXCEPTIONS
+# =============================================================================
+
+# Add your timing exceptions here when justified by the design specification.
+# Do not derive false paths or multicycle paths from names or CDC assumptions.
+# Example: set_false_path -from [get_pins {u_src/Q}] -to [get_pins {u_dst/D}]
+# Example: set_multicycle_path 2 -setup -from ... -to ...
+#          set_multicycle_path 1 -hold  -from ... -to ...
+
+
+# =============================================================================
+# 9. UNRESOLVED CONSTRAINTS
+# =============================================================================
+
+<<% for name in inouts %>># INOUT UNTIMED: <<: name :>> - external bidirectional timing policy required
+<<% endfor %>><<% for note in unresolved_notes %>># TODO: <<: note :>>
+<<% else %>># No unresolved constraints recorded by the generator.
+<<% endfor %>>

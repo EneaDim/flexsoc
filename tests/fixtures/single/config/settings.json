@@ -1,0 +1,70 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "clock_domains": [
+    {
+      "name": "main",
+      "clock": "clk_i",
+      "reset": "rst_ni",
+      "reset_polarity": "active_low",
+      "period_ns": 10
+    }
+  ],
+  "csr_banks": {
+    "main": {
+      "domain": "main",
+      "block": "demo",
+      "reg2hw": "reg2hw",
+      "hw2reg": "hw2reg",
+      "prefix": ""
+    }
+  },
+  "verification_interfaces": {
+    "samples_in": {
+      "clock": "clk_i",
+      "direction": "input",
+      "valid": "sample_valid_i",
+      "ready": "sample_ready_o",
+      "fields": {
+        "sample": "sample_i"
+      }
+    },
+    "samples_out": {
+      "clock": "clk_i",
+      "direction": "output",
+      "valid": "result_valid_o",
+      "ready": "result_ready_i",
+      "fields": {
+        "result": "result_o"
+      }
+    }
+  },
+  "functional_ports": {
+    "sample_valid_i": {
+      "direction": "input",
+      "width": 1
+    },
+    "sample_ready_o": {
+      "direction": "output",
+      "width": 1
+    },
+    "sample_i": {
+      "direction": "input",
+      "width": 16,
+      "signed": true
+    },
+    "result_valid_o": {
+      "direction": "output",
+      "width": 1
+    },
+    "result_ready_i": {
+      "direction": "input",
+      "width": 1
+    },
+    "result_o": {
+      "direction": "output",
+      "width": 16,
+      "signed": true
+    }
+  }
+}

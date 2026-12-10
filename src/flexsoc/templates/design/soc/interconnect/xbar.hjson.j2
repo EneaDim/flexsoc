@@ -1,0 +1,12 @@
+// FlexSoC authored interconnect (TL-UL, RegIface, AXI4-Lite or AXI4).
+// Configuration: select protocol, widths and supported outstanding transactions.
+// Clock/reset: bind to the domain from Config; no implicit asynchronous crossing.
+// Nodes: identify each connected endpoint in soc.hjson; choose buffering explicitly.
+// Device windows: author aligned, non-overlapping base_addr and size_byte strings.
+// Replace any EDIT placeholders. Addresses are never inferred from IP names.
+// Example device node (replace endpoint and aperture with the authored values):
+// {name: "device0", type: "device", endpoint: "device0.csr", pipeline: false,
+//  addr_range: [{base_addr: "EDIT", size_byte: "EDIT"}]}
+// Connections: map each host to its allowed devices. Unmapped accesses return errors.
+// See docs/design/soc/readme.md for supported profiles, buffering and concrete fixtures.
+<<: document :>>

@@ -1,0 +1,156 @@
+{
+  "name": "demo",
+  "version": "1.0.0",
+  "clock_domains": [
+    {
+      "name": "tx",
+      "clock": "clk_tx_i",
+      "reset": "rst_tx_ni",
+      "reset_polarity": "active_low",
+      "period_ns": 7
+    },
+    {
+      "name": "adc",
+      "clock": "clk_adc_i",
+      "reset": "rst_adc_ni",
+      "reset_polarity": "active_low",
+      "period_ns": 10
+    },
+    {
+      "name": "dsp",
+      "clock": "clk_dsp_i",
+      "reset": "rst_dsp_ni",
+      "reset_polarity": "active_low",
+      "period_ns": 4
+    }
+  ],
+  "csr_banks": {
+    "adc": {
+      "domain": "adc",
+      "block": "demo_adc",
+      "reg2hw": "adc_reg2hw_i",
+      "hw2reg": "adc_hw2reg_o",
+      "prefix": "adc"
+    },
+    "dsp": {
+      "domain": "dsp",
+      "block": "demo_dsp",
+      "reg2hw": "dsp_reg2hw_i",
+      "hw2reg": "dsp_hw2reg_o",
+      "prefix": "dsp"
+    }
+  },
+  "verification_interfaces": {
+    "adc_in": {
+      "clock": "clk_adc_i",
+      "direction": "input",
+      "valid": "adc_valid_i",
+      "fields": {
+        "i": "adc_i_i",
+        "q": "adc_q_i"
+      }
+    },
+    "tx_loopback_in": {
+      "clock": "clk_tx_i",
+      "direction": "input",
+      "valid": "tx_valid_i",
+      "fields": {
+        "i": "tx_i_i",
+        "q": "tx_q_i"
+      },
+      "ready": "tx_ready_o"
+    },
+    "symbols_out": {
+      "clock": "clk_dsp_i",
+      "direction": "output",
+      "valid": "symbol_valid_o",
+      "fields": {
+        "i": "symbol_i_o",
+        "q": "symbol_q_o"
+      },
+      "ready": "symbol_ready_i"
+    }
+  },
+  "functional_ports": {
+    "adc_valid_i": {
+      "direction": "input",
+      "width": 1
+    },
+    "adc_i_i": {
+      "direction": "input",
+      "width": 16,
+      "signed": true
+    },
+    "adc_q_i": {
+      "direction": "input",
+      "width": 16,
+      "signed": true
+    },
+    "tx_valid_i": {
+      "direction": "input",
+      "width": 1
+    },
+    "tx_ready_o": {
+      "direction": "output",
+      "width": 1
+    },
+    "tx_i_i": {
+      "direction": "input",
+      "width": 16,
+      "signed": true
+    },
+    "tx_q_i": {
+      "direction": "input",
+      "width": 16,
+      "signed": true
+    },
+    "symbol_valid_o": {
+      "direction": "output",
+      "width": 1
+    },
+    "symbol_ready_i": {
+      "direction": "input",
+      "width": 1
+    },
+    "symbol_i_o": {
+      "direction": "output",
+      "width": 16,
+      "signed": true
+    },
+    "symbol_q_o": {
+      "direction": "output",
+      "width": 16,
+      "signed": true
+    }
+  },
+  "clock_relationships": [
+    {
+      "clocks": [
+        "clk_tx_i",
+        "clk_adc_i"
+      ],
+      "relation": "asynchronous"
+    },
+    {
+      "clocks": [
+        "clk_tx_i",
+        "clk_dsp_i"
+      ],
+      "relation": "asynchronous"
+    },
+    {
+      "clocks": [
+        "clk_adc_i",
+        "clk_dsp_i"
+      ],
+      "relation": "asynchronous"
+    }
+  ],
+  "reset_groups": [
+    [
+      "rst_tx_ni",
+      "rst_adc_ni",
+      "rst_dsp_ni"
+    ]
+  ]
+}

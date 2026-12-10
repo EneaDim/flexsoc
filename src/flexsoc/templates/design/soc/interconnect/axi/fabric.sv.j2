@@ -1,0 +1,100 @@
+<<% extends "design/soc/soc.sv.j2" %>>
+<<% block fabric %>>
+  import axi_<<: xbar :>>_pkg::*;
+  `AXI_LITE_TYPEDEF_ALL(lite, addr_t, data_t, strb_t)
+<<% for node in nodes %>>  axi_<<: node.role :>>_req_t axi_<<: node.name :>>_req;
+  axi_<<: node.role :>>_rsp_t axi_<<: node.name :>>_rsp;
+<<% endfor %>>
+<<% for host in hosts %>>  // Explicit master pins: suitable for a CPU adapter or an external verification master.
+  assign axi_<<: host.name :>>_req = '{
+    aw: '{id: <<: host.prefix :>>_awid, addr: <<: host.prefix :>>_awaddr, len: <<: host.prefix :>>_awlen,
+          size: <<: host.prefix :>>_awsize, burst: <<: host.prefix :>>_awburst, lock: <<: host.prefix :>>_awlock,
+          cache: <<: host.prefix :>>_awcache, prot: <<: host.prefix :>>_awprot, qos: <<: host.prefix :>>_awqos,
+          region: <<: host.prefix :>>_awregion, atop: <<: host.prefix :>>_awatop, user: <<: host.prefix :>>_awuser},
+    aw_valid: <<: host.prefix :>>_awvalid,
+    w: '{data: <<: host.prefix :>>_wdata, strb: <<: host.prefix :>>_wstrb, last: <<: host.prefix :>>_wlast,
+         user: <<: host.prefix :>>_wuser}, w_valid: <<: host.prefix :>>_wvalid, b_ready: <<: host.prefix :>>_bready,
+    ar: '{id: <<: host.prefix :>>_arid, addr: <<: host.prefix :>>_araddr, len: <<: host.prefix :>>_arlen,
+          size: <<: host.prefix :>>_arsize, burst: <<: host.prefix :>>_arburst, lock: <<: host.prefix :>>_arlock,
+          cache: <<: host.prefix :>>_arcache, prot: <<: host.prefix :>>_arprot, qos: <<: host.prefix :>>_arqos,
+          region: <<: host.prefix :>>_arregion, user: <<: host.prefix :>>_aruser},
+    ar_valid: <<: host.prefix :>>_arvalid, r_ready: <<: host.prefix :>>_rready};
+<<% for channel in ['aw', 'w', 'ar'] %>>  assign <<: host.prefix :>>_<<: channel :>>ready = axi_<<: host.name :>>_rsp.<<: channel :>>_ready;
+<<% endfor %>><<% for channel, fields in [('b', ['id','resp','user']), ('r',['id','data','resp','last','user'])] %>>  assign <<: host.prefix :>>_<<: channel :>>valid = axi_<<: host.name :>>_rsp.<<: channel :>>_valid;
+<<% for field in fields %>>  assign <<: host.prefix :>>_<<: channel :>><<: field :>> = axi_<<: host.name :>>_rsp.<<: channel :>>.<<: field :>>;
+<<% endfor %>><<% endfor %>>
+<<% endfor %>>  xbar_<<: xbar :>> u_xbar_<<: xbar :>> (
+    .<<: clock :>>(<<: clock :>>), .<<: reset :>>(<<: reset :>>),
+<<% for node in nodes %>>    .axi_<<: node.name :>>_i(axi_<<: node.name :>>_<<: 'req' if node.role == 'host' else 'rsp' :>>),
+    .axi_<<: node.name :>>_o(axi_<<: node.name :>>_<<: 'rsp' if node.role == 'host' else 'req' :>>)<<% if not loop.last %>>,<<% endif %>>
+<<% endfor %>>  );
+
+<<% for device in devices %>>  // The initial memory/bridge profile accepts INCR traffic only, without exclusive or atomic semantics.
+  // PULP demux owns ordering and W-channel routing for rejected transactions.
+  axi_device_req_t [1:0] <<: device.name :>>_req;
+  axi_device_rsp_t [1:0] <<: device.name :>>_rsp;
+  axi_demux #(
+    .AxiIdWidth(DeviceIdWidth), .AtopSupport(1'b1), .AxiLookBits(DeviceIdWidth),
+    .aw_chan_t(axi_device_aw_chan_t), .w_chan_t(axi_device_w_chan_t), .b_chan_t(axi_device_b_chan_t),
+    .ar_chan_t(axi_device_ar_chan_t), .r_chan_t(axi_device_r_chan_t),
+    .axi_req_t(axi_device_req_t), .axi_resp_t(axi_device_rsp_t),
+    .NoMstPorts(2), .MaxTrans(<<: max_outstanding :>>), .SpillAw(1'b0), .SpillAr(1'b0)
+  ) u_guard_<<: device.name :>> (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>), .test_i(1'b0),
+    .slv_req_i(axi_<<: device.name :>>_req), .slv_resp_o(axi_<<: device.name :>>_rsp),
+    .slv_aw_select_i(axi_<<: device.name :>>_req.aw.burst != axi_pkg::BURST_INCR ||
+                     axi_<<: device.name :>>_req.aw.lock || axi_<<: device.name :>>_req.aw.atop != '0),
+    .slv_ar_select_i(axi_<<: device.name :>>_req.ar.burst != axi_pkg::BURST_INCR || axi_<<: device.name :>>_req.ar.lock),
+    .mst_reqs_o(<<: device.name :>>_req), .mst_resps_i(<<: device.name :>>_rsp)
+  );
+  axi_err_slv #(.AxiIdWidth(DeviceIdWidth), .axi_req_t(axi_device_req_t), .axi_resp_t(axi_device_rsp_t),
+                .Resp(axi_pkg::RESP_SLVERR), .ATOPs(1'b1), .MaxTrans(<<: max_outstanding :>>)) u_error_<<: device.name :>> (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>), .test_i(1'b0),
+    .slv_req_i(<<: device.name :>>_req[1]), .slv_resp_o(<<: device.name :>>_rsp[1])
+  );
+
+<<% endfor %>><<% for mem in memories %>>  // One response per accepted beat, including writes. RAM contents are not reset.
+  // Legal AXI bursts cannot cross a 4 KiB boundary; each aperture is aligned and at least 4 KiB.
+  logic <<: mem.name :>>_valid, <<: mem.name :>>_write, <<: mem.name :>>_rvalid;
+  addr_t <<: mem.name :>>_addr;
+  data_t <<: mem.name :>>_wdata, <<: mem.name :>>_rdata;
+  strb_t <<: mem.name :>>_strb;
+  axi_to_detailed_mem #(
+    .axi_req_t(axi_device_req_t), .axi_resp_t(axi_device_rsp_t), .AddrWidth(AddrWidth),
+    .DataWidth(DataWidth), .IdWidth(DeviceIdWidth), .UserWidth(UserWidth), .NumBanks(1)
+  ) u_mem_<<: mem.name :>> (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>), .busy_o(),
+    .axi_req_i(<<: mem.name :>>_req[0]), .axi_resp_o(<<: mem.name :>>_rsp[0]),
+    .mem_req_o(<<: mem.name :>>_valid), .mem_gnt_i(1'b1), .mem_addr_o(<<: mem.name :>>_addr),
+    .mem_wdata_o(<<: mem.name :>>_wdata), .mem_strb_o(<<: mem.name :>>_strb), .mem_atop_o(), .mem_lock_o(),
+    .mem_we_o(<<: mem.name :>>_write), .mem_id_o(), .mem_user_o(), .mem_cache_o(), .mem_prot_o(),
+    .mem_qos_o(), .mem_region_o(), .mem_rvalid_i(<<: mem.name :>>_rvalid), .mem_rdata_i(<<: mem.name :>>_rdata),
+    .mem_err_i('0), .mem_exokay_i('0)
+  );
+  soc_memory #(.DataWidth(DataWidth), .Words(<<: mem.words :>>)) u_storage_<<: mem.name :>> (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>), .req_i(<<: mem.name :>>_valid),
+    .we_i(<<: mem.name :>>_write), .addr_i(<<: mem.name :>>_addr[<<: mem.offset_bits - 1 :>>:<<: byte_shift :>>]),
+    .wdata_i(<<: mem.name :>>_wdata), .be_i(<<: mem.name :>>_strb),
+    .rvalid_o(<<: mem.name :>>_rvalid), .rdata_o(<<: mem.name :>>_rdata)
+  );
+
+<<% endfor %>><<% for dev in lite %>>  // Same data width as the fabric; width conversion is a separate subsystem decision.
+  lite_req_t <<: dev.name :>>_lite_req;
+  lite_resp_t <<: dev.name :>>_lite_rsp;
+  axi_to_axi_lite #(
+    .AxiAddrWidth(AddrWidth), .AxiDataWidth(DataWidth), .AxiIdWidth(DeviceIdWidth), .AxiUserWidth(UserWidth),
+    .AxiMaxReadTxns(<<: max_outstanding :>>), .AxiMaxWriteTxns(<<: max_outstanding :>>), .FullBW(1'b1),
+    .full_req_t(axi_device_req_t), .full_resp_t(axi_device_rsp_t), .lite_req_t(lite_req_t), .lite_resp_t(lite_resp_t)
+  ) u_bridge_<<: dev.name :>> (
+    .clk_i(<<: clock :>>), .rst_ni(<<: reset :>>), .test_i(1'b0), .slv_req_i(<<: dev.name :>>_req[0]),
+    .slv_resp_o(<<: dev.name :>>_rsp[0]), .mst_req_o(<<: dev.name :>>_lite_req), .mst_resp_i(<<: dev.name :>>_lite_rsp)
+  );
+<<% for channel, fields in [('aw',['addr','prot']), ('w',['data','strb']), ('ar',['addr','prot'])] %>>  assign <<: dev.prefix :>>_<<: channel :>>valid = <<: dev.name :>>_lite_req.<<: channel :>>_valid;
+<<% for field in fields %>>  assign <<: dev.prefix :>>_<<: channel :>><<: field :>> = <<: dev.name :>>_lite_req.<<: channel :>>.<<: field :>>;
+<<% endfor %>><<% endfor %>>  assign <<: dev.prefix :>>_bready = <<: dev.name :>>_lite_req.b_ready;
+  assign <<: dev.prefix :>>_rready = <<: dev.name :>>_lite_req.r_ready;
+  assign <<: dev.name :>>_lite_rsp = '{aw_ready: <<: dev.prefix :>>_awready, w_ready: <<: dev.prefix :>>_wready,
+    ar_ready: <<: dev.prefix :>>_arready, b_valid: <<: dev.prefix :>>_bvalid, b: '{resp: <<: dev.prefix :>>_bresp},
+    r_valid: <<: dev.prefix :>>_rvalid, r: '{data: <<: dev.prefix :>>_rdata, resp: <<: dev.prefix :>>_rresp}};
+
+<<% endfor %>><<% endblock %>>

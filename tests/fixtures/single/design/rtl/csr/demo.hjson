@@ -1,0 +1,431 @@
+{
+  "name": "demo",
+  "human_name": "demo",
+  "one_line_desc": "Blind CMA equalizer control and coherent snapshot.",
+  "one_paragraph_desc": "Blind CMA equalizer control and coherent snapshot.",
+  "cip_id": "1",
+  "design_spec": "",
+  "dv_doc": "",
+  "hw_checklist": "",
+  "sw_checklist": "",
+  "revisions": [
+    {
+      "version": "1.0.0",
+      "life_stage": "L0",
+      "design_stage": "D0",
+      "verification_stage": "V0",
+      "commit_id": "",
+      "notes": "DSP candidate."
+    }
+  ],
+  "clocking": [
+    {
+      "clock": "clk_i",
+      "reset": "rst_ni"
+    }
+  ],
+  "bus_interfaces": [
+    {
+      "protocol": "reg_iface",
+      "direction": "device"
+    }
+  ],
+  "regwidth": "32",
+  "registers": [
+    {
+      "name": "CTRL",
+      "desc": "Shadow run and adaptation enables.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "EN",
+          "bits": "0",
+          "desc": "Shadow run and adaptation enables.",
+          "resval": "1"
+        },
+        {
+          "name": "ADAPT",
+          "bits": "1",
+          "desc": "Shadow run and adaptation enables.",
+          "resval": "1"
+        }
+      ]
+    },
+    {
+      "name": "COMMAND",
+      "desc": "Write a one to commit shadow settings or capture a coherent snapshot.",
+      "swaccess": "wo",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "COMMIT",
+          "bits": "0",
+          "desc": "Write a one to commit shadow settings or capture a coherent snapshot.",
+          "resval": "0"
+        },
+        {
+          "name": "SNAPSHOT",
+          "bits": "1",
+          "desc": "Write a one to commit shadow settings or capture a coherent snapshot.",
+          "resval": "0"
+        }
+      ],
+      "hwqe": "true",
+      "hwext": "true"
+    },
+    {
+      "name": "ADAPT_CFG",
+      "desc": "Shadow adaptation, gradient and input power shifts.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "STEP_SHIFT",
+          "bits": "3:0",
+          "desc": "Shadow adaptation, gradient and input power shifts.",
+          "resval": "3"
+        },
+        {
+          "name": "LOOP_SHIFT",
+          "bits": "7:4",
+          "desc": "Shadow adaptation, gradient and input power shifts.",
+          "resval": "2"
+        },
+        {
+          "name": "POWER_SHIFT",
+          "bits": "11:8",
+          "desc": "Shadow adaptation, gradient and input power shifts.",
+          "resval": "4"
+        }
+      ]
+    },
+    {
+      "name": "TARGET_POWER",
+      "desc": "CMA target energy in Q30.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "CMA target energy in Q30.",
+          "resval": "268435456"
+        }
+      ]
+    },
+    {
+      "name": "POWER_THRESHOLD",
+      "desc": "Minimum filtered input power in Q30.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Minimum filtered input power in Q30.",
+          "resval": "1048576"
+        }
+      ]
+    },
+    {
+      "name": "TAP_INIT_0",
+      "desc": "Shadow signed Q16 coefficient 0.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Shadow signed Q16 coefficient 0.",
+          "resval": "65536"
+        }
+      ]
+    },
+    {
+      "name": "TAP_INIT_1",
+      "desc": "Shadow signed Q16 coefficient 1.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Shadow signed Q16 coefficient 1.",
+          "resval": "0"
+        }
+      ]
+    },
+    {
+      "name": "TAP_INIT_2",
+      "desc": "Shadow signed Q16 coefficient 2.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Shadow signed Q16 coefficient 2.",
+          "resval": "0"
+        }
+      ]
+    },
+    {
+      "name": "TAP_INIT_3",
+      "desc": "Shadow signed Q16 coefficient 3.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Shadow signed Q16 coefficient 3.",
+          "resval": "0"
+        }
+      ]
+    },
+    {
+      "name": "TAP_INIT_4",
+      "desc": "Shadow signed Q16 coefficient 4.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Shadow signed Q16 coefficient 4.",
+          "resval": "0"
+        }
+      ]
+    },
+    {
+      "name": "TAP_INIT_5",
+      "desc": "Shadow signed Q16 coefficient 5.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Shadow signed Q16 coefficient 5.",
+          "resval": "0"
+        }
+      ]
+    },
+    {
+      "name": "TAP_INIT_6",
+      "desc": "Shadow signed Q16 coefficient 6.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Shadow signed Q16 coefficient 6.",
+          "resval": "0"
+        }
+      ]
+    },
+    {
+      "name": "TAP_INIT_7",
+      "desc": "Shadow signed Q16 coefficient 7.",
+      "swaccess": "rw",
+      "hwaccess": "hro",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Shadow signed Q16 coefficient 7.",
+          "resval": "0"
+        }
+      ]
+    },
+    {
+      "name": "STATUS",
+      "desc": "Live status; error indicates a rejected command until the next accepted commit.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "BUSY",
+          "bits": "0",
+          "desc": "Live status; error indicates a rejected command until the next accepted commit."
+        },
+        {
+          "name": "ERROR",
+          "bits": "1",
+          "desc": "Live status; error indicates a rejected command until the next accepted commit."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "TAP_ACTIVE_0",
+      "desc": "Snapshot of signed Q16 coefficient 0.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Snapshot of signed Q16 coefficient 0."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "TAP_ACTIVE_1",
+      "desc": "Snapshot of signed Q16 coefficient 1.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Snapshot of signed Q16 coefficient 1."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "TAP_ACTIVE_2",
+      "desc": "Snapshot of signed Q16 coefficient 2.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Snapshot of signed Q16 coefficient 2."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "TAP_ACTIVE_3",
+      "desc": "Snapshot of signed Q16 coefficient 3.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Snapshot of signed Q16 coefficient 3."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "TAP_ACTIVE_4",
+      "desc": "Snapshot of signed Q16 coefficient 4.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Snapshot of signed Q16 coefficient 4."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "TAP_ACTIVE_5",
+      "desc": "Snapshot of signed Q16 coefficient 5.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Snapshot of signed Q16 coefficient 5."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "TAP_ACTIVE_6",
+      "desc": "Snapshot of signed Q16 coefficient 6.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Snapshot of signed Q16 coefficient 6."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "TAP_ACTIVE_7",
+      "desc": "Snapshot of signed Q16 coefficient 7.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "17:0",
+          "desc": "Snapshot of signed Q16 coefficient 7."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "LAST_RESULT",
+      "desc": "Snapshot of latest Q15 output.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "15:0",
+          "desc": "Snapshot of latest Q15 output."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "SAMPLE_COUNT",
+      "desc": "Snapshot of accepted sample count.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Snapshot of accepted sample count."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "UPDATE_COUNT",
+      "desc": "Snapshot of coefficient update count.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Snapshot of coefficient update count."
+        }
+      ],
+      "hwext": "true"
+    },
+    {
+      "name": "SAT_COUNT",
+      "desc": "Snapshot of saturation events.",
+      "swaccess": "ro",
+      "hwaccess": "hrw",
+      "fields": [
+        {
+          "name": "VALUE",
+          "bits": "31:0",
+          "desc": "Snapshot of saturation events."
+        }
+      ],
+      "hwext": "true"
+    }
+  ]
+}

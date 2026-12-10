@@ -1,0 +1,89 @@
+# Auto-generated Makefile
+SIM               ?= verilator
+TOPLEVEL_LANG     ?= verilog
+
+PWD               := $(shell pwd)
+COCOTB_TOPLEVEL   = <<: top :>>_tb
+COCOTB_TEST_MODULES = <<: top :>>_tb
+
+ifneq ($(filter clean veryclean distclean,$(MAKECMDGOALS)),)
+  SIM := icarus
+endif
+
+ifeq ($(GATES),yes)
+  SIM := icarus
+  SIM_BUILD ?= sim_build/gls
+  VERILOG_SOURCES := $(NETLIST)
+else
+  SIM_BUILD ?= sim_build/rtl
+
+  VERILOG_SOURCES :=
+
+  COMPILE_ARGS += --sv --timing $(addprefix -G,$(PARAMETERS))
+  WAVE_FORMAT ?= fst
+  export WAVES ?= 1
+  ifeq ($(WAVES),1)
+    ifeq ($(WAVE_FORMAT),vcd)
+      COMPILE_ARGS += --trace-vcd --trace-structs
+    else
+      COMPILE_ARGS += --trace-fst --trace-structs
+      export IVERILOG_DUMPER := fst
+    endif
+  endif
+  COMPILE_ARGS += -Wno-WIDTHEXPAND
+  COMPILE_ARGS += -Wno-WIDTHTRUNC
+  COMPILE_ARGS += -Wno-UNOPTFLAT
+endif
+
+# RTest supplies the verified native filelist for the selected workspace.
+# Do not silently use paths from the original generation directory.
+ifeq ($(filter clean veryclean distclean,$(MAKECMDGOALS)),)
+  ifneq ($(GATES),yes)
+    ifeq ($(strip $(FLEXSOC_FILELIST)),)
+      $(error Missing FLEXSOC_FILELIST; run fx rtest --run)
+    endif
+    COMPILE_ARGS += -f $(FLEXSOC_FILELIST)
+  endif
+endif
+export COCOTB_RESULTS_FILE ?= $(abspath results.xml)
+TEST_NAME ?= smoke
+SEED ?= 1
+HDL_COVERAGE ?= 0
+COVERAGE_FILE ?= $(abspath ../../coverage/cocotb/$(TEST_NAME).dat)
+WAVE_FORMAT ?= fst
+WAVE_EXT ?= $(WAVE_FORMAT)
+WAVE_FILE ?= $(abspath ../../sim/rtl/<<: top :>>_tb_cocotb_$(TEST_NAME).$(WAVE_EXT))
+ifeq ($(WAVES),1)
+  COCOTB_PLUSARGS += +WAVE=$(WAVE_FILE)
+endif
+ifeq ($(GATES),yes)
+  COCOTB_PLUSARGS += +dumpfile_path=$(WAVE_FILE)
+endif
+
+override COVERAGE :=
+unexport COVERAGE
+
+ifeq ($(SIM),verilator)
+  COMPILE_ARGS += -Wno-fatal
+  COCOTB_PLUSARGS += +verilator+seed+$(SEED)
+  ifeq ($(HDL_COVERAGE),1)
+    COMPILE_ARGS += --coverage-line --coverage-toggle --coverage-expr --coverage-fsm --coverage-user
+    COCOTB_PLUSARGS += +verilator+coverage+file+$(COVERAGE_FILE)
+  endif
+endif
+
+export TEST_NAME
+export FLEXSOC_SEED := $(SEED)
+export FLEXSOC_ARTIFACTS ?= $(abspath $(dir $(COCOTB_RESULTS_FILE)))
+export COCOTB_RANDOM_SEED := $(SEED)
+export FLEXSOC_SCENARIOS := $(abspath ../../../../scenarios)
+export FLEXSOC_REGMAP ?= $(abspath ../../../../../../../design/rtl/csr/py/<<: top :>>_regmap.py)
+export PYTHONPATH := $(PWD):$(PYTHONPATH)
+FLEXSOC_TB_SOURCE ?= $(abspath <<: top :>>_tb.sv)
+VERILOG_SOURCES += $(FLEXSOC_TB_SOURCE)
+
+COCOTB_MAKEFILES := $(shell cocotb-config --makefiles 2>/dev/null)
+ifeq ($(strip $(COCOTB_MAKEFILES)),)
+  $(error cocotb is not installed in this environment; run: uv sync)
+endif
+include $(COCOTB_MAKEFILES)/Makefile.sim

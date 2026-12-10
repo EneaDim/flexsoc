@@ -1,28 +1,44 @@
-# Python venv
+# Python environments and bytecode
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
 
-src/*.egg*
-workspace/
-*.swp
-.*.json
+# Python packaging
 *.egg-info/
+*.egg
+/build/
+/dist/
 
-tools/fsm_gen/outputs/
+# Testing and development caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+/htmlcov/
 
-**/*.bak
-
-flow/build
-
-vendor/lowrisc*
+# FlexSoC local workspaces and runtime state
+/workspace/
 .flexsoc/
 .tools/
-/tools/bin/
+/flow/build/
+
+# Published IP releases must remain versioned
+!/hw/ips/*/*/.flexsoc/
+!/hw/ips/*/*/.flexsoc/**
+
+# Deployment runtime state
+/deploy/.state/
 
 # Reproducible fetched vendor payloads
-vendor/pulp/
-vendor/opentitan_reggen/
+/vendor/lowrisc_ip/
+/vendor/lowrisc_ibex/
+/vendor/pulp/
+/vendor/opentitan_reggen/
 
 # Local vendor-fetch logs
 .flexsoc_vendor.log
+
+# Editor and backup files
+*.swp
+*.bak

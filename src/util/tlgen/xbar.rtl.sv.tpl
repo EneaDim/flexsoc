@@ -239,7 +239,7 @@ ${"end" if loop.last else ""}
     % if block.drsp_pass != 2**(len(block.ds)) -1:
     .DRspPass  (${len(block.ds)}'h${"%x" % block.drsp_pass}),
     % endif
-    % if block.ddepth != 1:
+    % if block.ddepth != sum(1 << (4 * i) for i in range(len(block.ds))):
     .DReqDepth (${len(block.ds)*4}'h${"%x" % block.ddepth}),
     .DRspDepth (${len(block.ds)*4}'h${"%x" % block.ddepth}),
     % endif

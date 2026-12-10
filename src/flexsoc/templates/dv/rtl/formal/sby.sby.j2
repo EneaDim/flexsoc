@@ -1,0 +1,16 @@
+[options]
+mode <<: mode :>>
+depth <<: depth :>>
+timeout <<: timeout :>>
+multiclock <<: 'on' if multiclock else 'off' :>>
+<<% if aigsmt %>>aigsmt <<: aigsmt :>>
+<<% endif %>>
+[engines]
+<<: engine :>>
+
+[script]
+<<% if frontend == 'PLUGIN' %>>plugin -i slang
+<<% endif %>>read_slang --top <<: top :>> -F ../../sources.f
+hierarchy -check -top <<: top :>>
+proc
+check -assert

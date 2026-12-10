@@ -1,0 +1,701 @@
+{
+  "interface": "reg_iface",
+  "issues": [],
+  "level": "L2",
+  "rows": [
+    {
+      "cds": [
+        "CDS-004"
+      ],
+      "level": "L2",
+      "model_cases": {
+        "test_functional_reset_clears_events": "PASS",
+        "test_functional_reset_defaults": "PASS"
+      },
+      "requirements": [
+        "REQ-CSR-01"
+      ],
+      "rtl_results": {
+        "reset_defaults": "PASS"
+      },
+      "rtl_tests": [
+        "reset_defaults"
+      ],
+      "tds": [
+        "TDS-005"
+      ],
+      "testplan": "TP-CSR-reset_defaults"
+    },
+    {
+      "cds": [
+        "CDS-004"
+      ],
+      "level": "L2",
+      "model_cases": {
+        "test_functional_configuration": "PASS",
+        "test_functional_speed": "PASS"
+      },
+      "requirements": [
+        "REQ-CSR-01",
+        "REQ-CSR-02"
+      ],
+      "rtl_results": {
+        "control_rw": "PASS"
+      },
+      "rtl_tests": [
+        "control_rw"
+      ],
+      "tds": [
+        "TDS-005"
+      ],
+      "testplan": "TP-CSR-control_rw"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-004"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "REQ-CSR-03"
+      ],
+      "rtl_results": {
+        "ifg_rw": "PASS"
+      },
+      "rtl_tests": [
+        "ifg_rw"
+      ],
+      "tds": [
+        "TDS-003"
+      ],
+      "testplan": "TP-CSR-ifg_rw"
+    },
+    {
+      "cds": [
+        "CDS-004"
+      ],
+      "level": "L2",
+      "model_cases": {
+        "test_functional_counter_wrap": "PASS",
+        "test_functional_events": "PASS"
+      },
+      "requirements": [
+        "REQ-CSR-04"
+      ],
+      "rtl_results": {
+        "irq_enable_rw": "PASS"
+      },
+      "rtl_tests": [
+        "irq_enable_rw"
+      ],
+      "tds": [
+        "TDS-006"
+      ],
+      "testplan": "TP-CSR-irq_enable_rw"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-003"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "gmii_min_1000": "PASS",
+        "test_crc_known[all_octets]": "PASS",
+        "test_crc_known[crc_reference_123456789]": "PASS",
+        "test_crc_known[empty]": "PASS",
+        "test_crc_known[zero_byte]": "PASS",
+        "test_random_independent_crc_crosscheck": "PASS"
+      },
+      "requirements": [
+        "REQ-TX-01",
+        "REQ-RX-01"
+      ],
+      "rtl_results": {
+        "gmii_min_1000": "PASS"
+      },
+      "rtl_tests": [
+        "gmii_min_1000"
+      ],
+      "tds": [
+        "TDS-002",
+        "TDS-004"
+      ],
+      "testplan": "TP-PKT-gmii_min_1000"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-003"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "gmii_pad_1000": "PASS",
+        "test_roundtrip_pad[0]": "PASS",
+        "test_roundtrip_pad[100]": "PASS",
+        "test_roundtrip_pad[14]": "PASS",
+        "test_roundtrip_pad[1500]": "PASS",
+        "test_roundtrip_pad[1]": "PASS",
+        "test_roundtrip_pad[59]": "PASS",
+        "test_roundtrip_pad[60]": "PASS",
+        "test_roundtrip_pad[61]": "PASS"
+      },
+      "requirements": [
+        "REQ-TX-02",
+        "REQ-RX-01"
+      ],
+      "rtl_results": {
+        "gmii_pad_1000": "PASS"
+      },
+      "rtl_tests": [
+        "gmii_pad_1000"
+      ],
+      "tds": [
+        "TDS-002",
+        "TDS-004"
+      ],
+      "testplan": "TP-PKT-gmii_pad_1000"
+    },
+    {
+      "cds": [
+        "CDS-001",
+        "CDS-002"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "mii_100": "PASS",
+        "test_mii_roundtrip[all_octets]": "PASS",
+        "test_mii_roundtrip[empty]": "PASS",
+        "test_mii_roundtrip[single_octet]": "PASS",
+        "test_speed_unknown": "PASS",
+        "test_speeds[10-0-MII-2500000]": "PASS",
+        "test_speeds[100-1-MII-25000000]": "PASS",
+        "test_speeds[1000-2-GMII-125000000]": "PASS"
+      },
+      "requirements": [
+        "REQ-TX-01",
+        "REQ-PHY-01"
+      ],
+      "rtl_results": {
+        "mii_100": "PASS"
+      },
+      "rtl_tests": [
+        "mii_100"
+      ],
+      "tds": [
+        "TDS-001",
+        "TDS-002"
+      ],
+      "testplan": "TP-PKT-mii_100"
+    },
+    {
+      "cds": [
+        "CDS-001",
+        "CDS-002"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "mii_10": "PASS",
+        "test_mii_order": "PASS",
+        "test_reject_bad_mii[nibbles0]": "PASS",
+        "test_reject_bad_mii[nibbles1]": "PASS",
+        "test_reject_bad_mii[nibbles2]": "PASS"
+      },
+      "requirements": [
+        "REQ-TX-01",
+        "REQ-PHY-01"
+      ],
+      "rtl_results": {
+        "mii_10": "PASS"
+      },
+      "rtl_tests": [
+        "mii_10"
+      ],
+      "tds": [
+        "TDS-001",
+        "TDS-002"
+      ],
+      "testplan": "TP-PKT-mii_10"
+    },
+    {
+      "cds": [
+        "CDS-003"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "gmii_bad_fcs": "PASS",
+        "test_bad_fcs_each_octet[0]": "PASS",
+        "test_bad_fcs_each_octet[15]": "PASS",
+        "test_bad_fcs_each_octet[16]": "PASS",
+        "test_bad_fcs_each_octet[1]": "PASS",
+        "test_bad_fcs_each_octet[31]": "PASS",
+        "test_bad_fcs_each_octet[7]": "PASS",
+        "test_bad_fcs_each_octet[8]": "PASS"
+      },
+      "requirements": [
+        "REQ-RX-02"
+      ],
+      "rtl_results": {
+        "gmii_bad_fcs": "PASS"
+      },
+      "rtl_tests": [
+        "gmii_bad_fcs"
+      ],
+      "tds": [
+        "TDS-004"
+      ],
+      "testplan": "TP-PKT-gmii_bad_fcs"
+    },
+    {
+      "cds": [
+        "CDS-003"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "mii_phy_error": "PASS",
+        "test_phy_error_with_good_fcs": "PASS",
+        "test_short_or_bad_preamble": "PASS"
+      },
+      "requirements": [
+        "REQ-RX-03"
+      ],
+      "rtl_results": {
+        "mii_phy_error": "PASS"
+      },
+      "rtl_tests": [
+        "mii_phy_error"
+      ],
+      "tds": [
+        "TDS-004"
+      ],
+      "testplan": "TP-PKT-mii_phy_error"
+    },
+    {
+      "cds": [
+        "CDS-002"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "gmii_no_pad": "PASS",
+        "test_no_padding[0]": "PASS",
+        "test_no_padding[1500]": "PASS",
+        "test_no_padding[1]": "PASS",
+        "test_no_padding[59]": "PASS",
+        "test_no_padding[60]": "PASS",
+        "test_no_padding[61]": "PASS"
+      },
+      "requirements": [
+        "REQ-TX-02"
+      ],
+      "rtl_results": {
+        "gmii_no_pad": "PASS"
+      },
+      "rtl_tests": [
+        "gmii_no_pad"
+      ],
+      "tds": [
+        "TDS-002"
+      ],
+      "testplan": "TP-PKT-gmii_no_pad"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-003"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "gmii_long": "PASS",
+        "test_long_frame_roundtrip": "PASS"
+      },
+      "requirements": [
+        "REQ-TX-01",
+        "REQ-RX-01"
+      ],
+      "rtl_results": {
+        "gmii_long": "PASS"
+      },
+      "rtl_tests": [
+        "gmii_long"
+      ],
+      "tds": [
+        "TDS-002",
+        "TDS-004"
+      ],
+      "testplan": "TP-PKT-gmii_long"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-004"
+      ],
+      "level": "L1",
+      "model_cases": {
+        "gmii_ifg_20": "PASS",
+        "test_ifg_rejected[0]": "PASS",
+        "test_ifg_rejected[11]": "PASS",
+        "test_ifg_rejected[1]": "PASS",
+        "test_ifg_rejected[256]": "PASS",
+        "test_ifg_valid": "PASS"
+      },
+      "requirements": [
+        "REQ-TX-03"
+      ],
+      "rtl_results": {
+        "gmii_ifg_20": "PASS"
+      },
+      "rtl_tests": [
+        "gmii_ifg_20"
+      ],
+      "tds": [
+        "TDS-003"
+      ],
+      "testplan": "TP-PKT-gmii_ifg_20"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-004",
+        "CDS-006"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "REQ-CSR-02",
+        "REQ-CSR-04",
+        "REQ-CSR-05",
+        "REQ-CSR-07",
+        "REQ-TX-03"
+      ],
+      "rtl_results": {
+        "control_rw": "PASS",
+        "gmii_bad_fcs": "PASS",
+        "gmii_ifg_20": "PASS",
+        "ifg_rw": "PASS",
+        "irq_enable_rw": "PASS",
+        "reset_defaults": "PASS"
+      },
+      "rtl_tests": [
+        "reset_defaults",
+        "control_rw",
+        "ifg_rw",
+        "irq_enable_rw",
+        "gmii_ifg_20",
+        "gmii_bad_fcs"
+      ],
+      "tds": [
+        "TDS-003",
+        "TDS-005",
+        "TDS-006",
+        "TDS-008"
+      ],
+      "testplan": "TP-FULL-RTL-CSR"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-003",
+        "CDS-004",
+        "CDS-005"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "REQ-CSR-06",
+        "REQ-RX-04"
+      ],
+      "rtl_results": {
+        "enable_isolation": "PASS",
+        "event_burst": "PASS",
+        "gmii_full_duplex": "PASS",
+        "mii_full_duplex": "PASS",
+        "reset_pending": "PASS",
+        "tx_underflow": "PASS"
+      },
+      "rtl_tests": [
+        "event_burst",
+        "tx_underflow",
+        "gmii_full_duplex",
+        "mii_full_duplex",
+        "enable_isolation",
+        "reset_pending"
+      ],
+      "tds": [
+        "TDS-006",
+        "TDS-007"
+      ],
+      "testplan": "TP-FULL-RTL"
+    },
+    {
+      "cds": [
+        "CDS-001",
+        "CDS-002",
+        "CDS-003",
+        "CDS-005"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "REQ-TX-01",
+        "REQ-RX-01",
+        "REQ-RX-04",
+        "REQ-PHY-01",
+        "REQ-CDC-04"
+      ],
+      "rtl_results": {
+        "gmii_full_duplex": "PASS",
+        "mii_full_duplex": "PASS"
+      },
+      "rtl_tests": [
+        "gmii_full_duplex",
+        "mii_full_duplex"
+      ],
+      "tds": [
+        "TDS-001",
+        "TDS-002",
+        "TDS-004",
+        "TDS-007"
+      ],
+      "testplan": "TP-RTL-FULL-DUPLEX"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-003",
+        "CDS-004",
+        "CDS-005"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "REQ-CSR-02",
+        "REQ-TX-04",
+        "REQ-RX-04"
+      ],
+      "rtl_results": {
+        "enable_isolation": "PASS"
+      },
+      "rtl_tests": [
+        "enable_isolation"
+      ],
+      "tds": [
+        "TDS-005",
+        "TDS-007"
+      ],
+      "testplan": "TP-RTL-ENABLE"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-003",
+        "CDS-004",
+        "CDS-005",
+        "CDS-006"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "REQ-CSR-04",
+        "REQ-CSR-06",
+        "REQ-CDC-02",
+        "REQ-RX-04"
+      ],
+      "rtl_results": {
+        "event_burst": "PASS"
+      },
+      "rtl_tests": [
+        "event_burst"
+      ],
+      "tds": [
+        "TDS-006",
+        "TDS-007",
+        "TDS-008"
+      ],
+      "testplan": "TP-RTL-EVENTS"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-003",
+        "CDS-004",
+        "CDS-005",
+        "CDS-006"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "REQ-TX-04",
+        "REQ-CSR-04",
+        "REQ-CSR-06",
+        "REQ-CDC-02"
+      ],
+      "rtl_results": {
+        "tx_underflow": "PASS"
+      },
+      "rtl_tests": [
+        "tx_underflow"
+      ],
+      "tds": [
+        "TDS-006",
+        "TDS-007",
+        "TDS-008"
+      ],
+      "testplan": "TP-RTL-UNDERFLOW"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-004",
+        "CDS-006"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "REQ-CSR-03",
+        "REQ-CSR-05",
+        "REQ-TX-03",
+        "REQ-CDC-01"
+      ],
+      "rtl_results": {
+        "mailbox_update": "PASS"
+      },
+      "rtl_tests": [
+        "mailbox_update"
+      ],
+      "tds": [
+        "TDS-003",
+        "TDS-008"
+      ],
+      "testplan": "TP-RTL-MAILBOX"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-004",
+        "CDS-006"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "requirements": [
+        "REQ-CSR-05",
+        "REQ-CSR-06",
+        "REQ-CDC-03",
+        "REQ-TX-03"
+      ],
+      "rtl_results": {
+        "reset_pending": "PASS"
+      },
+      "rtl_tests": [
+        "reset_pending"
+      ],
+      "tds": [
+        "TDS-003",
+        "TDS-006",
+        "TDS-008"
+      ],
+      "testplan": "TP-RTL-RESET-PENDING"
+    },
+    {
+      "cds": [
+        "CDS-002",
+        "CDS-003",
+        "CDS-004",
+        "CDS-005",
+        "CDS-006"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "qualification_gates": [
+        "cdc",
+        "rdc"
+      ],
+      "qualification_status": "DEFERRED_TO_QUALIFICATION",
+      "requirements": [
+        "REQ-CDC-01",
+        "REQ-CDC-02",
+        "REQ-CDC-03",
+        "REQ-CDC-04"
+      ],
+      "rtl_results": {},
+      "rtl_tests": [],
+      "tds": [
+        "TDS-007",
+        "TDS-008"
+      ],
+      "testplan": "TP-CDC"
+    },
+    {
+      "cds": [
+        "CDS-001",
+        "CDS-009"
+      ],
+      "level": "L5",
+      "model_cases": {},
+      "requirements": [
+        "REQ-PHY-01",
+        "REQ-PHY-02"
+      ],
+      "rtl_results": {},
+      "rtl_tests": [],
+      "tds": [
+        "TDS-001",
+        "TDS-012"
+      ],
+      "testplan": "TP-FPGA"
+    },
+    {
+      "cds": [
+        "CDS-008"
+      ],
+      "level": "L2",
+      "model_cases": {},
+      "qualification_gates": [
+        "graph",
+        "sdc",
+        "lint",
+        "cdc",
+        "rdc",
+        "formal",
+        "functional",
+        "coverage"
+      ],
+      "qualification_status": "DEFERRED_TO_QUALIFICATION",
+      "requirements": [
+        "REQ-QUAL-02",
+        "REQ-QUAL-03"
+      ],
+      "rtl_results": {},
+      "rtl_tests": [],
+      "tds": [
+        "TDS-010",
+        "TDS-011"
+      ],
+      "testplan": "TP-L2"
+    }
+  ],
+  "scenarios": {
+    "control_rw": "PASS",
+    "enable_isolation": "PASS",
+    "event_burst": "PASS",
+    "gmii_bad_fcs": "PASS",
+    "gmii_full_duplex": "PASS",
+    "gmii_ifg_20": "PASS",
+    "gmii_long": "PASS",
+    "gmii_min_1000": "PASS",
+    "gmii_no_pad": "PASS",
+    "gmii_pad_1000": "PASS",
+    "ifg_rw": "PASS",
+    "irq_enable_rw": "PASS",
+    "mailbox_update": "PASS",
+    "mii_10": "PASS",
+    "mii_100": "PASS",
+    "mii_full_duplex": "PASS",
+    "mii_phy_error": "PASS",
+    "reset_defaults": "PASS",
+    "reset_pending": "PASS",
+    "tx_underflow": "PASS"
+  },
+  "schema": 1,
+  "unmapped": []
+}

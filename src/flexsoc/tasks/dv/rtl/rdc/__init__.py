@@ -1,0 +1,1 @@
+"""Independent RDC stage."""

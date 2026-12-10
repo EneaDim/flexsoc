@@ -1,0 +1,111 @@
+<<% if soc | default(false) %>>"""Authored functional reference for <<: top :>> (no RTL fabric model)."""
+
+# 1. Imports and configured component identities.
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+# Generated from soc.hjson and xbar.hjson. Edit the model when the intent changes.
+# Clock/reset: <<: soc.clock :>> / <<: soc.reset :>>
+# Master endpoints: <<: soc.hosts | join(', ') :>>
+<<% for endpoint, window in soc.windows.items() %>># Device <<: endpoint :>>: <<: '0x%x' | format(window[0]) :>>, <<: window[1] :>> bytes
+<<% endfor %>>
+PROTOCOL = <<: soc.protocol | tojson :>>
+DATA_WIDTH = <<: soc.data_width :>>
+MEMORIES = {
+<<% for name, size in soc.memories.items() %>>    "<<: name :>>": <<: size :>>,
+<<% endfor %>>}
+PERIPHERALS = {
+<<% for name, path in soc.peripherals.items() %>>    "<<: name :>>": "<<: path :>>",
+<<% endfor %>>}
+
+
+# 2. Functional endpoints (named, local offsets; no bus arbitration or decode).
+class ReferenceModel:
+    """Compose independent models without implementing an interconnect."""
+
+    def __init__(self):
+        """Create functional storage and per-instance peripheral module bindings."""
+        # Initial bytes are deterministic for the model only. The RTL RAM is
+        # uninitialized; tests must write data before checking it.
+        self.memories = {name: bytearray(size) for name, size in MEMORIES.items()}
+        self.peripherals = {}
+
+    def reset(self):
+        """Discard module bindings and retain RAM; authored IP objects own their reset."""
+        for module in self.peripherals.values():
+            sys.modules.pop(module.__name__, None)
+        self.peripherals.clear()
+
+    def peripheral(self, name):
+        """Load a released model from the imported, workspace-local package."""
+        if name not in self.peripherals:
+            design = Path(__file__).resolve().parents[1]
+            relative = PERIPHERALS[name]
+            manifest = json.loads((design / "soc/imports.json").read_text(encoding="utf-8"))
+            if relative not in manifest["files"]:
+                raise ValueError(f"Model is not in the imported release: {relative}")
+            path = design / "rtl/dependencies" / relative
+            # Each instance has its own module identity; dataclasses require registration.
+            key = f"_flexsoc_{name}_{id(self)}"
+            spec = importlib.util.spec_from_file_location(key, path)
+            if spec is None or spec.loader is None:
+                raise ImportError(f"Missing peripheral model: {path}")
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[key] = module
+            try:
+                spec.loader.exec_module(module)
+            except BaseException:
+                sys.modules.pop(key, None)
+                raise
+            self.peripherals[name] = module
+        return self.peripherals[name]
+
+    def read(self, target, offset, length):
+        """Read a bounded local memory range; callers select the endpoint."""
+        memory = self.memories[target]
+        if offset < 0 or length < 1 or offset + length > len(memory):
+            raise ValueError("Memory access outside the endpoint")
+        return bytes(memory[offset:offset + length])
+
+    def write(self, target, offset, data, enables=None):
+        """Write bytes with optional lane enables, preserving disabled bytes."""
+        data = bytes(data)
+        self.read(target, offset, len(data))
+        if enables is None:
+            enables = (True,) * len(data)
+        if len(enables) != len(data):
+            raise ValueError("One enable is required per byte")
+        for lane, (byte, enabled) in enumerate(zip(data, enables)):
+            if enabled:
+                self.memories[target][offset + lane] = byte
+
+    # 3. Add authored peripheral register adapters here as needed.
+    # Use the actual released model API; do not duplicate CSR layout or
+    # introduce simulated fabric timing. Protocol tests belong in RTL Tests.
+<<% else %>>"""Functional reference model for <<: top :>> (independent of RTL)."""
+
+# 1. Imports and configuration.
+# Define units, numerical representation, parameters and assumptions here.
+# Large models may import authored packages and read local datasets.
+
+
+# 2. Functional state and algorithm.
+# The class below is an example, not a required interface. A pure function,
+# array-based algorithm, or composed model is equally valid. Adapt the tests.
+class ReferenceModel:
+    """Define the functional contract independently of implementation timing."""
+
+    def reset(self):
+        """Restore the specified initial functional state."""
+        raise NotImplementedError("Define the reset behavior")
+
+    def compute(self, inputs):
+        """Evaluate one functional transaction using the specified algorithm."""
+        # Define valid inputs, arithmetic, state updates and output behavior.
+        # Add rounding, saturation or tolerances only where specified.
+        raise NotImplementedError("Define the functional model")
+
+# 3. Add helpers, alternate representations or component models as needed.
+<<% endif %>>

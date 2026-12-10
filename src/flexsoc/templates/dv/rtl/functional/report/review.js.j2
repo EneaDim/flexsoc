@@ -1,0 +1,17 @@
+<script>
+'use strict';
+(() => {
+  const theme=document.getElementById('review-theme');
+  theme.onclick=()=>{const root=document.documentElement;root.dataset.theme=root.dataset.theme==='light'?'dark':'light';theme.textContent=root.dataset.theme==='light'?'Dark theme':'Light theme';};
+  const search=document.getElementById('case-search'),outcome=document.getElementById('case-outcome');
+  const filter=()=>{const text=search.value.toLowerCase(),state=outcome.value;
+    document.querySelectorAll('[data-case-row]').forEach(row=>{
+      const visible=row.dataset.caseRow.toLowerCase().includes(text)&&(state==='all'||row.dataset.outcome===state);
+      row.hidden=!visible;const detail=document.getElementById(row.dataset.caseRow);if(detail)detail.hidden=!visible;
+    });};
+  search.addEventListener('input',filter);outcome.addEventListener('change',filter);
+  document.getElementById('source-search').addEventListener('input',e=>{
+    const text=e.target.value.toLowerCase();document.querySelectorAll('[data-source-path]').forEach(node=>{node.hidden=!node.dataset.sourcePath.toLowerCase().includes(text);});
+  });
+})();
+</script>
