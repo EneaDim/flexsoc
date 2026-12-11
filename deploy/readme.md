@@ -193,3 +193,12 @@ installs the system Python Click package; frontend import and SBY version checks
 run before compiling Yosys. The assembled runtime retains strict version checks
 and runs both SBY and a bounded EQY proof using Bitwuzla. These checks are
 installation smokes, not evidence of equivalence for a user design.
+
+### SV2V release identity
+
+The SV2V builder fetches the exact release tag, verifies its peeled commit
+against the engineering lock, and compiles with the existing pinned Stack
+bootstrap. The installed banner must name the locked release, not an untagged
+commit abbreviation. The runtime verifies real conversion to Verilog-2005
+and simulates the converted design against the same smoke testbench. This
+changes the SV2V checkpoint and runtime assembly, not the other native groups.

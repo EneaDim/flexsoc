@@ -123,7 +123,16 @@ case "$group" in
         stack_bin="$work/stack-bootstrap/stack"
         test "$("$stack_bin" --numeric-version)" = "$STACK_VERSION"
         checkout sv2v "$SV2V_REPO" "$SV2V_REF"
+        # sv2v embeds the Git release tag at compile time. Check its peeled commit.
+        git -C sv2v fetch --depth=1 origin "refs/tags/v${SV2V_VERSION}:refs/tags/v${SV2V_VERSION}"
+        test "$(git -C sv2v rev-parse "v${SV2V_VERSION}^{commit}")" = "$SV2V_REF"
         (cd sv2v; "$stack_bin" --jobs "$jobs" install --local-bin-path "$prefix/bin")
+        banner=$("$prefix/bin/sv2v" --version)
+        printf '%s\n' "$banner"
+        case "$banner" in
+            "sv2v v${SV2V_VERSION}"|"sv2v ${SV2V_VERSION}") ;;
+            *) printf 'Unexpected sv2v release identity: %s\n' "$banner" >&2; exit 1 ;;
+        esac
         ;;
     *) echo "Unknown tool group: $group" >&2; exit 2 ;;
 esac

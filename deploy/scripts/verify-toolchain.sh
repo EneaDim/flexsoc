@@ -81,6 +81,12 @@ verible-verilog-syntax dut.sv
 verilator --lint-only --top-module dut dut.sv
 iverilog -g2012 -ginterconnect -s tb -o sim dut.sv tb.sv
 vvp sim
+# Exercise actual SystemVerilog-to-Verilog conversion and the converted behavior.
+sv2v dut.sv > converted.v
+test -s converted.v
+iverilog -g2005 -s dut -o converted-check converted.v
+iverilog -g2012 -s tb -o converted-sim converted.v tb.sv
+vvp converted-sim
 verilator --binary --timing --top-module tb -j 2 dut.sv tb.sv
 ./obj_dir/Vtb
 yosys -Q -p 'read_verilog -sv dut.sv; synth -top dut; check -assert'
