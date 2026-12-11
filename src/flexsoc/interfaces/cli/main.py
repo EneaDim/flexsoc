@@ -25,6 +25,7 @@ COMMANDS = {
     'package': ('core.package.command', 'PackageCLI', 'Save, load or compact qualified releases'),
     'evidence': ('core.evidence.command', 'EvidenceCLI', 'Inspect recorded integrity and freshness'),
     'csr': ('design.rtl.csr.command', 'CSRCLI', 'Accept HJSON and generate RegGen collateral'),
+    'fsm': ('design.rtl.fsm.command', 'FSMCLI', 'Accept FSM TXT/CSV and generate RTL, DOT and DV patterns'),
     'rtl': ('design.rtl.ip.command', 'RTLCLI', 'Accept the RTL core and generate per-interface tops'),
     'flist': ('design.rtl.flist.command', 'FilelistCLI', 'Resolve RTL source closure for one interface'),
     'graph': ('design.rtl.graph.command', 'GraphCLI', 'Elaborate a saved RTL filelist for one interface'),

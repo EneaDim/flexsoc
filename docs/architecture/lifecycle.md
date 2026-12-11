@@ -16,6 +16,7 @@ functional, RTL, post-synthesis, post-implementation and physical signoff.
 | Spec | Authored document inventory and its accepted fingerprints | Execute tests or prove requirement coverage |
 | Model | Editable functional reference model | Run tests or perform RTL verification |
 | Model Tests | Scenarios, testcase sources, native execution, and reports | Run Spec, Model setup, or Trace automatically |
+| [FSM](../design/rtl/fsm/readme.md) | Authored TXT/CSV acceptance; generated RTL, DOT, DV patterns and optional native scenario | Implicit RTL/RTest acceptance, plotting or simulation |
 | TB Structure | Graph-derived editable harness; native wrapper elaboration and accepted inputs | Implicit Graph/SDC generation or functional simulation |
 | RTL Tests | Authored native coroutine scenarios, shared CONFIG/CONTROL runtime, real simulations and functional artifacts | Implicit TB setup or validation |
 | Coverage | Native Verilator coverage merge and reports | Run RTL tests |

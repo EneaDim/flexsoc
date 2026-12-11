@@ -20,6 +20,7 @@ cd "$work"
 # A source checkout must match the locked commit, including recursive submodules.
 checkout() {
     local name=$1 repo=$2 ref=$3
+    printf 'Checkout %s: %s @ %s\n' "$name" "$repo" "$ref"
     git init "$name"
     git -C "$name" remote add origin "$repo"
     git -C "$name" fetch --depth=1 origin "$ref"
@@ -32,6 +33,7 @@ checkout() {
 # All downloaded tool archives are checked before extraction.
 archive() {
     local url=$1 hash=$2 file=$3
+    printf 'Download %s: %s\n' "$file" "$url"
     curl --fail --location --retry 3 "$url" -o "$file"
     printf '%s  %s\n' "$hash" "$file" | sha256sum --check --strict
 }
@@ -86,7 +88,7 @@ case "$group" in
         install -m755 "$btorsim" "$prefix/bin/btorsim"
         ;;
     analysis)
-        archive "$CUDD_URL" "$CUDD_SHA256" cudd.tar.gz
+        archive "$CUDD_DEPLOY_URL" "$CUDD_SHA256" cudd.tar.gz
         mkdir cudd
         tar -xzf cudd.tar.gz -C cudd --strip-components=1
         (cd cudd; autoreconf -fi; ./configure --prefix="$prefix"; make -j"$jobs"; make install)

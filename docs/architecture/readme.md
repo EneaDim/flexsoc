@@ -27,6 +27,7 @@ Templates are grouped by the stage that owns the scaffold:
 - `spec/`: CDS, TDS, requirements and testplan scaffolds.
 - `design/model/`: reference-model sources; `dv/model/tests/`: model tests and scenarios.
 - `design/rtl/csr/`: CSR source and driver scaffolds.
+- `design/rtl/fsm/`: authored transition TXT and state/output CSV scaffolds.
 - `design/rtl/ip/core/` and `design/rtl/ip/top/`: RTL core, top and wrappers.
 - `design/rtl/sdc/`: formatted SDC output.
 - `design/soc/`: authored composition/interconnect HJSON and TL-UL/RegIface/AXI4-Lite/AXI4 RTL generation.
@@ -65,6 +66,7 @@ invocation context, native process runner and shared stores.
 - Spec creates missing templates under `RUN/spec/`, accepts the recursive authored inventory only on explicit validation, and works without Config validation, Model or RTL. Spec has no CLI `--run`; cross-stage linking belongs to Traceability.
 - Model can operate without Spec; Python, C and MATLAB/Octave use distinct native backends. Declaring a language is not proof of execution.
 - Model Tests needs a real Model but not Spec or Testplan; Python runs real pytest. Missing Spec linkage is a Traceability gap, not a technical failure.
+- The optional [FSM Generator](../design/rtl/fsm/readme.md) accepts TXT/CSV and produces RTL, DOT and DV patterns. Optional explicit publication supplies RTL and a direct-pin Scenario; it never accepts RTL or runs DV.
 - CSR/RTL/DV and later stages require only truly consumed technical prerequisites, never artificial upstream setup.
 - Vendor import is a separate **explicit** operation; `fx vendor --fetch NAME` invokes the repository's pinned importer and does not silently advance a revision.
 - SoC owns selected historical release import and authored composition acceptance.

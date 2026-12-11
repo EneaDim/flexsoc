@@ -48,6 +48,7 @@ specific test node to investigate a failure. Do not interpret SKIP as PASS.
 | Evidence / Trace | `unit/core/evidence/`, `unit/core/trace/` | `integration/core/trace/` |
 | Qualification / Package | `unit/core/qualify/`, `unit/core/package/` | `integration/core/package/`, `e2e/ip/l1/`, `e2e/ip/l2/` |
 | Model / MTest | `unit/design/model/`, `unit/dv/model/` | `integration/dv/model/`, `e2e/ip/l1/` |
+| FSM | `unit/design/rtl/fsm/` | `integration/design/rtl/fsm/`, `e2e/ip/l2/test_fsm_workflow.py` |
 | CSR / RTL | `unit/design/rtl/csr/`, `unit/design/rtl/ip/` | `integration/design/rtl/` |
 | Filelist / Graph / SDC | `unit/design/rtl/flist/`, `unit/design/rtl/graph/`, `unit/design/rtl/sdc/` | `integration/design/rtl/` |
 | Lint / CDC / RDC | `unit/dv/rtl/lint/`, `unit/dv/rtl/cdc/`, `unit/dv/rtl/rdc/`, `unit/dv/rtl/crossing/` | `integration/dv/rtl/cdc/`, `integration/dv/rtl/rdc/`, `e2e/ip/l2/structural/` |
@@ -69,6 +70,7 @@ specific test node to investigate a failure. Do not interpret SKIP as PASS.
 | Vendored RegGen and pinned Python dependencies | CSR RTL, SW, docs, export, Python map |
 | Slang | Filelist, elaboration, lint, symbolic boundary and TB validation |
 | Verilator, Cocotb, make | Actual simulation and functional checks |
+| Graphviz (`dot`) | Render the FSM visualization regression |
 | Verilator Coverage | Instrumented database aggregation |
 | fst2vcd / vcd2fst | Native waveform conversion |
 | Verible | Independent native lint |

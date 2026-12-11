@@ -2,8 +2,8 @@
 
 Get a first observable result without learning the entire ASIC methodology at
 once. Use a fresh workspace for every exercise. No guide overwrites the shared
-IP library. For engineering theory and authoring, use the [tutorials](../tutorials/readme.md);
-for complete project development, use the [end-to-end guides](../e2e/readme.md).
+IP library. Next follow the two complete [IP](../tutorials/ip.md) and [SoC](../tutorials/soc.md)
+tutorials. Use the [worked projects](../e2e/readme.md) for additional designs.
 
 | Start here | Outcome | Prerequisites |
 | --- | --- | --- |

@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1.7
 
-FROM ubuntu:24.04 AS implementation-builder
+ARG UBUNTU_IMAGE=ubuntu:24.04
+
+FROM ${UBUNTU_IMAGE} AS implementation-deps
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG FLEXSOC_JOBS=2
@@ -51,6 +53,10 @@ RUN cd /src/orfs/tools/OpenROAD \
       -threads="$FLEXSOC_JOBS" \
       -save-deps-prefixes=/tmp/openroad_deps_prefixes.txt
 
+FROM implementation-deps AS implementation-builder
+ARG FLEXSOC_JOBS=2
+WORKDIR /src
+
 RUN set -eux; \
     export PATH="/opt/openroad-deps/bin:$PATH"; \
     export LD_LIBRARY_PATH="/opt/openroad-deps/lib:/opt/openroad-deps/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"; \
@@ -75,7 +81,7 @@ RUN set -eux; \
     /opt/openroad-install/bin/openroad -version
 
 # Retain only installed OpenROAD and the ORFS runtime flow, not source/build trees.
-FROM ubuntu:24.04 AS openroad-checkpoint
+FROM scratch AS openroad-checkpoint
 COPY --from=implementation-builder /opt/openroad-install /opt/openroad-install
 COPY --from=implementation-builder /opt/openroad-deps /opt/openroad-deps
 COPY --from=implementation-builder /src/orfs/flow /src/orfs/flow
@@ -83,7 +89,7 @@ COPY --from=implementation-builder /src/orfs.ref /src/orfs.ref
 COPY --from=implementation-builder /src/orfs-klayout.version /src/orfs-klayout.version
 COPY --from=implementation-builder /src/openroad.ref /src/openroad.ref
 
-FROM ubuntu:24.04 AS native-builder
+FROM ${UBUNTU_IMAGE} AS native-base
 ARG DEBIAN_FRONTEND=noninteractive
 ARG FLEXSOC_JOBS=2
 ENV FLEXSOC_JOBS=${FLEXSOC_JOBS}
@@ -98,13 +104,32 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY src/flexsoc/tasks/core/toolchain/toolchain.lock /opt/locks/toolchain.lock
 COPY deploy/runtime.lock /opt/locks/runtime.lock
 COPY deploy/scripts/install-toolchain.sh /opt/build/install-toolchain.sh
-RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain rtl
-RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain formal
-RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain analysis
-RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain sv2v \
- && rm -rf /root/.stack /root/.cache
 
-FROM ubuntu:24.04 AS runtime
+FROM native-base AS rtl-builder
+RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain rtl
+
+FROM scratch AS rtl-checkpoint
+COPY --from=rtl-builder /opt/flexsoc/toolchain /opt/flexsoc/toolchain
+
+FROM native-base AS formal-builder
+RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain formal
+
+FROM scratch AS formal-checkpoint
+COPY --from=formal-builder /opt/flexsoc/toolchain /opt/flexsoc/toolchain
+
+FROM native-base AS analysis-builder
+RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain analysis
+
+FROM scratch AS analysis-checkpoint
+COPY --from=analysis-builder /opt/flexsoc/toolchain /opt/flexsoc/toolchain
+
+FROM native-base AS sv2v-builder
+RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain sv2v
+
+FROM scratch AS sv2v-checkpoint
+COPY --from=sv2v-builder /opt/flexsoc/toolchain /opt/flexsoc/toolchain
+
+FROM ${UBUNTU_IMAGE} AS runtime
 ENV UV_PYTHON_INSTALL_DIR=/opt/flexsoc-python-install
 ARG DEBIAN_FRONTEND=noninteractive
 ARG SOURCE_URL=""
@@ -119,7 +144,7 @@ RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
       ca-certificates curl git build-essential cmake ninja-build pkg-config \
-      python3 python3-venv python3-pip octave \
+      python3 python3-venv python3-pip octave graphviz \
       libffi8 libreadline8t64 tcl zlib1g libgmp10 libmpfr6 libgtk-3-0t64 \
       libbz2-1.0 liblzma5 libjudydebian1 liblz4-1 libzstd1 libxml2 \
       libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-xfixes0 libxcb-shape0 \
@@ -135,7 +160,10 @@ RUN set -eux; \
     /opt/uv/bin/pip install --no-cache-dir "uv==$UV_VERSION"; \
     /opt/uv/bin/uv python install "$PYTHON_VERSION"; \
     rm -rf /var/lib/apt/lists/* /root/.cache
-COPY --from=native-builder /opt/flexsoc/toolchain /opt/flexsoc/toolchain
+COPY --from=rtl-checkpoint /opt/flexsoc/toolchain /opt/flexsoc/toolchain
+COPY --from=formal-checkpoint /opt/flexsoc/toolchain /opt/flexsoc/toolchain
+COPY --from=analysis-checkpoint /opt/flexsoc/toolchain /opt/flexsoc/toolchain
+COPY --from=sv2v-checkpoint /opt/flexsoc/toolchain /opt/flexsoc/toolchain
 # Keep OpenROAD's dependency prefix separate from independently pinned OpenSTA.
 COPY --from=openroad-checkpoint /opt/openroad-install /opt/openroad-install
 COPY --from=openroad-checkpoint /opt/openroad-deps /opt/openroad-deps

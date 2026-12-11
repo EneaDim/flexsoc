@@ -4,7 +4,7 @@ One Linux/amd64 engineering image, `ghcr.io/eneadim/flexsoc/flexsoc-1.0.0`,
 provides the native and Python environment for IP, processorless and processor-based
 SoC development. The image is independent of the current source checkout and
 qualified IP library. It includes the pinned RTL, formal, synthesis, timing and
-implementation tools, GNU Octave and the RV32-capable bare-metal GNU compiler.
+implementation tools, GNU Octave, Graphviz and the RV32-capable bare-metal GNU compiler.
 PDKs and technology-specific qualification remain external. Installed tools do
 not imply that L3–L5 qualification is implemented or complete.
 
@@ -27,24 +27,97 @@ Source builds verify the recorded revisions or archive hashes. Transitive build
 dependencies are resolved by the upstream projects. The final image does not
 contain source/build trees, project workspaces, IP releases or the Python checkout.
 
-Use the **FlexSoC toolchain image** GitHub Actions workflow on `main`. It checks the
-input fingerprint, builds only when required (or explicitly forced), runs native
-version and workload smoke checks, then publishes and records a registry digest.
-The project CI is dispatched after the lock is committed. A missing/stale lock
-fails CI explicitly. A forced rebuild is not a replacement for pin updates.
-The workflow requires GHCR write access and permission for the bot to commit the
-lock on `main`; if branch protection prevents that commit, apply the uploaded
-verified lock through a reviewed change. Do not invent a digest.
+### Build and resume on GitHub Actions
 
-A full native build can exhaust standard GitHub runner disk or time limits.
-Inspect the actual build log and runner resources; a larger runner may be required.
-Local builds are optional and need substantial temporary space:
+Push to `main` or run **FlexSoC toolchain image** manually. The workflow first
+checks the frozen image, then preflights missing checkpoint inputs (archive
+checksums and direct source revisions). Compilation is split into independent
+jobs and the result of each completed target is pushed to GHCR before any
+consumer can use it. The final candidate is persisted before native verification.
+
+| Checkpoint | Contents / dependency |
+|---|---|
+| `rtl` | Slang, Verilator, Verible, Icarus |
+| `formal` | Yosys, SBY, EQY and solvers |
+| `analysis` | CUDD, OpenSTA, GTKWave, Surfer |
+| `sv2v` | SV2V |
+| `implementation-deps` | ORFS/OpenROAD source checkout and build dependencies |
+| `openroad` | Installed OpenROAD and ORFS flow, from `implementation-deps` |
+| `runtime` | Complete candidate, from all five installed-tool checkpoints |
+
+Checkpoint tags are `checkpoint-<stage>-<input-sha256>` in the same GHCR
+repository. Their identities include the resolved Ubuntu base digest, relevant
+recipe/pins and build settings, and any parent image digests. OCI metadata must
+match the expected identity and Linux/amd64 platform. Consumers use immutable
+registry references, not mutable checkpoint tags. BuildKit also exports a separate
+`buildcache-<stage>` registry cache in `mode=max`; cache-export failure alone does
+not invalidate a successfully published checkpoint. No cache is required to reuse
+an already published checkpoint. Preserve checkpoint tags when cleaning GHCR.
+
+CUDD 3.0.0 moved to a GitHub release asset. `runtime.lock` contains the deployment
+URL; the engineering lock and original archive SHA-256 remain unchanged. The
+preflight verifies direct downloads and source commits; upstream recursive and
+transitive dependencies, apt availability and actual builds can still fail.
+
+To diagnose and resume a failed run:
 
 ```bash
-docker buildx build --platform linux/amd64 --load \
+gh run list --workflow toolchain-image.yml --branch main --limit 5
+read -r -p 'Failed run ID: ' RUN_ID
+gh run view "$RUN_ID" --log-failed
+gh run rerun "$RUN_ID" --failed
+```
+
+A retry uses the same commit. After a source fix, push the reviewed change to
+`main` and let the new workflow automatically reuse matching checkpoints.
+Look for `SAVED` and `REUSE` in job logs. A failed stage with no completed
+checkpoint may have to rebuild; individual compiler object files are not
+checkpointed. Native jobs run independently, so one failure does not cancel the
+other native groups. The first run after migration may rebuild existing tools
+because older runs did not publish these checkpoints. A new Ubuntu base digest
+also invalidates native checkpoints. Ubuntu packages and upstream transitive
+sources are not fully snapshot-pinned; the final digest identifies what was built.
+
+If verification fails, the candidate stays in GHCR and `image.lock` is not
+updated. Rerunning failed jobs reuses the candidate. A successful verify job
+promotes the exact tested digest, freezes `image.lock`, and commits it to `main`.
+Project CI is dispatched only after a successful publish or if the frozen image
+was already current. A moved branch prevents the lock commit. If branch protection
+blocks the commit, use the uploaded verified lock through a reviewed change.
+Never invent or manually substitute a digest.
+
+Use a normal manual dispatch to resume automatically. The `force_rebuild` flag
+bypasses the frozen-image check and rebuilds the runtime candidate, preserving
+compatible native checkpoints. It is not a request to discard all native builds.
+
+```bash
+gh workflow run toolchain-image.yml --ref main -f force_rebuild=false
+```
+
+### Local build
+
+A complete local build is optional and needs substantial disk space. It uses the
+same Dockerfile but does not publish checkpoints:
+
+```bash
+docker buildx build --progress=plain --platform linux/amd64 --load \
   -f deploy/dockerfile -t flexsoc-1.0.0:local .
 docker run --rm flexsoc-1.0.0:local bash /opt/flexsoc/verify-toolchain.sh
 ```
+
+For authenticated GHCR checkpoint builds, use the same host-side script as CI
+with Bash, Python 3, jq, Git, curl and a Buildx builder. It prints an immutable
+reference on stdout; diagnostics go to stderr. For example:
+
+```bash
+export UBUNTU_IMAGE=$(bash deploy/scripts/build.sh base)
+bash deploy/scripts/build.sh preflight
+DEPS=$(bash deploy/scripts/build.sh build implementation-deps)
+bash deploy/scripts/build.sh build openroad "$DEPS"
+```
+
+These commands publish internal checkpoints, not the verified release. Do not
+freeze a candidate before the native and project smoke tests have passed.
 
 <a name="consume-the-verified-image"></a>
 

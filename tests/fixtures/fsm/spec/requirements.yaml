@@ -1,0 +1,16 @@
+schema: 1
+ip: fsm_ip
+version: 1.0.0
+requirements:
+- id: FSM-RST-001
+  spec_refs: [TDS-001]
+  statement: Reset and restart shall select RESET with busy asserted and all other status outputs cleared.
+- id: FSM-HOLD-001
+  spec_refs: [TDS-001]
+  statement: State and registered outputs shall hold when no guard is active.
+- id: FSM-TRANS-001
+  spec_refs: [TDS-001, TDS-002]
+  statement: Each declared directed transition shall select the destination state and its five status outputs.
+- id: FSM-PRIO-001
+  spec_refs: [TDS-002]
+  statement: Concurrent command, sleep, flush, error and completion events shall follow the documented priority.

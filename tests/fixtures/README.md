@@ -1,7 +1,7 @@
 # FlexSoC reference fixtures
 
 Fixtures are authored engineering inputs, not generated workspaces or published
-releases. The six IPs follow one layout and naming convention. Do not copy a
+releases. The IPs follow one layout and naming convention. Do not copy a
 published package back into this tree or add generated results to a fixture.
 
 ```text
@@ -43,6 +43,7 @@ No empty directories or placeholder files are required.
 | [gpio](gpio/README.md) | GPIO | Python |
 | [rv_timer](rv_timer/README.md) | RV Timer | Python |
 | [uart](uart/README.md) | UART | Python |
+| [fsm](fsm/README.md) | CSR-free generated controller | Python |
 
 Each IP README introduces its purpose, source layout and workflow, with
 implementation-specific integration notes where needed. Specifications remain
@@ -56,6 +57,9 @@ Run from the repository root with the installed environment:
 python scripts/run_ip_flow.py --profile gpio --flow l1
 python scripts/run_ip_flow.py --profile single --flow l1 --languages python
 ```
+
+The FSM uses its own [workflow](../../docs/e2e/ip/fsm.md), not a profile of
+the CSR-based runner.
 
 Language selection limits which conventional native test entry points are
 copied; model sources and shared test helpers/data remain intact. A selected

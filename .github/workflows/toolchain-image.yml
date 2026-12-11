@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       force_rebuild:
-        description: Rebuild even when the frozen image is already current
+        description: Rebuild runtime and verify again, preserving native checkpoints
         required: true
         type: boolean
         default: false
@@ -20,13 +20,20 @@ concurrency:
   group: flexsoc-toolchain-image-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  IMAGE_REPOSITORY: ghcr.io/eneadim/flexsoc/flexsoc-1.0.0
+  FLEXSOC_JOBS: '2'
+  SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+  FORCE_REBUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.force_rebuild || false }}
+
 jobs:
-  image:
+  plan:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    env:
-      IMAGE_REPOSITORY: ghcr.io/eneadim/flexsoc/flexsoc-1.0.0
+    timeout-minutes: 30
+    outputs:
+      current: ${{ steps.plan.outputs.current }}
+      base: ${{ steps.plan.outputs.base }}
     steps:
       - uses: actions/checkout@v6
       - uses: docker/login-action@v4
@@ -34,69 +41,230 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Check frozen image
-        id: frozen
-        env:
-          FORCE_REBUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.force_rebuild || false }}
+      - name: Check frozen image and preflight missing checkpoints
+        id: plan
         run: |
-          current=false
-          if [[ "$FORCE_REBUILD" != true ]] && ref=$(bash deploy/scripts/image.sh resolve) && docker manifest inspect "$ref" >/dev/null; then
-            current=true
+          if [[ "$FORCE_REBUILD" != true ]] && ref=$(bash deploy/scripts/image.sh resolve); then
+            if digest=$(bash deploy/scripts/build.sh digest "$ref"); then
+              test "$digest" = "${ref##*@}"
+              echo 'current=true' >> "$GITHUB_OUTPUT"
+              exit 0
+            else
+              status=$?
+              test "$status" = 3
+            fi
           fi
-          echo "current=$current" >> "$GITHUB_OUTPUT"
-          echo "tag=$(bash deploy/scripts/image.sh tag)" >> "$GITHUB_OUTPUT"
+          echo 'current=false' >> "$GITHUB_OUTPUT"
+          UBUNTU_IMAGE=$(bash deploy/scripts/build.sh base)
+          export UBUNTU_IMAGE
+          echo "base=$UBUNTU_IMAGE" >> "$GITHUB_OUTPUT"
+          bash deploy/scripts/build.sh preflight
+
+  native:
+    needs: plan
+    if: needs.plan.outputs.current != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [rtl, formal, analysis, sv2v]
+    env:
+      UBUNTU_IMAGE: ${{ needs.plan.outputs.base }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Free runner disk space
-        if: steps.frozen.outputs.current != 'true'
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           docker system prune -a -f
           df -h
           free -h
       - uses: docker/setup-buildx-action@v4
-        if: steps.frozen.outputs.current != 'true'
         with:
           buildkitd-config-inline: |
             [worker.oci]
               max-parallelism = 1
-      - name: Build and verify locally on runner
-        if: steps.frozen.outputs.current != 'true'
+      - name: Build or reuse native checkpoint
         env:
-          TAG: ${{ steps.frozen.outputs.tag }}
-        run: |
-          docker buildx build --platform linux/amd64 --load \
-            --file deploy/dockerfile --tag "$TAG" \
-            --build-arg FLEXSOC_JOBS=2 \
-            --build-arg "SOURCE_URL=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --cache-from "type=registry,ref=$IMAGE_REPOSITORY:buildcache" \
-            --cache-to "type=registry,ref=$IMAGE_REPOSITORY:buildcache,mode=min" .
-          docker run --rm "$TAG" bash /opt/flexsoc/verify-toolchain.sh
-          docker run --rm -v "$PWD:/workspace" "$TAG" bash -ec 'cd /workspace; uv sync --locked; fx doctor --show; python -m pytest -q --require-eda tests/unit/core/toolchain tests/unit/design/soc/test_ibex_firmware_build.py tests/integration/dv/model/test_model_native_entrypoints.py::test_native_octave "tests/integration/dv/rtl/functional/test_cocotb_closure_flow.py::test_real_cocotb_transport_and_scenario_closure[tlul-single]"'
-      - name: Publish verified image and freeze digest
-        if: steps.frozen.outputs.current != 'true'
-        env:
-          TAG: ${{ steps.frozen.outputs.tag }}
-        run: |
-          docker push "$TAG"
-          ref=$(docker image inspect "$TAG" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -F "$IMAGE_REPOSITORY@sha256:" | head -n1)
-          digest=${ref##*@}
-          docker manifest inspect "$IMAGE_REPOSITORY@$digest" >/dev/null
-          bash deploy/scripts/image.sh freeze "$digest"
-          bash deploy/scripts/image.sh resolve
-      - name: Upload verified image lock
-        if: steps.frozen.outputs.current != 'true'
-        uses: actions/upload-artifact@v4
+          GROUP: ${{ matrix.group }}
+        run: bash deploy/scripts/build.sh build "$GROUP"
+
+  implementation_deps:
+    needs: plan
+    if: needs.plan.outputs.current != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      UBUNTU_IMAGE: ${{ needs.plan.outputs.base }}
+    outputs:
+      ref: ${{ steps.checkpoint.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
         with:
-          name: flexsoc-1.0.0-image-lock
-          path: deploy/image.lock
-          if-no-files-found: error
-      - name: Commit image lock
-        if: steps.frozen.outputs.current != 'true'
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker system prune -a -f
+          df -h
+          free -h
+      - uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 1
+      - name: Build or reuse OpenROAD dependencies
+        id: checkpoint
+        run: |
+          ref=$(bash deploy/scripts/build.sh build implementation-deps)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+  openroad:
+    needs: [plan, implementation_deps]
+    if: needs.plan.outputs.current != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      UBUNTU_IMAGE: ${{ needs.plan.outputs.base }}
+      DEPS_REF: ${{ needs.implementation_deps.outputs.ref }}
+    outputs:
+      ref: ${{ steps.checkpoint.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker system prune -a -f
+          df -h
+          free -h
+      - uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 1
+      - name: Build or reuse OpenROAD checkpoint
+        id: checkpoint
+        run: |
+          ref=$(bash deploy/scripts/build.sh build openroad "$DEPS_REF")
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+  runtime:
+    needs: [plan, native, openroad]
+    if: needs.plan.outputs.current != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      UBUNTU_IMAGE: ${{ needs.plan.outputs.base }}
+      OPENROAD_REF: ${{ needs.openroad.outputs.ref }}
+    outputs:
+      ref: ${{ steps.checkpoint.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker system prune -a -f
+          df -h
+          free -h
+      - uses: docker/setup-buildx-action@v4
+        with:
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 1
+      - name: Assemble or reuse runtime candidate
+        id: checkpoint
+        run: |
+          refs=()
+          for group in rtl formal analysis sv2v; do
+            ref=$(bash deploy/scripts/build.sh resolve "$group")
+            refs+=("$ref")
+          done
+          ref=$(bash deploy/scripts/build.sh build runtime "${refs[@]}" "$OPENROAD_REF")
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      IMAGE: ${{ needs.runtime.outputs.ref }}
+    outputs:
+      ref: ${{ steps.verified.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker system prune -a -f
+          df -h
+          free -h
+      - name: Verify the exact persisted candidate
+        id: verified
+        run: |
+          docker pull "$IMAGE"
+          docker run --rm "$IMAGE" bash /opt/flexsoc/verify-toolchain.sh
+          docker run --rm -v "$PWD:/workspace" "$IMAGE" bash -ec 'cd /workspace; uv sync --locked; fx doctor --show; python -m pytest -q --require-eda tests/unit/core/toolchain tests/unit/design/soc/test_ibex_firmware_build.py tests/integration/dv/model/test_model_native_entrypoints.py::test_native_octave "tests/integration/dv/rtl/functional/test_cocotb_closure_flow.py::test_real_cocotb_transport_and_scenario_closure[tlul-single]"'
+          echo "ref=$IMAGE" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      IMAGE: ${{ needs.verify.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish verified digest and freeze lock
         run: |
           git fetch origin main
           test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" || {
             echo 'Branch moved during build; rerun the workflow.' >&2
             exit 2
           }
+          digest=${IMAGE##*@}
+          test "$(bash deploy/scripts/build.sh digest "$IMAGE")" = "$digest"
+          tag=$(bash deploy/scripts/image.sh tag)
+          docker buildx imagetools create --prefer-index=false --tag "$tag" "$IMAGE"
+          test "$(bash deploy/scripts/build.sh digest "$tag")" = "$digest"
+          bash deploy/scripts/image.sh freeze "$digest"
+          bash deploy/scripts/image.sh resolve
+      - name: Upload verified image lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: flexsoc-1.0.0-image-lock
+          path: deploy/image.lock
+          if-no-files-found: error
+          overwrite: true
+      - name: Commit image lock
+        run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add deploy/image.lock
@@ -104,7 +272,14 @@ jobs:
             git commit -m 'ci: lock verified FlexSoC image'
             git push origin HEAD:main
           fi
+
+  dispatch:
+    needs: [plan, publish]
+    if: always() && needs.plan.result == 'success' && (needs.plan.outputs.current == 'true' || needs.publish.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
       - name: Dispatch project CI
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ci.yml --ref main
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main

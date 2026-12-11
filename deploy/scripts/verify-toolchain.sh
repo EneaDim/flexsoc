@@ -33,7 +33,7 @@ version "$UV_VERSION" uv --version
 version "13.2.0" riscv64-unknown-elf-gcc --version
 version "2.42" riscv64-unknown-elf-as --version
 # GTKWave's version banner may require an X display; exercise the headless converter.
-for tool in gtkwave fst2vcd vcd2fst btormc btorsim octave g++ yosys-abc; do
+for tool in gtkwave fst2vcd vcd2fst btormc btorsim octave g++ yosys-abc dot; do
     command -v "$tool"
 done
 for ref in slang verilator yosys sby eqy bitwuzla sv2v; do
@@ -50,6 +50,8 @@ test -f "$ORFS_ROOT/flow/Makefile"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
+printf 'digraph FSM { IDLE -> BUSY }\n' | dot -Tsvg > fsm.svg
+grep -q '<svg' fsm.svg
 cat > dut.sv <<'SV'
 module dut(input logic a, b, output logic y);
   assign y = a & b;

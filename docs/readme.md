@@ -1,7 +1,15 @@
 # 📚 FlexSoC documentation
 
-One architecture for IP and SoC development. Start with the actual CLI help
-(`fx -h`, `fx <stage> -h`) and the applicable domain guide.
+Develop, verify and reuse ASIC IPs and SoCs from one CLI.
+
+## Start here
+
+1. [Install and check the tools](quickstart/installation.md).
+2. [Develop and release an IP](tutorials/ip.md).
+3. [Build and verify a SoC](tutorials/soc.md).
+
+Use `fx -h` and `fx <stage> -h` for command options. The sections below are
+reference material; you do not need to read them in order.
 
 <a name="architecture-and-usage"></a>
 
@@ -23,7 +31,7 @@ One architecture for IP and SoC development. Start with the actual CLI help
 
 ## 🛠️ Design
 
-[Design overview](design/readme.md) · [Model](design/model/readme.md) · [RTL](design/rtl/readme.md) · [CSR](design/rtl/csr/readme.md) · [IP](design/rtl/ip/readme.md) · [Filelist](design/rtl/flist/readme.md) · [Graph](design/rtl/graph/readme.md) · [SDC](design/rtl/sdc/readme.md) · [SoC](design/soc/readme.md)
+[Design overview](design/readme.md) · [Model](design/model/readme.md) · [RTL](design/rtl/readme.md) · [FSM](design/rtl/fsm/readme.md) · [CSR](design/rtl/csr/readme.md) · [IP](design/rtl/ip/readme.md) · [Filelist](design/rtl/flist/readme.md) · [Graph](design/rtl/graph/readme.md) · [SDC](design/rtl/sdc/readme.md) · [SoC](design/soc/readme.md)
 
 <a name="verification"></a>
 
@@ -36,7 +44,7 @@ One architecture for IP and SoC development. Start with the actual CLI help
 ## 🎓 Workflows and development
 
 - [Quickstarts](quickstart/readme.md) — obtain a first working result.
-- [Tutorials](tutorials/readme.md) — ASIC design and verification principles with executable labs.
+- [Tutorials](tutorials/readme.md) — Two complete practical workflows, with engineering references.
 - [End-to-end workflows](e2e/readme.md) — complete IP and SoC projects from intent to verified handover.
 - [IP runner](../scripts/readme.md) and [regression guide](../tests/readme.md).
 - [Agent profiles and skills](../agents/readme.md); framework contributors follow [AGENTS.md](../AGENTS.md).

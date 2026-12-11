@@ -1,6 +1,7 @@
 # 🛠️ End-to-end engineering workflows
 
-A complete worked project integrates the design decisions, authored inputs,
+Start with the two [main tutorials](../tutorials/readme.md).
+These detailed worked projects integrate the design decisions, authored inputs,
 real producers, verification and explicit handover. The guides are designed
 for an ASIC engineer, not a demonstration of shell automation. Use the actual
 fixture sources as reviewed example material, and reason about every contract
@@ -18,6 +19,7 @@ behavior, rather than duplicating the procedure.
 
 | Project | Principal engineering lesson |
 | --- | --- |
+| [FSM controller](ip/fsm.md) | Generated registered FSM, independent model and native DV; CSR-free L2 limitation |
 | 🔌 [GPIO](ip/gpio.md) | Register-controlled outputs, asynchronous input sampling, interrupts |
 | ⏱️ [RV Timer](ip/rv_timer.md) | Cycle arithmetic, prescale, wrap and interrupt timing |
 | 🔌 [UART](ip/uart.md) | Serial protocol, FIFO boundaries and host ownership |

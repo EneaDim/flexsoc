@@ -7,7 +7,8 @@ cd "$root"
 inputs_sha256() {
     sha256sum deploy/dockerfile deploy/dockerfile.dockerignore deploy/runtime.lock \
         deploy/scripts/install-toolchain.sh deploy/scripts/verify-toolchain.sh \
-        deploy/scripts/image.sh .github/workflows/toolchain-image.yml \
+        deploy/scripts/image.sh deploy/scripts/build.sh deploy/scripts/checkpoint.py \
+        .github/workflows/toolchain-image.yml \
         src/flexsoc/tasks/core/toolchain/toolchain.lock pyproject.toml uv.lock |
         sha256sum | cut -d' ' -f1
 }

@@ -1,0 +1,19 @@
+schema: 1
+ip: fsm_ip
+version: 1.0.0
+items:
+- id: FSM-TP-001
+  requirements: [FSM-RST-001, FSM-HOLD-001, FSM-TRANS-001, FSM-PRIO-001]
+  methods: [model]
+  model_cases: [test_reset_and_hold, test_transition_contract, test_priority]
+  qualification_level: L1
+- id: FSM-TP-002
+  requirements: [FSM-RST-001, FSM-HOLD-001, FSM-TRANS-001]
+  methods: [simulation]
+  tests: [fsm_controller_transitions]
+  qualification_level: L2
+- id: FSM-TP-003
+  requirements: [FSM-RST-001, FSM-PRIO-001]
+  methods: [simulation]
+  tests: [controller_contract]
+  qualification_level: L2

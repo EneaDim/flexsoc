@@ -1,0 +1,36 @@
+"""Generated direct-pin FSM transition and implicit-hold scenario."""
+import json
+from pathlib import Path
+
+from flexsoc.tasks.dv.rtl.functional.tests import Scenario
+
+
+# The native reset releases the reset pin before returning. Hold the reset
+# state with a valid input vector throughout that interval.
+RESET_STATE = <<: reset :>>
+RESET_EXPECTED = <<: expected :>>
+HOLD_INPUTS = <<: holds :>>
+
+
+def build(seed=1):
+    """Load the accepted pattern snapshot and construct the native scenario."""
+    patterns = json.loads(Path(__file__).with_name("<<: pattern_file :>>").read_text(encoding="utf-8"))
+    if not patterns:
+        raise ValueError("FSM transition patterns must not be empty")
+
+    async def sequence(ctx):
+        """Check reset, every planned transition, and each feasible implicit hold."""
+        await ctx.drive("clk_i", **HOLD_INPUTS[RESET_STATE])
+        await ctx.reset("rst_ni")
+        await ctx.check_signals("clk_i", **RESET_EXPECTED)
+        checked_holds = {RESET_STATE}
+        for pattern in patterns:
+            await ctx.drive("clk_i", **pattern["inputs"])
+            await ctx.check_signals("clk_i", **pattern["expected"])
+            state = pattern["to"]
+            if state in HOLD_INPUTS and state not in checked_holds:
+                await ctx.drive("clk_i", **HOLD_INPUTS[state])
+                await ctx.check_signals("clk_i", **pattern["expected"])
+                checked_holds.add(state)
+
+    return Scenario(name="<<: scenario_name :>>", sequence=sequence, seed=seed)
