@@ -183,3 +183,13 @@ GitHub artifacts. No stage is replaced by a mocked native tool.
 ### Formal release metadata
 
 SBY and EQY derive their version banners from Git tags. The formal builder fetches the exact release tags and checks their peeled commits against the engineering lock before installation. It verifies both installed version banners before publishing the formal checkpoint. The runtime verifier retains strict version checks and reports the expected version on mismatch. Other native checkpoints are unaffected by this recipe change.
+
+### Formal builder release identity
+
+SBY and EQY compatibility tags may share a commit. The builder checks the peeled
+release tags against the pinned source commits and supplies the corresponding
+release banner through the upstream Makefile variable. The Formal builder alone
+installs the system Python Click package; frontend import and SBY version checks
+run before compiling Yosys. The assembled runtime retains strict version checks
+and runs both SBY and a bounded EQY proof using Bitwuzla. These checks are
+installation smokes, not evidence of equivalence for a user design.

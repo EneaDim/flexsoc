@@ -232,7 +232,46 @@ def test_formal_release_tags_are_locked(deployment):
         name = tool.upper()
         assert f'git -C {tool} fetch --depth=1 origin "refs/tags/v${{{name}_VERSION}}:refs/tags/v${{{name}_VERSION}}"' in text
         assert f'test "$(git -C {tool} rev-parse "v${{{name}_VERSION}}^{{commit}}")" = "${name}_REF"' in text
-        assert f'"$prefix/bin/{tool}" --version | grep -F "v${{{name}_VERSION}}"' in text
+        assert f'"YOSYS_RELEASE_VERSION={name} v${{{name}_VERSION}}"' in text
+        assert f'test "$("$prefix/bin/{tool}" --version)" = "{name} v${{{name}_VERSION}}"' in text
     script.write_text(text.replace('refs/tags/v${SBY_VERSION}:refs/tags/v${SBY_VERSION}', 'refs/tags/v${SBY_VERSION}:refs/tags/alternate'))
     after = keys(deployment)
     assert {stage for stage in before if before[stage] != after[stage]} == {'formal'}
+
+
+def test_formal_python_dependency_and_early_validation(deployment):
+    """Keep the frontend dependency local and validate it before the expensive compiler build."""
+    before = keys(deployment)
+    dockerfile = deployment / 'deploy/dockerfile'
+    text = dockerfile.read_text()
+    native = text.split('FROM ${UBUNTU_IMAGE} AS native-base', 1)[1].split(
+        'FROM native-base AS rtl-builder', 1)[0]
+    formal = text.split('FROM native-base AS formal-builder', 1)[1].split(
+        'FROM scratch AS formal-checkpoint', 1)[0]
+    assert 'python3-click' not in native
+    assert 'python3-click' in formal and 'python3-click' in text.split('AS runtime', 1)[1]
+    installer = (deployment / 'deploy/scripts/install-toolchain.sh').read_text()
+    formal_recipe = installer.split('    formal)\n', 1)[1].split('        ;;', 1)[0]
+    assert formal_recipe.index('import click, sqlite3') < formal_recipe.index('cmake_install yosys')
+    assert formal_recipe.index('bin/sby" --version') < formal_recipe.index('cmake_install yosys')
+    assert formal_recipe.index('git -C eqy rev-parse') < formal_recipe.index('cmake_install yosys')
+    dockerfile.write_text(text.replace('install -y --no-install-recommends python3-click',
+                                       'install -y --no-install-recommends python3-click python3-foo'))
+    after = keys(deployment)
+    assert {stage for stage in before if before[stage] != after[stage]} == {'formal'}
+
+
+def test_runtime_verifier_reports_failed_commands_and_exercises_eqy(deployment):
+    """Preserve native error output and require an actual bounded EQY smoke proof."""
+    verifier = (deployment / 'deploy/scripts/verify-toolchain.sh').read_text()
+    function = verifier.split('version() {', 1)[1].split('\n}', 1)[0]
+    result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c',
+                             'version() {' + function + '\n}\n'
+                             "version expected bash -c 'echo missing-module >&2; exit 7'"],
+                            capture_output=True, text=True, check=False)
+    assert result.returncode != 0
+    assert 'Version command failed:' in result.stderr and 'missing-module' in result.stderr
+    assert 'version "SBY v${SBY_VERSION}" sby --version' in verifier
+    assert 'version "EQY v${EQY_VERSION}" eqy --version' in verifier
+    assert 'timeout --kill-after=5s 120s eqy -f -j 1 equiv.eqy' in verifier
+    assert 'test -f equiv/PASS' in verifier

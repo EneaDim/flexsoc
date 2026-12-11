@@ -112,6 +112,9 @@ FROM scratch AS rtl-checkpoint
 COPY --from=rtl-builder /opt/flexsoc/toolchain /opt/flexsoc/toolchain
 
 FROM native-base AS formal-builder
+# SBY and EQY use Click with the system Python during the native build.
+RUN apt-get update && apt-get install -y --no-install-recommends python3-click \
+ && rm -rf /var/lib/apt/lists/*
 RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain formal
 
 FROM scratch AS formal-checkpoint

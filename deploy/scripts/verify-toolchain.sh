@@ -8,7 +8,10 @@ version() {
     local expected=$1
     shift
     local banner
-    banner=$("$@" 2>&1)
+    if ! banner=$("$@" 2>&1); then
+        printf 'Version command failed: %s\n%s\n' "$*" "$banner" >&2
+        return 1
+    fi
     printf '%s\n' "$banner"
     if ! grep -F -- "$expected" <<< "$banner" >/dev/null; then
         printf 'Version mismatch: %s expected %s\n' "$*" "$expected" >&2
@@ -22,8 +25,8 @@ version "$VERIBLE_VERSION" verible-verilog-syntax --version
 version "$VERIBLE_VERSION" verible-verilog-lint --version
 version "$IVERILOG_VERSION" iverilog -V
 version "$YOSYS_VERSION" yosys -V
-version "$SBY_VERSION" sby --version
-version "$EQY_VERSION" eqy --version
+version "SBY v${SBY_VERSION}" sby --version
+version "EQY v${EQY_VERSION}" eqy --version
 version "$BITWUZLA_VERSION" bitwuzla --version
 version "$BOOLECTOR_VERSION" boolector --version
 version "$OPENSTA_VERSION" sta -version
@@ -100,6 +103,27 @@ prep -top proof
 proof.sv
 SBY
 sby -f proof.sby
+# Exercise the EQY plugins, partitioning and SBY solver in the assembled runtime.
+cat > gate.sv <<'SV'
+module dut(input logic a, b, output logic y);
+  assign y = ~(~a | ~b);
+endmodule
+SV
+cat > equiv.eqy <<'EQY'
+[gold]
+read_verilog -sv dut.sv
+prep -top dut
+[gate]
+read_verilog -sv gate.sv
+prep -top dut
+[strategy induction]
+use sby
+engine smtbmc bitwuzla
+depth 2
+timeout 30
+EQY
+timeout --kill-after=5s 120s eqy -f -j 1 equiv.eqy
+test -f equiv/PASS
 cat > firmware.c <<'C'
 void _start(void) { for (;;) {} }
 C
