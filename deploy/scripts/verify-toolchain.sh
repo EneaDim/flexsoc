@@ -10,7 +10,10 @@ version() {
     local banner
     banner=$("$@" 2>&1)
     printf '%s\n' "$banner"
-    grep -F -- "$expected" <<< "$banner" >/dev/null
+    if ! grep -F -- "$expected" <<< "$banner" >/dev/null; then
+        printf 'Version mismatch: %s expected %s\n' "$*" "$expected" >&2
+        return 1
+    fi
 }
 
 version "$SLANG_VERSION" slang --version

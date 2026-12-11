@@ -221,3 +221,18 @@ def test_invalid_preview_base_is_rejected_before_registry(deployment):
     assert result.returncode == 2
     assert 'base_image must be a pinned' in result.stderr
     assert output.read_text() == 'current=false\n'
+
+
+def test_formal_release_tags_are_locked(deployment):
+    """Fetch only the locked release tags and verify their commit and banner before publishing."""
+    before = keys(deployment)
+    script = deployment / 'deploy/scripts/install-toolchain.sh'
+    text = script.read_text()
+    for tool in ('sby', 'eqy'):
+        name = tool.upper()
+        assert f'git -C {tool} fetch --depth=1 origin "refs/tags/v${{{name}_VERSION}}:refs/tags/v${{{name}_VERSION}}"' in text
+        assert f'test "$(git -C {tool} rev-parse "v${{{name}_VERSION}}^{{commit}}")" = "${name}_REF"' in text
+        assert f'"$prefix/bin/{tool}" --version | grep -F "v${{{name}_VERSION}}"' in text
+    script.write_text(text.replace('refs/tags/v${SBY_VERSION}:refs/tags/v${SBY_VERSION}', 'refs/tags/v${SBY_VERSION}:refs/tags/alternate'))
+    after = keys(deployment)
+    assert {stage for stage in before if before[stage] != after[stage]} == {'formal'}

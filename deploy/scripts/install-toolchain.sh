@@ -72,9 +72,15 @@ case "$group" in
         cmake_install yosys -DYOSYS_ENABLE_UNIT_TESTS=OFF -DBOOST_ROOT="$work/boost" -DBoost_INCLUDE_DIR="$work/boost"
         rm -rf yosys boost boost.tar.gz
         checkout sby "$SBY_REPO" "$SBY_REF"
+        git -C sby fetch --depth=1 origin "refs/tags/v${SBY_VERSION}:refs/tags/v${SBY_VERSION}"
+        test "$(git -C sby rev-parse "v${SBY_VERSION}^{commit}")" = "$SBY_REF"
         make -C sby install PREFIX="$prefix"
+        "$prefix/bin/sby" --version | grep -F "v${SBY_VERSION}"
         checkout eqy "$EQY_REPO" "$EQY_REF"
+        git -C eqy fetch --depth=1 origin "refs/tags/v${EQY_VERSION}:refs/tags/v${EQY_VERSION}"
+        test "$(git -C eqy rev-parse "v${EQY_VERSION}^{commit}")" = "$EQY_REF"
         make -C eqy install PREFIX="$prefix"
+        "$prefix/bin/eqy" --version | grep -F "v${EQY_VERSION}"
         checkout bitwuzla "$BITWUZLA_REPO" "$BITWUZLA_REF"
         (cd bitwuzla; python3 configure.py release --prefix "$prefix" --no-testing --no-python; meson compile -C build -j "$jobs"; meson install -C build)
         rm -rf bitwuzla

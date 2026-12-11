@@ -179,3 +179,7 @@ mount may be owned by root; do not run the container with access to unrelated ho
 or system paths. Use a disposable checkout for CI. Project Unit, Integration and
 E2E jobs use separate runners and `--require-eda`, with regression logs retained as
 GitHub artifacts. No stage is replaced by a mocked native tool.
+
+### Formal release metadata
+
+SBY and EQY derive their version banners from Git tags. The formal builder fetches the exact release tags and checks their peeled commits against the engineering lock before installation. It verifies both installed version banners before publishing the formal checkpoint. The runtime verifier retains strict version checks and reports the expected version on mismatch. Other native checkpoints are unaffected by this recipe change.
