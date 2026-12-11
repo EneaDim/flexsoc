@@ -69,7 +69,8 @@ gh run rerun "$RUN_ID" --failed
 ```
 
 A retry uses the same commit. After a source fix, push the reviewed change to
-`main` and let the new workflow automatically reuse matching checkpoints.
+an explicit development branch and manually dispatch that branch (see below),
+or merge it to `main`. Matching checkpoints are reused automatically.
 Look for `SAVED` and `REUSE` in job logs. A failed stage with no completed
 checkpoint may have to rebuild; individual compiler object files are not
 checkpointed. Native jobs run independently, so one failure does not cancel the
@@ -93,6 +94,38 @@ compatible native checkpoints. It is not a request to discard all native builds.
 ```bash
 gh workflow run toolchain-image.yml --ref main -f force_rebuild=false
 ```
+
+### Preview a corrected deployment without updating main
+
+The workflow accepts manual dispatches on remote branches. Push only the reviewed
+fixes to a branch and select it explicitly:
+
+```bash
+gh workflow run toolchain-image.yml --ref deploy/fix -f force_rebuild=false
+gh run list --workflow toolchain-image.yml --branch deploy/fix --limit 5
+```
+
+To preserve the base identity of a failed run even if the Ubuntu tag has moved,
+copy its exact `UBUNTU_IMAGE` value and supply it using `-f base_image=...`.
+The workflow rejects unpinned or unavailable base references. If `base_image`
+is empty, it resolves the current Ubuntu 24.04 digest as before. Branch preview
+runs always check and assemble/reuse the matching candidate, then run native
+verification. The verified digest appears in the Verify job summary. Preview
+runs never promote a release tag, freeze or commit `deploy/image.lock`, or
+dispatch production CI. They do publish reusable content-addressed checkpoints
+to the same GHCR repository. Builds across branches are serialized to prevent
+concurrent writes to the shared checkpoint tags. Only `main` can publish the
+verified release. A manual dispatch must select a pushed commit; a rerun does
+not include local edits.
+
+GTKWave requires Tk development headers in the Analysis builder and the Tk
+runtime library in the assembled image. SV2V uses a deployment-only pinned
+Stack 3.9.3 binary with the updated Hackage trust keys; its archive is verified
+in preflight and again before use. The original source revision of SV2V and
+all engineering tool pins remain unchanged. Hackage signature verification
+remains enabled. The old distribution Stack package in the shared native base
+is intentionally unchanged for checkpoint compatibility and is not used by
+SV2V.
 
 ### Local build
 

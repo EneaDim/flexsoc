@@ -10,6 +10,11 @@ on:
         required: true
         type: boolean
         default: false
+      base_image:
+        description: Optional pinned ubuntu:24.04@sha256 digest from a previous build
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -17,7 +22,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: flexsoc-toolchain-image-${{ github.ref }}
+  group: flexsoc-toolchain-image
   cancel-in-progress: false
 
 env:
@@ -28,7 +33,7 @@ env:
 
 jobs:
   plan:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -43,8 +48,10 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Check frozen image and preflight missing checkpoints
         id: plan
+        env:
+          REQUESTED_BASE: ${{ inputs.base_image || '' }}
         run: |
-          if [[ "$FORCE_REBUILD" != true ]] && ref=$(bash deploy/scripts/image.sh resolve); then
+          if [[ "$GITHUB_REF" == refs/heads/main && "$FORCE_REBUILD" != true && -z "$REQUESTED_BASE" ]] && ref=$(bash deploy/scripts/image.sh resolve); then
             if digest=$(bash deploy/scripts/build.sh digest "$ref"); then
               test "$digest" = "${ref##*@}"
               echo 'current=true' >> "$GITHUB_OUTPUT"
@@ -55,7 +62,16 @@ jobs:
             fi
           fi
           echo 'current=false' >> "$GITHUB_OUTPUT"
-          UBUNTU_IMAGE=$(bash deploy/scripts/build.sh base)
+          if [[ -n "$REQUESTED_BASE" ]]; then
+            [[ "$REQUESTED_BASE" =~ ^ubuntu:24\.04@sha256:[0-9a-f]{64}$ ]] || {
+              echo 'base_image must be a pinned ubuntu:24.04 digest.' >&2
+              exit 2
+            }
+            test "$(bash deploy/scripts/build.sh digest "$REQUESTED_BASE")" = "${REQUESTED_BASE##*@}"
+            UBUNTU_IMAGE=$REQUESTED_BASE
+          else
+            UBUNTU_IMAGE=$(bash deploy/scripts/build.sh base)
+          fi
           export UBUNTU_IMAGE
           echo "base=$UBUNTU_IMAGE" >> "$GITHUB_OUTPUT"
           bash deploy/scripts/build.sh preflight
@@ -228,9 +244,11 @@ jobs:
           docker run --rm "$IMAGE" bash /opt/flexsoc/verify-toolchain.sh
           docker run --rm -v "$PWD:/workspace" "$IMAGE" bash -ec 'cd /workspace; uv sync --locked; fx doctor --show; python -m pytest -q --require-eda tests/unit/core/toolchain tests/unit/design/soc/test_ibex_firmware_build.py tests/integration/dv/model/test_model_native_entrypoints.py::test_native_octave "tests/integration/dv/rtl/functional/test_cocotb_closure_flow.py::test_real_cocotb_transport_and_scenario_closure[tlul-single]"'
           echo "ref=$IMAGE" >> "$GITHUB_OUTPUT"
+          printf 'Verified candidate: `%s`\n\nSource: `%s` (`%s`)\n' "$IMAGE" "$GITHUB_REF" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     needs: verify
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -275,7 +293,7 @@ jobs:
 
   dispatch:
     needs: [plan, publish]
-    if: always() && needs.plan.result == 'success' && (needs.plan.outputs.current == 'true' || needs.publish.result == 'success')
+    if: always() && github.ref == 'refs/heads/main' && needs.plan.result == 'success' && (needs.plan.outputs.current == 'true' || needs.publish.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

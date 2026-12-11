@@ -107,8 +107,13 @@ case "$group" in
         install -m755 "$binary" "$prefix/bin/surfer"
         ;;
     sv2v)
+        archive "$STACK_URL" "$STACK_SHA256" stack.tar.gz
+        mkdir stack-bootstrap
+        tar -xzf stack.tar.gz -C stack-bootstrap --strip-components=1
+        stack_bin="$work/stack-bootstrap/stack"
+        test "$("$stack_bin" --numeric-version)" = "$STACK_VERSION"
         checkout sv2v "$SV2V_REPO" "$SV2V_REF"
-        (cd sv2v; stack --jobs "$jobs" install --local-bin-path "$prefix/bin")
+        (cd sv2v; "$stack_bin" --jobs "$jobs" install --local-bin-path "$prefix/bin")
         ;;
     *) echo "Unknown tool group: $group" >&2; exit 2 ;;
 esac

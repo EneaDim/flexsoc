@@ -14,7 +14,7 @@ GROUPS = {
     'rtl': ('SLANG_', 'VERILATOR_', 'VERIBLE_', 'IVERILOG_'),
     'formal': ('BOOST_', 'YOSYS_', 'SBY_', 'EQY_', 'BITWUZLA_', 'BOOLECTOR_'),
     'analysis': ('CUDD_', 'OPENSTA_', 'GTKWAVE_', 'SURFER_'),
-    'sv2v': ('SV2V_',),
+    'sv2v': ('SV2V_', 'STACK_'),
     'implementation-deps': ('ORFS_', 'OPENROAD_', 'KLAYOUT_VERSION'),
 }
 DEPS = {

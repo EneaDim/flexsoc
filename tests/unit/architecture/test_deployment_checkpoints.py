@@ -146,3 +146,78 @@ def test_workflow_persists_before_verification_and_freeze(deployment):
     assert '--push' in script and 'mode=max' in script
     assert 'docker-image://${parents[0]}' in script
     assert 'docker-image://${parents[i]}' in script
+
+
+def test_stack_pin_invalidates_only_sv2v_and_runtime(deployment):
+    """The Stack bootstrap is a verified input of SV2V, not of other native builders."""
+    before = keys(deployment)
+    lock = deployment / 'deploy/runtime.lock'
+    values = runpy.run_path(str(deployment / 'deploy/scripts/checkpoint.py'))['lock_values'](
+        'deploy/runtime.lock')
+    assert values['STACK_VERSION'] in values['STACK_URL']
+    assert len(values['STACK_SHA256']) == 64
+    int(values['STACK_SHA256'], 16)
+    lock.write_text(lock.read_text().replace(values['STACK_SHA256'], 'e' * 64))
+    after = keys(deployment)
+    assert {stage for stage in before if before[stage] != after[stage]} == {'sv2v', 'runtime'}
+    installer = (deployment / 'deploy/scripts/install-toolchain.sh').read_text()
+    preflight = (deployment / 'deploy/scripts/build.sh').read_text()
+    assert installer.index('archive "$STACK_URL" "$STACK_SHA256"') < installer.index(
+        '"$stack_bin" --jobs')
+    assert 'archive "$STACK_URL" "$STACK_SHA256"' in preflight
+
+
+def test_tk_dependencies_are_group_local(deployment):
+    """Adding Tk to Analysis and runtime must not invalidate expensive native peers."""
+    before = keys(deployment)
+    dockerfile = deployment / 'deploy/dockerfile'
+    text = dockerfile.read_text()
+    assert 'tk-dev' not in text.split('FROM ${UBUNTU_IMAGE} AS native-base', 1)[1].split(
+        'FROM native-base AS rtl-builder', 1)[0]
+    assert 'tk-dev' in text.split('FROM native-base AS analysis-builder', 1)[1].split(
+        'FROM scratch AS analysis-checkpoint', 1)[0]
+    assert 'libtk8.6' in text.split('FROM ${UBUNTU_IMAGE} AS runtime', 1)[1]
+    dockerfile.write_text(text.replace('tk-dev', 'tk8.6-dev').replace('libtk8.6', 'tk8.6'))
+    after = keys(deployment)
+    assert {stage for stage in before if before[stage] != after[stage]} == {'analysis', 'runtime'}
+
+
+def test_manual_branch_preview_cannot_publish(deployment):
+    """Manual preview reaches native verification without freezing or dispatching main."""
+    workflow = yaml.safe_load((deployment / '.github/workflows/toolchain-image.yml').read_text())
+    triggers = workflow.get('on', workflow.get(True))
+    assert triggers['push']['branches'] == ['main']
+    assert triggers['workflow_dispatch']['inputs']['base_image']['default'] == ''
+    assert workflow['concurrency']['group'] == 'flexsoc-toolchain-image'
+    jobs = workflow['jobs']
+    assert "github.event_name == 'workflow_dispatch'" in jobs['plan']['if']
+    assert "startsWith(github.ref, 'refs/heads/')" in jobs['plan']['if']
+    assert jobs['publish']['if'] == "github.ref == 'refs/heads/main'"
+    assert "github.ref == 'refs/heads/main'" in jobs['dispatch']['if']
+    assert 'GITHUB_STEP_SUMMARY' in jobs['verify']['steps'][-1]['run']
+    plan = jobs['plan']['steps'][-1]['run']
+    assert '"$GITHUB_REF" == refs/heads/main' in plan
+    assert '"$REQUESTED_BASE"' in plan
+    assert 'build.sh digest "$REQUESTED_BASE"' in plan
+    for job in jobs.values():
+        for step in job['steps']:
+            if 'run' in step:
+                result = subprocess.run(['bash', '-n'], input=step['run'], text=True,
+                                        capture_output=True, check=False)
+                assert result.returncode == 0, result.stderr
+
+
+def test_invalid_preview_base_is_rejected_before_registry(deployment):
+    """Run the actual plan shell against a mutable base and fail before Docker access."""
+    workflow = yaml.safe_load((deployment / '.github/workflows/toolchain-image.yml').read_text())
+    plan = workflow['jobs']['plan']['steps'][-1]['run']
+    output = deployment / 'github-output'
+    result = subprocess.run(
+        ['bash', '-e', '-o', 'pipefail', '-c', plan], cwd=deployment,
+        env={**os.environ, 'GITHUB_REF': 'refs/heads/deploy/fix', 'FORCE_REBUILD': 'false',
+             'REQUESTED_BASE': 'ubuntu:24.04', 'GITHUB_OUTPUT': str(output)},
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 2
+    assert 'base_image must be a pinned' in result.stderr
+    assert output.read_text() == 'current=false\n'
