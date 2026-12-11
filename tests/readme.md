@@ -104,3 +104,12 @@ responses. Vendor fetching is intentionally not an offline-safe success test.
 
 See [IP runner](../scripts/readme.md), [lifecycle](../docs/architecture/lifecycle.md),
 [reporting](../docs/architecture/reporting.md), and [formal](../docs/dv/rtl/formal/readme.md).
+
+## ASIC technical regression
+
+`unit/core/pdk`, `integration/core/pdk`, `unit/syn`, `unit/signoff` and
+`integration/syn` cover the contracts, portable view identity and native
+Yosys frontend smoke test.
+`e2e/ip/asic` runs native synthesis through post-implementation analysis on
+single, FSM, multi, UART and Ethernet profiles. Start with `-k single` before
+the full expensive suite. See the [ASIC workflow](../docs/e2e/ip/asic.md).

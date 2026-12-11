@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from flexsoc.executors.process import ExecutionContext
 from flexsoc.tasks.base import InternalTask
+from flexsoc.tasks.core.evidence.store import EvidenceStore
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,8 +32,32 @@ class VendorResult:
     output: str
 
 
+def verify_snapshot(project: Path, name: str) -> None:
+    """Verify a content-pinned vendor snapshot without inventing an upstream revision."""
+    root = project / "vendor" / name
+    lock = root.with_suffix(".lock.json")
+    if root.is_symlink() or lock.is_symlink() or root.parent.is_symlink():
+        raise ValueError(f"unsafe vendor snapshot: {name}")
+    data = json.loads(lock.read_text(encoding="utf-8"))
+    if data.get("schema") != 1 or data.get("name") != name or not data.get("files"):
+        raise ValueError(f"invalid vendor snapshot lock: {lock}")
+    for relative, expected in data["files"].items():
+        key = PurePosixPath(relative)
+        if key.is_absolute() or key.as_posix() != relative or ".." in key.parts or not key.parts:
+            raise ValueError(f"unsafe vendor snapshot path: {relative}")
+        path = root / key
+        if any(parent.is_symlink() for parent in path.parents if parent.is_relative_to(root)):
+            raise ValueError(f"unsafe vendor snapshot path: {relative}")
+        if EvidenceStore.sha256(path) != expected:
+            raise ValueError(f"vendor snapshot checksum mismatch: {path}")
+    actual = {p.relative_to(root).as_posix() for p in root.rglob("*")
+              if p.is_symlink() or (p.is_file() and "__pycache__" not in p.parts)}
+    if actual != set(data["files"]):
+        raise ValueError(f"vendor snapshot inventory mismatch: {name}")
+
+
 class VendorTask(InternalTask[VendorResult]):
-    """Delegate one locked import to src/util/vendor.py."""
+    """Delegate one locked import to the content-pinned upstream importer."""
 
     def __init__(self, request: VendorRequest):
         """Remember the selected manifest."""
@@ -46,7 +72,7 @@ class VendorTask(InternalTask[VendorResult]):
         directory = root / "vendor"
         manifest = directory / f"{request.name}.vendor.hjson"
         lock = directory / f"{request.name}.lock.hjson"
-        importer = root / "src/util/vendor.py"
+        importer = directory / "opentitan_vendor/util/vendor.py"
         target = directory / request.name
         for path in (directory, manifest, lock, importer, target):
             if path.is_symlink():
@@ -55,6 +81,7 @@ class VendorTask(InternalTask[VendorResult]):
             raise FileNotFoundError(f"missing vendor manifest, lock or importer for {request.name}")
         if target.exists():
             raise FileExistsError(f"vendor destination already exists: {target}")
+        verify_snapshot(root, "opentitan_vendor")
         command = (sys.executable, "-B", str(importer), str(manifest))
         try:
             completed = ExecutionContext.current().processes.run(command, cwd=root, capture_output=True,

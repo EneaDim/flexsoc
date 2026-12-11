@@ -54,3 +54,8 @@ implied by IP L2 or structural analysis. All claims must be grounded in actual
 recorded results and current Evidence.
 
 - [Container deployment and CI](../deploy/readme.md).
+
+## ASIC implementation
+
+[PDK](core/pdk/readme.md) · [Synthesis](syn/readme.md) · [Implementation](impl/readme.md) ·
+[Signoff](signoff/readme.md) · [ASIC IP workflow](e2e/ip/asic.md).

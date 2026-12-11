@@ -47,12 +47,13 @@ QUICK START
 \b
 FILES / RESULTS
   Inputs: vendor/NAME.vendor.hjson and NAME.lock.hjson
-  Tool: src/util/vendor.py
+  Tool: vendor/opentitan_vendor/util/vendor.py
   Output: vendor/NAME directory, owned by the importer.
 
 \b
 LIMITATIONS / PREREQUISITES
   Never updates pins. Refuses an existing destination.
+  TLGen and the bootstrap importer are checked-in content-pinned snapshots.
   The importer may access the network; help does not execute it.
 """)
 @click.option("--project-root", type=click.Path(path_type=Path), default=Path.cwd,

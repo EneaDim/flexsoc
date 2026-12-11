@@ -37,6 +37,10 @@ COMMANDS = {
     'rtest': ('dv.rtl.functional.command', 'RTLTestsCLI', 'Validate and execute functional RTL scenarios'),
     'coverage': ('dv.rtl.functional.coverage', 'CoverageCLI', 'Aggregate recorded instrumented Verilator coverage'),
     'formal': ('dv.rtl.formal.command', 'FormalCLI', 'Prove CSR access and authored IP properties'),
+    'pdk': ('core.pdk.command', 'PDKCLI', 'Select and accept portable technology views'),
+    'syn': ('syn.command', 'SynCLI', 'Map RTL and repair the technology netlist'),
+    'impl': ('impl.command', 'ImplCLI', 'Implement the mapped netlist with ORFS checkpoints'),
+    'signoff': ('signoff.command', 'SignoffCLI', 'Analyze mapped and implemented netlists'),
     'soc': ('design.soc.command', 'SocCLI', 'Compose selected SoC releases and generate the interconnect'),
 }
 

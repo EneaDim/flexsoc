@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.design.soc.composition import Composition, safe_path
 from flexsoc.tasks.design.soc.interconnect.topology import Topology
 from flexsoc.tasks.design.soc.interconnect import axi_gen, reg_iface_gen, tlul_gen
+from flexsoc.tasks.vendor.vendor import verify_snapshot
 
 
 class FabricGenerator:
@@ -38,7 +40,11 @@ class FabricGenerator:
         interface, generator = topology.protocol, self.generator
         xbar = stage / "xbar"
         if interface == "tlul":
-            tool = safe_path(project / "src/util/tlgen.py")
+            verify_snapshot(project, "opentitan_tlgen")
+            tool = safe_path(project / "vendor/opentitan_tlgen/util/tlgen.py")
+            reggen = safe_path(project / "vendor/opentitan_reggen/util")
+            if not (reggen / "reggen/validate.py").is_file():
+                raise FileNotFoundError("pinned RegGen validation module unavailable")
             if not tool.is_file():
                 raise FileNotFoundError(f"native TLGen unavailable: {tool}")
             config = staged_metadata / "tlgen.hjson"
@@ -51,7 +57,8 @@ class FabricGenerator:
                 log.write(f"$ {' '.join(command)}\n")
                 try:
                     completed = ExecutionContext.current().processes.run(command, cwd=project, timeout=120, capture_output=True,
-                                            text=True, check=False)
+                                            text=True, check=False, env={**os.environ, "PYTHONPATH": str(reggen),
+                                                "PYTHONDONTWRITEBYTECODE": "1"})
                     log.write(f"exit={completed.returncode}\n{completed.stdout}\n{completed.stderr}\n")
                 except (OSError, subprocess.TimeoutExpired) as exc:
                     log.write(f"FAILED: {exc}\n")
@@ -67,7 +74,9 @@ class FabricGenerator:
             # Native configuration and source identity are retained, but upstream
             # DV collateral is not system verification and is not compiled.
             tool_sources = [tool, *sorted((tool.parent / "tlgen").glob("*.py")),
-                            *sorted((tool.parent / "tlgen").glob("*.tpl")), tool.parent / "reggen/validate.py",
+                            *sorted((tool.parent / "tlgen").glob("*.tpl")), reggen / "reggen/validate.py", reggen / "reggen/__init__.py",
+                            project / "vendor/opentitan_tlgen.lock.json",
+                            project / "vendor/opentitan_reggen.lock.hjson",
                             project / "src/flexsoc/tasks/design/soc/interconnect/tlul_gen.py",
                             project / "src/flexsoc/tasks/design/soc/interconnect/bindings.py",
                             project / "src/flexsoc/templates/design/soc/soc.sv.j2",

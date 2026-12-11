@@ -77,7 +77,7 @@ for name, text in tlgen.generate(xbar):
         pathlib.Path(sys.argv[2], pathlib.Path(name).name).write_text(text)
 '''
     result = subprocess.run([sys.executable, "-c", script, str(path), str(tmp_path)],
-                            env=dict(os.environ, PYTHONPATH=str(ROOT / "src/util")), cwd=ROOT,
+                            env=dict(os.environ, PYTHONPATH=os.pathsep.join(str(ROOT / path) for path in ("vendor/opentitan_tlgen/util", "vendor/opentitan_reggen/util"))), cwd=ROOT,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, (result.stdout, result.stderr)
     rtl = (tmp_path / "xbar_main.sv").read_text()

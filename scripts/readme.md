@@ -124,3 +124,12 @@ L2 qualification are not synthesis, physical timing or silicon signoff.
 See [CDC](../docs/dv/rtl/cdc/readme.md), [RDC](../docs/dv/rtl/rdc/readme.md),
 [Qualification](../docs/core/qualify/readme.md), [Package](../docs/core/package/readme.md),
 and [tests](../tests/readme.md) for technical details and native regression.
+
+## ASIC technical flow
+
+Use `--flow asic` with a single interface and an existing authored workload.
+Select the technology with `--pdk nangate45` (default), `sky130` or `ihp-sg13g2`.
+Set `ORFS_ROOT` to the installed flow; see [PDK](../docs/core/pdk/readme.md).
+The `fsm` profile is supported here with `reg_iface`. An existing workspace
+resumes the ASIC stages without reauthoring RTL or DV. See the
+[complete example and recovery instructions](../docs/e2e/ip/asic.md).

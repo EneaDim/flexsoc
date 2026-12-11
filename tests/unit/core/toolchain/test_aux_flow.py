@@ -55,7 +55,7 @@ def test_vendor_rejects_invalid_identifier_and_existing_destination(tmp_path):
     directory.mkdir()
     (directory / "demo.vendor.hjson").write_text("{}", encoding="utf-8")
     (directory / "demo.lock.hjson").write_text("{}", encoding="utf-8")
-    importer = tmp_path / "src/util/vendor.py"
+    importer = tmp_path / "vendor/opentitan_vendor/util/vendor.py"
     importer.parent.mkdir(parents=True)
     importer.write_text("", encoding="utf-8")
     (directory / "demo").mkdir()

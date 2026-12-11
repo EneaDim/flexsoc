@@ -131,3 +131,12 @@ profiles use the same functional runtime.
 The TB composition root consumes the validated Config `verification_interfaces`
 metadata and actual RTL boundary. Native scenario sequences use logical bindings;
 exported vectors and control trace are execution artifacts, not a second DSL.
+
+## ASIC technical producers
+
+[PDK](../core/pdk/readme.md) owns technology selection and relocatable view
+provenance; L1/L2 remain independent. [Synthesis](../syn/readme.md), [Implementation](../impl/readme.md)
+and [Signoff](../signoff/readme.md) use the existing CLI/API/Executor/Task and
+Evidence contract. Signoff shares its engines across mapped and implemented
+netlists. Native reports and external input fingerprints are recorded separately
+from qualification.

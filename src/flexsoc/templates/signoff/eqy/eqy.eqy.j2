@@ -1,0 +1,26 @@
+[options]
+splitnets off
+
+[gold]
+<<% if stage == "post_syn" %>>read_slang -D SYNTHESIS --ignore-assertions <<% for name, value in parameters.items() %>>-G <<: name :>>=<<: value :>> <<% endfor %>>-f <<: rtl_listing :>> --top <<: top :>>
+<<% else %>><<% include "signoff/eqy/cells.ys.j2" %>>read_verilog -formal <<: gold :>>
+<<% endif %>>
+[gate]
+<<% include "signoff/eqy/cells.ys.j2" %>>read_verilog -formal <<: gate :>>
+
+[script]
+hierarchy -check -top <<: top :>>
+proc
+prep -top <<: top :>> -flatten
+formalff -declockgate
+memory -nomap
+memory_map -formal
+<<% if not multiclock %>>async2sync
+<<% endif %>>
+[strategy induction]
+use sby
+engine smtbmc bitwuzla
+depth <<: depth :>>
+timeout 300
+<<% if multiclock %>>option multiclock on
+<<% endif %>>

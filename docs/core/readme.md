@@ -31,6 +31,7 @@ operation does not need.
 
 | Stage | Owner | Guide |
 | --- | --- | --- |
+| PDK | `PDKTask` | [Portable technology selection](pdk/readme.md) |
 | Evidence | `EvidenceStore`, `EvidenceTask` | [Integrity, freshness, provenance](evidence/readme.md) |
 | Trace | `Trace`, `TraceTask` | [Recorded allocations and observations](trace/readme.md) |
 | Qualification | `Qualification`, `L1Policy`, `L2Policy`, `QualifyTask` | [Scoped engineering attestation](qualify/readme.md) |

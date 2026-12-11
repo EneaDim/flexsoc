@@ -64,7 +64,7 @@ for name, text in tlgen.generate(xbar):
         (pathlib.Path(sys.argv[2]) / pathlib.Path(name).name).write_text(text)
 '''
         result = subprocess.run([sys.executable, "-c", script, str(config), str(xbar)],
-                                env=dict(os.environ, PYTHONPATH=str(ROOT / "src/util")),
+                                env=dict(os.environ, PYTHONPATH=os.pathsep.join(str(ROOT / path) for path in ("vendor/opentitan_tlgen/util", "vendor/opentitan_reggen/util"))),
                                 cwd=ROOT, capture_output=True, text=True, timeout=30)
         assert result.returncode == 0, (result.stdout, result.stderr)
         (variant / "demo_soc.sv").write_text(tlul_gen.render_top(composition, topology, settings, ports))

@@ -457,7 +457,7 @@ grep -nE '8000|ADDR|MASK' "$VARIANT/xbar/tl_main_pkg.sv"
 grep -nE 'u_host_adapter|u_xbar_main|u_uart0|u_gpio0|u_timer0|Intg|MAX_REQS' "$VARIANT/demo_soc.sv"
 ```
 
-Open `src/flexsoc/tasks/design/soc/interconnect/tlul_gen.py`. `native_config()` projects the accepted logical nodes, connections, windows and pipeline selections into the native TLGen schema. `FabricGenerator` invokes the actual `src/util/tlgen.py` with `--topcfg` and `--outdir`. The exact command and exit status are saved in the native log. TLGen emits the crossbar and address package; FlexSoC selects those two RTL outputs and renders the integration top from `src/flexsoc/templates/design/soc/soc.sv.j2`.
+Open `src/flexsoc/tasks/design/soc/interconnect/tlul_gen.py`. `native_config()` projects the accepted logical nodes, connections, windows and pipeline selections into the native TLGen schema. `FabricGenerator` invokes the actual `vendor/opentitan_tlgen/util/tlgen.py` with `--topcfg` and `--outdir`. The exact command and exit status are saved in the native log. TLGen emits the crossbar and address package; FlexSoC selects those two RTL outputs and renders the integration top from `src/flexsoc/templates/design/soc/soc.sv.j2`.
 
 The two-device topology uses a native one-to-many TL-UL socket, not a Python-generated transaction engine. Native primitives implement the request and response channels and decode. The top-level `u_host_adapter` is an actual `tlul_adapter_host` with `MAX_REQS(1)`; it bridges the UART's native `req/gnt/valid/rdata/err` interface to TL-UL. It enables command and write-data integrity generation; response integrity checking is disabled for this profile. That is a deliberate recorded profile limitation, not an integrity qualification.
 
@@ -1047,7 +1047,7 @@ Paths below are relative to the FlexSoC repository root, not the generated works
 | Authored composition | `src/flexsoc/tasks/design/soc/composition.py` |
 | Package resolution and port binding | `src/flexsoc/tasks/design/soc/imports.py` — `ReleaseResolver`, `validate_bindings` |
 | Common interconnect topology | `src/flexsoc/tasks/design/soc/interconnect/topology.py` |
-| TL-UL native projection | `src/flexsoc/tasks/design/soc/interconnect/tlul_gen.py` and `src/util/tlgen.py` |
+| TL-UL native projection | `src/flexsoc/tasks/design/soc/interconnect/tlul_gen.py` and `vendor/opentitan_tlgen/util/tlgen.py` |
 | RegIface generator | `src/flexsoc/tasks/design/soc/interconnect/reg_iface_gen.py` |
 | AXI-Lite / Full generators | `src/flexsoc/tasks/design/soc/interconnect/axi_gen.py` |
 | RTL templates | `src/flexsoc/templates/design/soc/soc.sv.j2`, `interconnect/{reg_iface,axi_lite,axi}/` under the same template directory |

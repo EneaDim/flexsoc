@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import shlex
+import shutil
 import time
 import subprocess
 import sys
@@ -299,6 +300,87 @@ class IPFlowRunner:
                 self.execute(run, "coverage", "--validate", "--itf", interface)
 
 
+    def run_asic(self, run: Path, profile: str, interface: str, test: str,
+                 period_ns: float | None = None, pdk: str = "nangate45") -> None:
+        """Run the technical L1-to-post-implementation path, resuming accepted native stages."""
+        from flexsoc.tasks.core.evidence.store import EvidenceStore
+        from flexsoc.tasks.dv.rtl.functional.scenario import load_scenario
+        from flexsoc.tasks.core.pdk.views import accepted_technology
+        from flexsoc.tasks.syn.common import write_json
+
+        if not run.exists():
+            self.configure(run, profile, period_ns)
+            self.run_l1(run, profile, ("python",), interface=interface)
+            if profile == "fsm":
+                for section in ("design/rtl/fsm", "dv/rtl/functional"):
+                    shutil.copytree(FIXTURES / profile / section, run / section, dirs_exist_ok=True)
+                self.execute(run, "fsm", "--validate", "--name", "controller")
+                self.execute(run, "fsm", "--run", "--name", "controller", "--publish-rtl", "--publish-dv")
+                self.execute(run, "rtl", "--validate")
+                for command, action in (("rtl", "--top"), ("flist", "--run"),
+                                        ("graph", "--run"), ("graph", "--validate"),
+                                        ("sdc", "--run"), ("sdc", "--validate")):
+                    self.execute(run, command, action, "--itf", interface)
+                self.execute(run, "tb", "--setup", "--itf", interface)
+                self.execute(run, "tb", "--validate", "--itf", interface)
+                self.execute(run, "rtest", "--validate")
+            else:
+                self.run_rtl(run, profile, interfaces=(interface,))
+                self.run_dv(run, profile, simulate=False, interfaces=(interface,))
+            self.execute(run, "rtest", "--run", "--itf", interface, "--test", test, "--waves")
+        else:
+            self.require_identity(run, profile)
+        store = EvidenceStore(run)
+        scenario_dir = run / "dv/rtl/functional/scenarios"
+        scenario = load_scenario(scenario_dir, test, seed=1)
+        for key in ("dv/rtl/functional", f"dv/rtl/functional/scenario/{test}",
+                    f"dv/rtl/tb/{interface}/cocotb"):
+            entry = store.inspect_one(key)
+            if (entry.state, entry.freshness, entry.integrity) != ("ACCEPTED", "CLEAN", "VERIFIED"):
+                raise ValueError(f"{key} not accepted; complete the explicit RTL/DV prerequisites before resuming")
+        pdk_settings = run / "pdk/settings.json"
+        if not pdk_settings.exists():
+            self.execute(run, "pdk", "--setup", "--name", pdk)
+            self.execute(run, "pdk", "--validate")
+        elif store.read_json(pdk_settings).get("pdk") != pdk:
+            raise ValueError("existing PDK differs from --pdk; edit and validate explicitly")
+        accepted_technology(store)
+        # Old native records seal their paths and producer hashes. Do not relabel them.
+        for old, new in (("synthesis", "syn"), ("implementation", "impl")):
+            if (run / old / interface / "settings.json").exists() and not (run / new / interface / "settings.json").exists():
+                raise ValueError(f"Copy authored {old}/{interface}/settings.json to {new}/{interface}/settings.json and validate; see the ASIC guide")
+        failed_signoff = []
+        # Fixture orchestration may initialize a new scaffold, never overwrite user settings.
+        for command, stage, scope in (("syn", f"syn/{interface}", ()),
+                ("signoff", f"signoff/post_syn/{interface}", ("--stage", "post_syn")),
+                ("impl", f"impl/{interface}", ()),
+                ("signoff", f"signoff/post_impl/{interface}", ("--stage", "post_impl"))):
+            settings = run / stage / "settings.json"
+            if not settings.exists():
+                self.execute(run, command, "--setup", "--itf", interface, *scope)
+                authored = store.read_json(settings)
+                if command == "syn":
+                    authored["parameters"] = scenario.rtl_parameters
+                elif command == "signoff":
+                    authored.update(test=test)
+                write_json(settings, authored)
+                self.execute(run, command, "--validate", "--itf", interface, *scope)
+            else:
+                authored = store.read_json(settings)
+                if command == "syn" and authored["parameters"] != scenario.rtl_parameters:
+                    raise ValueError("existing synthesis specialization differs from selected workload")
+                if command == "signoff" and authored["test"] != test:
+                    raise ValueError("existing signoff settings select a different workload")
+            if command == "signoff":
+                result = self.run_cli(run, command, "--run", "--itf", interface, *scope, check=False)
+                if result.returncode:
+                    failed_signoff.append(stage)
+            else:
+                self.execute(run, command, "--run", "--itf", interface, *scope)
+            self.execute(run, command, "--summary", "--itf", interface, *scope)
+        if failed_signoff:
+            raise ValueError("ASIC flow completed with unsuccessful signoff: " + ", ".join(failed_signoff))
+
     def inspect_json(self, run: Path, *args: object) -> dict:
         """Read an actual CLI Result, preserving diagnostics on command failure."""
         result = self.run_cli(run, *args, "--json", check=False, capture=True)
@@ -448,6 +530,7 @@ Examples (from repository root, with .venv activated):
   python scripts/run_ip_flow.py --profile uart --itf tlul --formal
   python scripts/run_ip_flow.py --profile multi --flow rtl --cdc --rdc
   python scripts/run_ip_flow.py --profile ethernet --flow l1
+  python scripts/run_ip_flow.py --profile single --flow asic --itf tlul --run /path/to/run
 
 Full does not automatically accept CDC/RDC reviews or publish L2.
 Use --formal for CSR proof/cover; then --flow publish on the restored run.
@@ -456,23 +539,25 @@ Provide --review-reason only for an explicitly reviewed scope; --force
 is needed to replace an existing release. Check always uses a fresh run.
 Each fx command is isolated; errors stop the flow. See scripts/readme.md.""")
     selection = parser.add_argument_group("Flow and fixture")
-    selection.add_argument("--flow", choices=("full", "l1", "l2", "rtl", "both", "publish", "check"), default="full",
+    selection.add_argument("--flow", choices=("full", "l1", "l2", "rtl", "both", "publish", "check", "asic"), default="full",
                            help="Execution scope (default: full)")
-    selection.add_argument("--profile", choices=("single", "multi", "ethernet", "gpio", "rv_timer", "uart"),
+    selection.add_argument("--profile", choices=("single", "multi", "ethernet", "gpio", "rv_timer", "uart", "fsm"),
                            default="single", help="Authored IP fixture (default: single)")
     selection.add_argument("--itf", choices=("all", *INTERFACES), default="all",
                            help="Qualification scope and RTL interfaces (default: all)")
     selection.add_argument("--languages", nargs="+", choices=("python", "c", "octave"),
                            help="Model test languages (default: all authored pairs; DV needs Python)")
     paths = parser.add_argument_group("Workspace and L1 checkpoint")
-    paths.add_argument("--run", type=Path, help="Workspace (existing for l2/publish; otherwise new)")
+    paths.add_argument("--run", type=Path, help="Workspace (existing for l2/publish; ASIC can resume; otherwise new)")
     paths.add_argument("--library", type=Path, help="L1 checkpoint library; L2 library for publish/check")
     publication = parser.add_argument_group("L2 publication and restoration")
     publication.add_argument("--publish", action="store_true", help="Complete full with L2 publish and native check")
     publication.add_argument("--release-library", type=Path, help="L2 destination for full --publish")
     publication.add_argument("--review-reason", help="Explicit engineering justification for eligible open reviews")
     publication.add_argument("--force", action="store_true", help="Authorize replacing a verified same-scope release")
-    publication.add_argument("--test", help="Restored smoke scenario override (check or full --publish)")
+    selection.add_argument("--pdk", choices=("nangate45", "sky130", "ihp-sg13g2"),
+                           help="ASIC technology (default: nangate45)")
+    publication.add_argument("--test", help="Scenario override (check, full --publish or asic)")
     structural = parser.add_argument_group("RTL and structural analysis")
     structural.add_argument("--period-ns", type=float,
                             help="Missing clock period fallback (default: 10 ns for RTL flows)")
@@ -499,8 +584,19 @@ Each fx command is isolated; errors stop the flow. See scripts/readme.md.""")
         parser.error("--review-reason/--force requires publication")
     if args.review_reason is not None and not args.review_reason.strip():
         parser.error("--review-reason must be nonempty")
-    if args.test and args.flow != "check" and not args.publish:
-        parser.error("--test requires --flow check or full --publish")
+    if args.test and args.flow not in ("check", "asic") and not args.publish:
+        parser.error("--test requires --flow check, asic or full --publish")
+    if args.profile == "fsm" and args.flow != "asic":
+        parser.error("FSM is supported by this runner only with --flow asic")
+    if args.pdk and args.flow != "asic":
+        parser.error("--pdk requires --flow asic")
+    if args.flow == "asic":
+        if args.itf == "all" or (args.profile == "fsm" and args.itf != "reg_iface"):
+            parser.error("ASIC requires one --itf (reg_iface for FSM)")
+        if any((args.languages, args.lint, args.cdc, args.rdc, args.formal, args.dv, args.dv_setup,
+                args.coverage, args.no_coverage, args.library, args.publish)):
+            parser.error("ASIC uses the selected Python model and one workload; structural/qualification flows are independent")
+        args.test = args.test or {"fsm": "fsm_controller_transitions", "ethernet": "gmii_full_duplex"}.get(args.profile, "smoke")
     if args.flow in ("l2", "publish") and args.run is None:
         parser.error("--flow l2/publish requires an explicit existing --run")
     if args.flow in ("publish", "check") and args.library is None:
@@ -525,7 +621,7 @@ Each fx command is isolated; errors stop the flow. See scripts/readme.md.""")
     args.coverage = args.coverage or (full and args.dv and not args.no_coverage)
     if args.coverage and not args.dv:
         parser.error("--coverage requires --dv")
-    if args.flow in ("l1", "rtl", "both", "full") and args.period_ns is None:
+    if args.flow in ("l1", "rtl", "both", "full", "asic") and args.period_ns is None:
         args.period_ns = 10.0
     if args.period_ns is not None and not 0 < args.period_ns < float("inf"):
         parser.error("--period-ns must be finite and positive")
@@ -537,7 +633,7 @@ Each fx command is isolated; errors stop the flow. See scripts/readme.md.""")
     if args.flow in ("l2", "publish"):
         if not (run / ".flexsoc/settings.json").is_file():
             parser.error(f"existing configured workspace required: {run}")
-    elif run.exists():
+    elif run.exists() and args.flow != "asic":
         parser.error(f"run already exists; refusing to overwrite: {run}")
     languages = ()
     if args.flow in ("l1", "both", "full"):
@@ -583,6 +679,8 @@ def main(argv: list[str] | None = None) -> int:
     started = time.monotonic()
     success = False
     try:
+        if args.flow == "asic":
+            runner.run_asic(run, args.profile, args.itf, args.test, args.period_ns, args.pdk or "nangate45")
         if args.flow in ("l1", "rtl", "both", "full"):
             runner.configure(run, args.profile, args.period_ns)
         if args.flow in ("l1", "both", "full"):

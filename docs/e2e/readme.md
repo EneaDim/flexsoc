@@ -19,6 +19,7 @@ behavior, rather than duplicating the procedure.
 
 | Project | Principal engineering lesson |
 | --- | --- |
+| [ASIC IP workflow](ip/asic.md) | Synthesis through post-implementation analysis |
 | [FSM controller](ip/fsm.md) | Generated registered FSM, independent model and native DV; CSR-free L2 limitation |
 | 🔌 [GPIO](ip/gpio.md) | Register-controlled outputs, asynchronous input sampling, interrupts |
 | ⏱️ [RV Timer](ip/rv_timer.md) | Cycle arithmetic, prescale, wrap and interrupt timing |

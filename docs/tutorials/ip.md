@@ -80,3 +80,11 @@ required allocations are covered and reviews are closed. L2 is not STA or
 physical signoff. To start another IP, edit authored sources in a new lab
 and repeat the lifecycle. See the [FSM example](../e2e/ip/fsm.md) for an
 optional generator and the current CSR-free L2 limitation.
+
+## 5. Continue to ASIC implementation
+
+Set `ORFS_ROOT` to the actual installation and select a technology using
+[PDK](../core/pdk/readme.md). For the mapped and routed netlist workflow, follow the [ASIC IP worked project](../e2e/ip/asic.md).
+The workspace uses `syn/`, `impl/`, and `signoff/`. It executes synthesis, post-synthesis analysis, implementation and post-implementation
+analysis in one retained workspace. It does not promote L3/L4 packages or claim
+physical signoff.

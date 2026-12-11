@@ -63,7 +63,7 @@ class FlowHelpCommand(click.Command):
                 section = "VALIDATION  ·  accepts authored inputs or verifies recorded results"
             elif key in {"--summary", "--show", "--debug", "--list"}:
                 section = "READING  ·  no implicit execution"
-            elif key in {"--select", "--ws", "--project-root", "--spec-root", "--itf", "--level", "--lang", "--tool", "--backend", "--test", "--scope", "--run-id", "--top", "--viewer", "--display-backend", "--wave-format", "--wave-view", "--wave-layout"}:
+            elif key in {"--select", "--ws", "--project-root", "--spec-root", "--itf", "--level", "--lang", "--tool", "--backend", "--test", "--scope", "--run-id", "--top", "--viewer", "--display-backend", "--wave-format", "--wave-view", "--wave-layout", "--stage", "--analysis", "--revision"}:
                 section = "SELECTION  ·  scope and filters"
             else:
                 section = "OUTPUT AND SUPPORT"

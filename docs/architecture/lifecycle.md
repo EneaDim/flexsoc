@@ -188,7 +188,7 @@ normal during L1 work. For full status definitions see
 
 Current L1 verification uses functional Unit, Integration, and E2E tests for
 single-clock, multi-clock and Ethernet model examples. An unavailable GNU
-Octave executable causes an explicit pytest skip, not a PASS claim. L2 consumes existing RTL verification evidence under the selected interface scope. Higher levels remain outside the implemented contract.
+Octave executable causes an explicit pytest skip, not a PASS claim. L2 consumes existing RTL verification evidence under the selected interface scope. Higher-level qualification policies remain outside the implemented contract.
 
 An instrumented RTL execution owns its `coverage.dat` and execution Evidence.
 Coverage has an explicit `--run` for native merge/annotation and read-only
@@ -198,3 +198,17 @@ set makes its report stale; no simulation is triggered by Coverage.
 ## FORMAL and scoped L2 technical gates
 
 After explicit RTL/CSR generation and Filelist, run the independent [FORMAL stage](../dv/rtl/formal/readme.md). Its required CSR proof/cover results are technical evidence for the independent [L2 qualification policy](../core/qualify/readme.md). Authored IP results are optional and outside L2. Packaging is separate and consumes a current scoped attestation.
+
+## ASIC execution
+
+After current Filelist, SDC and explicit PDK acceptance, execute `syn`, `signoff` with
+`post_syn`, `impl`, and `signoff` with `post_impl`. Each uses explicit setup,
+validation, execution and read-only inspection. The native implementation
+checkpoints are retained, and changed inputs invalidate their consumers.
+See the [ASIC workflow](../e2e/ip/asic.md). L3/L4 qualification and package
+policies are not yet enabled.
+
+Native ASIC workspaces use `syn/<interface>/`, `impl/<interface>/`, and
+`signoff/{post_syn,post_impl}/<interface>/`. The default Signoff sequence is
+STA, Power Estimate, GLS, Power Analysis, Fusion, EQY. Independent analysis
+failures do not suppress unrelated technical results.
