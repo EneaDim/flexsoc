@@ -41,7 +41,12 @@ def test_project_ci_fetches_all_git_pinned_vendor_inputs():
 def test_runtime_has_real_headless_gtkwave_version_check():
     dockerfile = (REPOSITORY / "deploy/dockerfile").read_text()
     runtime = dockerfile.split("FROM ${UBUNTU_IMAGE} AS runtime", 1)[1]
-    assert "graphviz xvfb xauth" in runtime
+    assert "apt-get install -y --no-install-recommends xvfb xauth" in runtime
+    # The display helper is deliberately installed after the pinned runtime.
+    core, helper = runtime.split("# Keep the locked KLayout/Python runtime layer", 1)
+    assert "xvfb" not in core and "xauth" not in core
+    assert '"$KLAYOUT_MD5" /tmp/klayout.deb | md5sum --check --strict' in core
+    assert helper.index("xvfb xauth") < helper.index("COPY --from=rtl-checkpoint")
     verifier = REPOSITORY / "deploy/scripts/verify-toolchain.sh"
     text = verifier.read_text()
     assert 'version "$GTKWAVE_VERSION" xvfb-run -a gtkwave --version' in text
