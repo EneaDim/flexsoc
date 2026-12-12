@@ -11,12 +11,12 @@ traceability relates those inputs to the checks and observed outcomes.
 
 FlexSoC Evidence records file identity, not correctness. A stage owns its
 technical prerequisites, execution, interpretation and produced files. Evidence
-is shared by independent stages; absence of an unrelated record is a gap, not
-an implicit prerequisite. Qualification alone applies explicit gate policies.
+is shared by independent stages; absence of an unrelated record is not an
+implicit prerequisite. Qualification alone applies explicit gate policies.
 
 ## Record semantics
 
-Each stage owns `RUN/.flexsoc/evidence/<stage>/evidence.json` and the adjacent
+Each stage owns `RUN/.fx/evidence/<stage>/evidence.json` and the adjacent
 `evidence.sha256` seal. ACCEPTED describes authored inputs; RECORDED describes
 actual used inputs and produced files. The file inventories are disjoint and
 nonempty as a whole; ACCEPTED has no outputs. Paths are canonical run-relative
@@ -36,7 +36,10 @@ unsafe paths and malformed records must not be hidden or repaired by inspection.
   relevant new source was not included in the snapshot. Report the changes.
 - INVALID / CORRUPT: the record, seal, path or inventory cannot be reliably
   verified. Use the diagnostic; do not treat it as a valid result.
-- MISSING: there is no record yet. Report the gap if relevant to the task.
+- MISSING: an explicitly requested record and seal are absent. Report the gap
+  if relevant to the task. The general inventory discovers only existing record
+  or seal paths, including orphaned halves as INVALID; it never invents
+  missing stages or applies a qualification level.
 
 Spec, Trace and model-review records include the complete visible recursive
 Spec inventory, regardless of document format. Model, Model Tests, authored RTL
@@ -48,9 +51,9 @@ can be STALE. Only a new explicit owning-stage action can record a new snapshot.
 
 ## Methodological references
 
-- [FlexSoC Evidence guide](../../../../docs/core/evidence/readme.md): actual record,
+- [FlexSoC Evidence guide](../../../../docs/reference/01_lifecycle_and_evidence.md): actual record,
   inventory and inspection contract.
-- [FlexSoC Lifecycle](../../../../docs/architecture/lifecycle.md): stage ownership,
+- [FlexSoC Lifecycle](../../../../docs/reference/01_lifecycle_and_evidence.md): stage ownership,
   explicit operations and qualification boundaries.
 - [OpenTitan development stages](https://opentitan.org/book/doc/project_governance/development_stages.html): explicit maturity criteria and review gates; distinguish development progress from signoff.
 - [OpenTitan DV methodology](https://opentitan.org/book/doc/contributing/dv/methodology/index.html): plan verification against the intended design behavior and review coverage of planned checks.

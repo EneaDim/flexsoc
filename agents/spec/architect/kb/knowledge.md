@@ -56,7 +56,7 @@ architecture quality or approval.
 - [OpenTitan hardware design methodology](https://opentitan.org/book/doc/contributing/hw/methodology.html): clock domains and design discipline.
 - [Earl Grey top-level design](https://opentitan.org/book/hw/top_earlgrey/doc/design/index.html): example of chip-level subsystem and integration documentation.
 - [PULPissimo](https://github.com/pulp-platform/pulpissimo): example of modular SoC/HW-SW architecture.
-- [FlexSoC Spec](../../../../docs/spec/readme.md): actual file, reference and acceptance contract.
+- [FlexSoC Spec](../../../../docs/reference/02_specification.md): actual file, reference and acceptance contract.
 
 Use external designs as methodology references, not authority to change the
 customer's requirements or import an unrequested architecture. Document

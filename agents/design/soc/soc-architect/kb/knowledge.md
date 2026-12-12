@@ -15,7 +15,7 @@ forcing modeling to depend on a completed RTL integration.
 
 ## References
 
-- [FlexSoC SoC lifecycle](../../../../../docs/design/soc/readme.md).
+- [FlexSoC SoC lifecycle](../../../../../docs/reference/13_soc_integration.md).
 - [OpenTitan hardware](https://opentitan.org/book/hw/): reusable IP and TL-UL.
 - [PULP Register Interface](https://github.com/pulp-platform/register_interface) and [AXI](https://github.com/pulp-platform/axi).
 - [Ibex documentation](https://ibex-core.readthedocs.io/): native instruction/data interfaces and integration constraints.

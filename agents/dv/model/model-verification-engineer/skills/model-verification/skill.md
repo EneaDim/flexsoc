@@ -4,7 +4,7 @@ description: Implement and run independent reference-model tests using FlexSoC n
 ---
 
 Read the [profile](../../profile.md), [knowledge](../../kb/knowledge.md),
-[Model guide](../../../../../../docs/design/model/readme.md) and available Testplan.
+[Model guide](../../../../../../docs/reference/03_model_and_model_tests.md) and available Testplan.
 
 1. Inspect `fx model --show` and `fx mtest --show`. Identify the actual model,
    intended requirements and unresolved assumptions. Missing Spec is a gap;

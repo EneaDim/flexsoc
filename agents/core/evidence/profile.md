@@ -20,7 +20,7 @@ whether the recorded snapshot remains current and verifiable.
 
 Load [knowledge.md](kb/knowledge.md) and the
 [Evidence skill](skills/evidence/skill.md). The canonical implementation
-contract is the [Evidence guide](../../../docs/core/evidence/readme.md).
+contract is the [Evidence guide](../../../docs/reference/01_lifecycle_and_evidence.md).
 
 ## Completion
 

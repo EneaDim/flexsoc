@@ -8,23 +8,45 @@ they do not define additional FlexSoC features or gate policies.
 
 ## Workspace and ownership
 
-- One run is one design context. Select it with an absolute `FLEXSOC_WS`
-  environment variable in the calling shell; an explicit `--ws` overrides it
-  for one invocation. Initialization and Package Load never change the parent
-  shell. Never rely on a user-global selected-run file.
-- `.flexsoc/settings.json` is authored design intent, including identity and
+- One run is one design context. Selection order: explicit `--ws`,
+  directory discovery, then absolute `FLEXSOC_WS` as a fallback.
+  The nearest configured ancestor is selected. Initialization and Package Load
+  never change the parent shell. Never rely on a user-global selected-run file.
+  Shared hardware/toolchain paths default to the enclosing FlexSoC checkout.
+- `.fx/settings.json` is authored design intent, including identity and
   optional clock/reset and interface bindings. Explicit Config validation
   accepts its bytes; changing authored inputs can invalidate dependent results.
-- `.flexsoc/cli_settings.json` holds operational preferences, not design intent
-  or acceptance. Shared selectors are `itf`, `lang`, `level`, `project_root`;
-  tool, scenario and other applicable options are stage-local. Explicit options
+- `.fx/cli_settings.json` holds operational preferences, not design intent
+  or acceptance. Shared selectors are `itf`, `lang`, `project_root`, `stage`
+  and `test`; other applicable options are stage-local. Explicit options
   replace only those keys. Precedence: explicit, applicable saved, default.
+  Qualification level is never remembered; old `shared.level` is ignored.
+  Select level on Trace, Qualify and Package, not Config.
 - `--itf all` is an aggregate scope, not a physical interface. `--all` bypasses
   remembered view filters for one invocation. Trace L1 is interface-independent;
   L2 requires a physical interface. Package Load uses the release manifest.
 - `--isolated` ignores implicit preferences and does not remember overrides;
   explicit Config preference operations remain writes. It does not isolate
   technical files. Use separate workspaces for concurrent independent agents.
+
+## Progressive hardware intent
+
+- L1 can begin with identity alone. Define hardware intent when actual RTL,
+  CSR or verification consumers require it, not to initialize a Model.
+- `--clock`, `--reset`, `--period`, `--async` and `--sync` edit authored
+  settings transactionally; only `--validate` accepts them. `--discover ITF`
+  reads verified current Graph candidates and adds missing bindings without
+  overwriting existing intent. No periods or external clock relations can
+  be inferred from Slang alone.
+- Unknown clock pairs remain timed in generated SDC. An explicit asynchronous
+  exception is not evidence of CDC closure. A reset association must match
+  observed usage and polarity when proven; ambiguous observations require review.
+- Config still accepts the complete file, so a hardware edit invalidates the
+  previous L1 attestation; requalify explicitly using current functional
+  Evidence. Refresh stale Filelist/Graph inputs before downstream consumption.
+- `period_ns` still feeds TB defaults, generated SDC and the fastest-clock ABC
+  target. Relaxing it is a separate timing experiment, not full-speed protocol
+  qualification. Keep nominal simulation requirements and scenario checks.
 
 ## Explicit lifecycle and engineering claims
 
@@ -51,8 +73,13 @@ publishes or loads that scope; it does not requalify automatically.
 
 ## References
 
-- [FlexSoC Config](../../../../docs/config/readme.md), [Lifecycle](../../../../docs/architecture/lifecycle.md), [CLI context](../../../../docs/workspace/cli-rendering.md): implementation contracts.
+- [FlexSoC Config](../../../../docs/03_workspace.md), [Lifecycle](../../../../docs/reference/01_lifecycle_and_evidence.md), [CLI context](../../../../docs/03_workspace.md): implementation contracts.
 - [OpenTitan development stages](https://opentitan.org/book/doc/project_governance/development_stages.html): explicit maturity and review criteria.
 - [OpenTitan design verification methodology](https://opentitan.org/book/doc/contributing/dv/methodology/index.html): verification planning and evidence of exercised behavior.
 - [PULP Bender](https://github.com/pulp-platform/bender): explicit source sets and reproducible dependency selection.
 - [NVIDIA ACE-RTL](https://github.com/NVlabs/ACE-RTL) and [Huawei Verilax](https://github.com/huawei-csl/verilax): examples of agent-assisted RTL and model-driven engineering; not FlexSoC qualification authorities.
+
+New workspace metadata is `.fx/`. A historical sealed release may retain
+`.flexsoc/`; never rename or reseal it to change its metadata layout. Automatic
+workspace discovery recognizes only `.fx/settings.json`; explicit `--ws` and
+`FLEXSOC_WS` can select historical workspaces.

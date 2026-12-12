@@ -29,7 +29,7 @@ separate from generated RTL, header, Python map, documentation and SystemRDL.
 
 FlexSoC acceptance checks HJSON syntax and basic structure; RegGen owns the
 native register semantics. Generation does not establish functional success.
-See [CSR guide](../../../../../../docs/design/rtl/csr/readme.md).
+See [CSR guide](../../../../../../docs/reference/04_rtl_design.md#csr).
 
 ## References
 

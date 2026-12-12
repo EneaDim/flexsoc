@@ -4,7 +4,7 @@ description: Derive stable atomic and verifiable hardware requirements from a re
 ---
 
 Read the [profile](../../profile.md), [knowledge](../../kb/knowledge.md) and
-[Spec guide](../../../../../docs/spec/readme.md).
+[Spec guide](../../../../../docs/reference/02_specification.md).
 
 1. Check the workspace and available documents with `fx spec --show`. Obtain
    the reviewed TDS revision from the responsible engineer; a CLEAN fingerprint

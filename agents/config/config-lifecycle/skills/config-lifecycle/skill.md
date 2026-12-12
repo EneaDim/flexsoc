@@ -6,23 +6,24 @@ description: Establish or change FlexSoC IP or SoC workspace context, inspect au
 # Config and lifecycle
 
 Read [domain knowledge](../../kb/knowledge.md) and the
-[Config guide](../../../../../docs/config/readme.md). Use actual public `fx` commands;
+[Config guide](../../../../../docs/03_workspace.md). Use actual public `fx` commands;
 verify supported options with `fx -h`, `fx config -h` and `fx <stage> -h`.
 
 ## Establish the run
 
 1. Determine the intended absolute workspace and project identity from the user
    or task context. Do not select an arbitrary existing run.
-2. In the shell used for subsequent commands, export `FLEXSOC_WS`. For separate
-   process calls without a persistent shell, supply that variable to each
-   process environment. `--ws` overrides it for one call.
+2. For interactive use, enter the intended directory. An existing absolute
+   Directory discovery overrides `FLEXSOC_WS`, which is only a fallback.
+   For independent calls, use explicit `--ws`, which overrides both.
 3. For an existing run, inspect Config before changing it. For a new run, use
    `--init` with its actual name and `--kind ip` or `--kind soc`. Never force
    initialization of existing authored settings without approval.
 
 ```bash
-export FLEXSOC_WS="$PWD/workspace/runs/demo"
-fx config --init --name demo --kind ip  # new run only
+fx config --init --name demo --kind ip --ws workspace/runs/demo  # new run only
+cd workspace/runs/demo
+fx config --validate
 fx config --show
 fx config --show --options
 ```
@@ -35,17 +36,38 @@ Review diagnostics before continuing. Do not validate arbitrary edits to make
 Evidence clean. Set only the operational keys the task needs:
 
 ```bash
-fx config --itf reg_iface --level L1
+fx config --itf reg_iface
 fx config --show --options
 fx config --itf tlul  # only interface changes
 ```
 
+Use `--level` only on the requested Trace, Qualify or Package operation;
+never store it as Config or expect a previous level to be inherited.
 A stage option such as `fx lint --run --tool slang` remembers the explicit
 valid selection for subsequent applicable commands. Inspect runtime options
 if unexpected scope is reported. Use `--unset-option scope.option` to forget
 one preference; reset all only when intended. Use `--all` for unfiltered result
 views. For CI, export `FLEXSOC_ISOLATED=1` and provide explicit technical
 selectors; use separate run directories for independent execution.
+
+## Add hardware intent at RTL design
+
+Keep initial L1 identity minimal. For interactive guidance, use small
+setup/edit/validate/run/show blocks and Vim for manual edits, not isolation
+flags or unnecessary scripts. For an authored clock domain:
+
+```bash
+fx config --clock main clk_i --reset main rst_ni low --period main 20
+fx config --show
+fx config --validate
+```
+
+Declare known `--async DOMAIN DOMAIN` or `--sync DOMAIN DOMAIN` relationships
+explicitly. Once a current physical Graph exists, inspect `fx graph --show`;
+`fx config --discover tlul` can add missing unambiguous candidates for that
+interface. Review before acceptance; do not infer timing or overwrite intent.
+Refresh the affected Filelist/Graph after edits, requalify L1 using current
+functional Evidence and inspect SDC diagnostics before downstream work.
 
 ## Execute and report the requested lifecycle operation
 
@@ -59,8 +81,8 @@ selectors; use separate run directories for independent execution.
   separately. A tool failure or timeout is not a pass.
 - Qualification is explicit and policy-dependent. Do not bypass an open gate;
   a narrower valid scope must be intentionally requested and reported as such.
-  Package Load does not change `FLEXSOC_WS`: export the intended restored run
-  before inspecting it, and select its runtime scope explicitly.
+  Package Load does not change the calling shell: enter the intended restored
+  run before inspecting it, and select its operation scope explicitly.
 
 ## Completion
 

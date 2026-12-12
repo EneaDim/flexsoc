@@ -104,3 +104,14 @@ from composition and generation.
 | --- | --- |
 | [Functional verification engineer](dv/rtl/functional/functional-verification-engineer/profile.md) | Cocotb testbench, independent scenarios, measured coverage and debug. |
 | [Formal verification engineer](dv/rtl/formal/formal-verification-engineer/profile.md) | Authored proof contracts, native results and explicit assumptions. |
+
+## ASIC synthesis, implementation and signoff
+
+| Profile | Responsibility |
+| --- | --- |
+| [Synthesis engineer](syn/synthesis-engineer/profile.md) | Map accepted RTL to technology cells and compare measured candidates. |
+| [Physical implementation engineer](impl/implementation-engineer/profile.md) | Implement the accepted netlist using explicit physical controls and verified ORFS checkpoints. |
+| [Signoff engineer](signoff/profile.md) | Independent STA, GLS, vectorless/workload power, Fusion and EQY skills. |
+
+Choose the skill for an explicit stage action. None of these profiles
+implicitly qualifies L3/L4 or changes another stage.

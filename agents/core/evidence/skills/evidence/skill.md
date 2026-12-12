@@ -6,7 +6,7 @@ description: Inspect FlexSoC artifact records, identify missing, stale or invali
 # Inspect Evidence
 
 Read [profile knowledge](../../kb/knowledge.md) and the
-[Evidence guide](../../../../../docs/core/evidence/readme.md). Establish the intended
+[Evidence guide](../../../../../docs/reference/01_lifecycle_and_evidence.md). Establish the intended
 workspace with the config-lifecycle profile when it is not already known.
 
 ## Inspect the saved state
@@ -17,10 +17,13 @@ fx evidence --summary
 fx evidence --show --json
 ```
 
-Use the intended shell's `FLEXSOC_WS`; do not change another agent's context.
+Use the selected workspace (explicit `--ws`, current workspace, or fallback
+`FLEXSOC_WS`); do not change another agent's context.
 Summary shows non-clean records; show includes hashes, changed files and
-invalid-record reasons. The command is read-only and missing stage records
-are normal. A successful inspection exit code is not an aggregate PASS.
+invalid-record reasons. The read-only inventory lists discovered records and
+seals only, including invalid orphaned halves. An unstarted stage is not listed.
+Check explicitly required records via the owning stage or Qualification.
+A successful inspection exit code is not an aggregate PASS.
 
 ## Interpret the observations
 

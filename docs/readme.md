@@ -1,61 +1,21 @@
-# 📚 FlexSoC documentation
+# FlexSoC documentation
 
-Develop, verify and reuse ASIC IPs and SoCs from one CLI.
+Choose the guide that matches your task. FlexSoC supports explicit, contract-driven IP and SoC engineering; a generated result is not qualification.
 
-## Start here
+## Get started
 
-1. [Install and check the tools](quickstart/installation.md).
-2. [Develop and release an IP](tutorials/ip.md).
-3. [Build and verify a SoC](tutorials/soc.md).
+1. [Installation and engineering environment](01_installation.md) — toolchain and pinned dependencies.
+2. [Architecture](02_architecture.md) — engineering stages and ownership.
+3. [Workspace and Config](03_workspace.md) — project initialization, context and options.
+4. [Quickstart](04_quickstart.md) — create, restore and simulate a first IP.
 
-Use `fx -h` and `fx <stage> -h` for command options. The sections below are
-reference material; you do not need to read them in order.
+## Use FlexSoC
 
-<a name="architecture-and-usage"></a>
+- [Engineering reference](reference/readme.md) — technical contracts, CLI options and outputs for all public commands.
+- [Project tutorials](tutorials/readme.md) — five complete engineering walkthroughs using authored fixtures and public commands.
 
-## 🏗️ Architecture and usage
+## Develop FlexSoC
 
-- [Architecture](architecture/readme.md), [execution](architecture/execution.md), [lifecycle](architecture/lifecycle.md)
-- [Testing](architecture/testing.md), [reporting](architecture/reporting.md), [stage Result semantics](stages/readme.md)
-- [Workspace](workspace/readme.md), [CLI options](workspace/cli-rendering.md), [regression](workspace/regression.md)
-- [Doctor](doctor/readme.md), [Vendor](vendor/readme.md), [Config](config/readme.md)
-- [Specification](spec/readme.md)
-
-<a name="core"></a>
-
-## 🗂️ Core
-
-[Core overview](core/readme.md) · [Evidence](core/evidence/readme.md) · [Trace](core/trace/readme.md) · [Qualification](core/qualify/readme.md) · [Qualification levels](core/qualify/levels.md) · [Package](core/package/readme.md)
-
-<a name="design"></a>
-
-## 🛠️ Design
-
-[Design overview](design/readme.md) · [Model](design/model/readme.md) · [RTL](design/rtl/readme.md) · [FSM](design/rtl/fsm/readme.md) · [CSR](design/rtl/csr/readme.md) · [IP](design/rtl/ip/readme.md) · [Filelist](design/rtl/flist/readme.md) · [Graph](design/rtl/graph/readme.md) · [SDC](design/rtl/sdc/readme.md) · [SoC](design/soc/readme.md)
-
-<a name="verification"></a>
-
-## 🧪 Verification
-
-[DV overview](dv/readme.md) · [MTest](dv/model/readme.md) · [RTL DV](dv/rtl/readme.md) · [Lint](dv/rtl/lint/readme.md) · [CDC](dv/rtl/cdc/readme.md) · [RDC](dv/rtl/rdc/readme.md) · [TB](dv/rtl/functional/tb.md) · [RTest](dv/rtl/functional/readme.md) · [Coverage](dv/rtl/functional/coverage.md) · [Formal](dv/rtl/formal/readme.md)
-
-<a name="workflows-and-development"></a>
-
-## 🎓 Workflows and development
-
-- [Quickstarts](quickstart/readme.md) — obtain a first working result.
-- [Tutorials](tutorials/readme.md) — Two complete practical workflows, with engineering references.
-- [End-to-end workflows](e2e/readme.md) — complete IP and SoC projects from intent to verified handover.
-- [IP runner](../scripts/readme.md) and [regression guide](../tests/readme.md).
-- [Agent profiles and skills](../agents/readme.md); framework contributors follow [AGENTS.md](../AGENTS.md).
-
-System qualification, synthesis, implementation and physical signoff are not
-implied by IP L2 or structural analysis. All claims must be grounded in actual
-recorded results and current Evidence.
-
-- [Container deployment and CI](../deploy/readme.md).
-
-## ASIC implementation
-
-[PDK](core/pdk/readme.md) · [Synthesis](syn/readme.md) · [Implementation](impl/readme.md) ·
-[Signoff](signoff/readme.md) · [ASIC IP workflow](e2e/ip/asic.md).
+- [Development guide](development/readme.md) — execution internals, testing, coding style and reporting.
+- [Repository tests](../tests/readme.md) and [deployment](../deploy/readme.md) — executable regression and installation infrastructure.
+- [Agent profiles and skills](../agents/readme.md) — reusable domain knowledge and procedures. Contributors follow [AGENTS.md](../AGENTS.md).

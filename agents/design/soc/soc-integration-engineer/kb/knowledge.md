@@ -20,7 +20,7 @@ Measure CPU-scale Graph cost rather than silently dropping structural data.
 
 ## References
 
-- [FlexSoC SoC lifecycle](../../../../../docs/design/soc/readme.md) and [Ibex profile](../../../../../docs/design/soc/ibex_integration.md).
+- [FlexSoC SoC lifecycle](../../../../../docs/reference/13_soc_integration.md) and [Ibex profile](../../../../../docs/reference/13_soc_integration.md#ibex-integration).
 - [OpenTitan TL-UL](https://opentitan.org/book/hw/ip/tlul/).
 - [PULP Register Interface](https://github.com/pulp-platform/register_interface) and [AXI](https://github.com/pulp-platform/axi).
 - [Ibex documentation](https://ibex-core.readthedocs.io/).
