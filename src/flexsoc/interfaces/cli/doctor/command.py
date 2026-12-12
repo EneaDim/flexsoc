@@ -56,7 +56,7 @@ FILES / RESULTS
 
 \b
 LIMITATIONS / PREREQUISITES
-  Ref-only pins and unparseable version banners are UNKNOWN.
+  Unverifiable revisions and unparseable version banners are UNKNOWN.
   No install, repair, downloads or automatic acceptance.
 """)
 @click.option("--project-root", type=click.Path(path_type=Path), default=repository_root,

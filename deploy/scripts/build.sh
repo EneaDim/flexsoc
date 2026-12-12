@@ -167,7 +167,9 @@ preflight() (
                 archive "$SURFER_URL" "$SURFER_SHA256"
                 test "$OPENSTA_REF" = "$OPENSTA_ENGINEERING_REF"
                 revision "$OPENSTA_DEPLOY_REPO" "$OPENSTA_DEPLOY_REF" ;;
-            sv2v) revision "$SV2V_REPO" "$SV2V_REF" ;;
+            sv2v)
+                archive "$STACK_URL" "$STACK_SHA256"
+                revision "$SV2V_REPO" "$SV2V_REF" ;;
             implementation-deps)
                 revision "$ORFS_REPO" "$ORFS_REF_PREFIX"
                 revision "$OPENROAD_REPO" "$OPENROAD_REF_PREFIX" ;;

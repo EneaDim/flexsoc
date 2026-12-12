@@ -69,7 +69,8 @@ gh run rerun "$RUN_ID" --failed
 ```
 
 A retry uses the same commit. After a source fix, push the reviewed change to
-`main` and let the new workflow automatically reuse matching checkpoints.
+an explicit development branch and manually dispatch that branch (see below),
+or merge it to `main`. Matching checkpoints are reused automatically.
 Look for `SAVED` and `REUSE` in job logs. A failed stage with no completed
 checkpoint may have to rebuild; individual compiler object files are not
 checkpointed. Native jobs run independently, so one failure does not cancel the
@@ -77,6 +78,13 @@ other native groups. The first run after migration may rebuild existing tools
 because older runs did not publish these checkpoints. A new Ubuntu base digest
 also invalidates native checkpoints. Ubuntu packages and upstream transitive
 sources are not fully snapshot-pinned; the final digest identifies what was built.
+
+The image verifier is self-contained: it checks tool versions and pinned revisions,
+compiles and runs Verilator FST and VCD workloads, exercises Cocotb/VPI, formal
+solvers, RV32 compilation, Octave and the ORFS floorplan smoke. It does not
+install FlexSoC or fetch project vendors. All project fixture tests (including
+Single TL-UL Cocotb closure) remain in the separate `ci.yml` suites.
+A failed project regression does not invalidate an already verified image digest.
 
 If verification fails, the candidate stays in GHCR and `image.lock` is not
 updated. Rerunning failed jobs reuses the candidate. A successful verify job
@@ -93,6 +101,38 @@ compatible native checkpoints. It is not a request to discard all native builds.
 ```bash
 gh workflow run toolchain-image.yml --ref main -f force_rebuild=false
 ```
+
+### Preview a corrected deployment without updating main
+
+The workflow accepts manual dispatches on remote branches. Push only the reviewed
+fixes to a branch and select it explicitly:
+
+```bash
+gh workflow run toolchain-image.yml --ref deploy/fix -f force_rebuild=false
+gh run list --workflow toolchain-image.yml --branch deploy/fix --limit 5
+```
+
+To preserve the base identity of a failed run even if the Ubuntu tag has moved,
+copy its exact `UBUNTU_IMAGE` value and supply it using `-f base_image=...`.
+The workflow rejects unpinned or unavailable base references. If `base_image`
+is empty, it resolves the current Ubuntu 24.04 digest as before. Branch preview
+runs always check and assemble/reuse the matching candidate, then run native
+verification. The verified digest appears in the Verify job summary. Preview
+runs never promote a release tag, freeze or commit `deploy/image.lock`, or
+dispatch production CI. They do publish reusable content-addressed checkpoints
+to the same GHCR repository. Builds across branches are serialized to prevent
+concurrent writes to the shared checkpoint tags. Only `main` can publish the
+verified release. A manual dispatch must select a pushed commit; a rerun does
+not include local edits.
+
+GTKWave requires Tk development headers in the Analysis builder and the Tk
+runtime library in the assembled image. SV2V uses a deployment-only pinned
+Stack 3.9.3 binary with the updated Hackage trust keys; its archive is verified
+in preflight and again before use. The original source revision of SV2V and
+all engineering tool pins remain unchanged. Hackage signature verification
+remains enabled. The old distribution Stack package in the shared native base
+is intentionally unchanged for checkpoint compatibility and is not used by
+SV2V.
 
 ### Local build
 
@@ -117,7 +157,7 @@ bash deploy/scripts/build.sh build openroad "$DEPS"
 ```
 
 These commands publish internal checkpoints, not the verified release. Do not
-freeze a candidate before the native and project smoke tests have passed.
+freeze a candidate before the self-contained native smoke tests have passed.
 
 <a name="consume-the-verified-image"></a>
 
@@ -146,3 +186,26 @@ mount may be owned by root; do not run the container with access to unrelated ho
 or system paths. Use a disposable checkout for CI. Project Unit, Integration and
 E2E jobs use separate runners and `--require-eda`, with regression logs retained as
 GitHub artifacts. No stage is replaced by a mocked native tool.
+
+### Formal release metadata
+
+SBY and EQY derive their version banners from Git tags. The formal builder fetches the exact release tags and checks their peeled commits against the engineering lock before installation. It verifies both installed version banners before publishing the formal checkpoint. The runtime verifier retains strict version checks and reports the expected version on mismatch. Other native checkpoints are unaffected by this recipe change.
+
+### Formal builder release identity
+
+SBY and EQY compatibility tags may share a commit. The builder checks the peeled
+release tags against the pinned source commits and supplies the corresponding
+release banner through the upstream Makefile variable. The Formal builder alone
+installs the system Python Click package; frontend import and SBY version checks
+run before compiling Yosys. The assembled runtime retains strict version checks
+and runs both SBY and a bounded EQY proof using Bitwuzla. These checks are
+installation smokes, not evidence of equivalence for a user design.
+
+### SV2V release identity
+
+The SV2V builder fetches the exact release tag, verifies its peeled commit
+against the engineering lock, and compiles with the existing pinned Stack
+bootstrap. The installed banner must name the locked release, not an untagged
+commit abbreviation. The runtime verifies real conversion to Verilog-2005
+and simulates the converted design against the same smoke testbench. This
+changes the SV2V checkpoint and runtime assembly, not the other native groups.
