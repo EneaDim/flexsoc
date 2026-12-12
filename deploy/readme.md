@@ -79,6 +79,13 @@ because older runs did not publish these checkpoints. A new Ubuntu base digest
 also invalidates native checkpoints. Ubuntu packages and upstream transitive
 sources are not fully snapshot-pinned; the final digest identifies what was built.
 
+The image verifier is self-contained: it checks tool versions and pinned revisions,
+compiles and runs Verilator FST and VCD workloads, exercises Cocotb/VPI, formal
+solvers, RV32 compilation, Octave and the ORFS floorplan smoke. It does not
+install FlexSoC or fetch project vendors. All project fixture tests (including
+Single TL-UL Cocotb closure) remain in the separate `ci.yml` suites.
+A failed project regression does not invalidate an already verified image digest.
+
 If verification fails, the candidate stays in GHCR and `image.lock` is not
 updated. Rerunning failed jobs reuses the candidate. A successful verify job
 promotes the exact tested digest, freezes `image.lock`, and commits it to `main`.
@@ -150,7 +157,7 @@ bash deploy/scripts/build.sh build openroad "$DEPS"
 ```
 
 These commands publish internal checkpoints, not the verified release. Do not
-freeze a candidate before the native and project smoke tests have passed.
+freeze a candidate before the self-contained native smoke tests have passed.
 
 <a name="consume-the-verified-image"></a>
 

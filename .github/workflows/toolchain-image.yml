@@ -242,14 +242,6 @@ jobs:
         run: |
           docker pull "$IMAGE"
           docker run --rm "$IMAGE" bash /opt/flexsoc/verify-toolchain.sh
-          docker run --rm -v "$PWD:/workspace" "$IMAGE" bash -ec '
-            cd /workspace
-            uv sync --locked
-            fx doctor --show
-            fx vendor --fetch opentitan_reggen
-            fx vendor --fetch lowrisc_ip
-            python -m pytest -v -rs --require-eda tests/unit/core/toolchain tests/unit/design/soc/test_ibex_firmware_build.py tests/integration/dv/model/test_model_native_entrypoints.py::test_native_octave "tests/integration/dv/rtl/functional/test_cocotb_closure_flow.py::test_real_cocotb_transport_and_scenario_closure[tlul-single]"
-          '
           echo "ref=$IMAGE" >> "$GITHUB_OUTPUT"
           printf 'Verified candidate: `%s`\n\nSource: `%s` (`%s`)\n' "$IMAGE" "$GITHUB_REF" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 

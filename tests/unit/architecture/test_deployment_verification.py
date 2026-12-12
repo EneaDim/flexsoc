@@ -14,17 +14,30 @@ def commands(filename, job):
                 if "python -m pytest" in step.get("run", ""))
 
 
-def test_toolchain_smoke_prepares_locked_vendor_inputs():
-    script = commands("toolchain-image.yml", "verify")
-    assert script.index("uv sync --locked") < script.index("fx vendor --fetch opentitan_reggen")
-    assert script.index("fx vendor --fetch opentitan_reggen") < script.index("python -m pytest")
-    assert script.index("fx vendor --fetch lowrisc_ip") < script.index("python -m pytest")
-    assert "-v -rs --require-eda" in script and "[tlul-single]" in script
-    assert "bash -ec" in script and 'bash /opt/flexsoc/verify-toolchain.sh' in script
+def test_toolchain_smoke_is_independent_of_application_checkout():
+    """Publish the verified toolchain, not the status of a project fixture."""
+    workflow = yaml.safe_load((REPOSITORY / ".github/workflows/toolchain-image.yml").read_text())
+    jobs = workflow["jobs"]
+    script = next(step["run"] for step in jobs["verify"]["steps"] if step.get("id") == "verified")
+    assert 'docker run --rm "$IMAGE" bash /opt/flexsoc/verify-toolchain.sh' in script
+    for forbidden in ("pytest", "fx vendor", "uv sync", "/workspace", "-v "):
+        assert forbidden not in script
+    assert jobs["publish"]["needs"] == "verify"
+    assert "refs/heads/main" in jobs["publish"]["if"]
+    dispatch = jobs["dispatch"]
+    assert "needs.publish.result == 'success'" in dispatch["if"]
+    assert "refs/heads/main" in dispatch["if"]
+    assert any("--ref main" in step.get("run", "") for step in dispatch["steps"])
     subprocess.run(["bash", "-n"], input=script, text=True, check=True)
-    # Also parse the inner container command, which is quoted in the outer shell.
-    args = shlex.split(script[script.index('docker run --rm -v'):script.index('echo "ref=')])
-    subprocess.run(["bash", "-n"], input=args[args.index("-ec") + 1], text=True, check=True)
+
+
+def test_native_smoke_exercises_cocotb_without_project_tests():
+    verifier = (REPOSITORY / "deploy/scripts/verify-toolchain.sh").read_text()
+    for required in ("@cocotb.test()", "COCOTB_TEST_MODULES := test_native", "make -j 2",
+                     'ET.parse("results.xml")', '"failure", "error", "skipped"'):
+        assert required in verifier
+    assert "fx vendor" not in verifier
+    assert "python -m pytest" not in verifier
 
 
 def test_project_ci_fetches_all_git_pinned_vendor_inputs():
@@ -52,3 +65,16 @@ def test_runtime_has_real_headless_gtkwave_version_check():
     assert 'version "$GTKWAVE_VERSION" xvfb-run -a gtkwave --version' in text
     assert 'verilator --binary --timing' in text and 'Native toolchain smoke: PASS' in text
     subprocess.run(["bash", "-n", str(verifier)], check=True)
+
+
+def test_runtime_compiles_both_verilator_trace_backends():
+    """The native smoke must catch missing compile/link dependencies, not only versions."""
+    dockerfile = (REPOSITORY / "deploy/dockerfile").read_text()
+    runtime = dockerfile.split("FROM ${UBUNTU_IMAGE} AS runtime", 1)[1]
+    assert "apt-get install -y --no-install-recommends liblz4-dev zlib1g-dev" in runtime
+    verifier = (REPOSITORY / "deploy/scripts/verify-toolchain.sh").read_text()
+    for backend in ("fst", "vcd"):
+        assert f"verilator --binary --timing --trace-{backend}" in verifier
+        assert f"./obj_{backend}/Vtb" in verifier
+        assert f"test -s smoke.{backend}" in verifier
+    assert "fst2vcd -f smoke.fst" in verifier

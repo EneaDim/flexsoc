@@ -69,6 +69,13 @@ module tb;
   logic a, b, y;
   dut d(a, b, y);
   initial begin
+`ifdef FLEXSOC_FST
+    $dumpfile("smoke.fst");
+    $dumpvars(0, tb);
+`elsif FLEXSOC_VCD
+    $dumpfile("smoke.vcd");
+    $dumpvars(0, tb);
+`endif
     a = 1; b = 1; #1;
     if (y !== 1) $fatal(1, "AND mismatch");
     b = 0; #1;
@@ -88,8 +95,16 @@ test -s converted.v
 iverilog -g2005 -s dut -o converted-check converted.v
 iverilog -g2012 -s tb -o converted-sim converted.v tb.sv
 vvp converted-sim
-verilator --binary --timing --top-module tb -j 2 dut.sv tb.sv
-./obj_dir/Vtb
+# Exercise both trace backends, including generated C++ compilation and linking.
+verilator --binary --timing --trace-fst +define+FLEXSOC_FST --Mdir obj_fst --top-module tb -j 2 dut.sv tb.sv
+./obj_fst/Vtb
+test -s smoke.fst
+fst2vcd -f smoke.fst > smoke-fst.vcd
+grep -q '\$enddefinitions' smoke-fst.vcd
+verilator --binary --timing --trace-vcd +define+FLEXSOC_VCD --Mdir obj_vcd --top-module tb -j 2 dut.sv tb.sv
+./obj_vcd/Vtb
+test -s smoke.vcd
+grep -q '\$enddefinitions' smoke.vcd
 yosys -Q -p 'read_verilog -sv dut.sv; synth -top dut; check -assert'
 cat > proof.sv <<'SV'
 module proof(input a, b);
@@ -140,6 +155,45 @@ riscv64-unknown-elf-readelf -h firmware.elf | grep -F ELF32
 riscv64-unknown-elf-readelf -h firmware.elf | grep -F RISC-V
 octave --no-gui --quiet --eval 'assert(sum([1, 2, 3]) == 6)'
 python -c 'import cocotb, numpy, scipy, pytest, hjson, mako'
+# Verify the simulator/Python interface without a FlexSoC checkout or vendors.
+mkdir cocotb-smoke
+cp dut.sv cocotb-smoke/
+(
+    cd cocotb-smoke
+    cat > test_native.py <<'PYTHON'
+import cocotb
+from cocotb.triggers import Timer
+
+
+@cocotb.test()
+async def and_gate(dut):
+    """Drive and observe all four input combinations through VPI."""
+    for a, b in ((0, 0), (0, 1), (1, 0), (1, 1)):
+        dut.a.value = a
+        dut.b.value = b
+        await Timer(1, unit="ns")
+        assert int(dut.y.value) == (a & b)
+PYTHON
+    cat > Makefile <<'MAKE'
+SIM := verilator
+TOPLEVEL_LANG := verilog
+VERILOG_SOURCES := $(CURDIR)/dut.sv
+COCOTB_TOPLEVEL := dut
+COCOTB_TEST_MODULES := test_native
+COMPILE_ARGS += --trace-fst
+include $(shell cocotb-config --makefiles)/Makefile.sim
+MAKE
+    make -j 2
+    # Require an actual successful test, not just a successful simulator launch.
+    python - <<'PYTHON'
+import xml.etree.ElementTree as ET
+
+cases = ET.parse("results.xml").findall(".//testcase")
+assert len(cases) == 1, cases
+assert not any(cases[0].find(tag) is not None for tag in ("failure", "error", "skipped"))
+PYTHON
+)
+
 # The ORFS fixture is an installation smoke, not a physical signoff claim.
 make -C "$ORFS_ROOT/flow" WORK_HOME="$work/orfs" \
     DESIGN_CONFIG="$ORFS_ROOT/flow/designs/nangate45/gcd/config.mk" \

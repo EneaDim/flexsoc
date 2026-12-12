@@ -168,6 +168,9 @@ RUN set -eux; \
 # Keep the locked KLayout/Python runtime layer reusable across verifier changes.
 RUN apt-get update && apt-get install -y --no-install-recommends xvfb xauth \
  && rm -rf /var/lib/apt/lists/*
+# Verilator compiles trace support in the runtime image, not just in the builder.
+RUN apt-get update && apt-get install -y --no-install-recommends liblz4-dev zlib1g-dev \
+ && rm -rf /var/lib/apt/lists/*
 COPY --from=rtl-checkpoint /opt/flexsoc/toolchain /opt/flexsoc/toolchain
 COPY --from=formal-checkpoint /opt/flexsoc/toolchain /opt/flexsoc/toolchain
 COPY --from=analysis-checkpoint /opt/flexsoc/toolchain /opt/flexsoc/toolchain
