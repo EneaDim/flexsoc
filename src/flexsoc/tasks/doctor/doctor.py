@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -87,8 +88,13 @@ class DoctorTask(InternalTask[DoctorResult]):
             if found_path is None:
                 rows.append(ToolStatus(executable, expected, "—", "MISSING", None))
                 continue
+            command = (found_path, *args)
+            if key == "GTKWAVE" and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+                xvfb = shutil.which("xvfb-run")
+                if xvfb:
+                    command = (xvfb, "-a", *command)
             try:
-                completed = ExecutionContext.current().processes.run((found_path, *args), capture_output=True,
+                completed = ExecutionContext.current().processes.run(command, capture_output=True,
                                            text=True, timeout=5, check=False)
                 output = "\n".join((completed.stdout, completed.stderr)).strip()
             except (OSError, subprocess.TimeoutExpired):
@@ -97,12 +103,16 @@ class DoctorTask(InternalTask[DoctorResult]):
             # Version banners establish released versions, but a source pin
             # can also be checked against an abbreviated Git revision banner.
             number = re.search(r"(?<![0-9])" + re.escape(expected) + r"(?![\w.])", output, re.I)
-            revision = re.search(r"(?i)(?:-g|\bg)([0-9a-f]{7,40})\b", output)
+            revision = (re.search(r"(?im)^\s*([0-9a-f]{7,40})\s*$", output)
+                        or re.search(r"(?i)(?:-g|\bg)([0-9a-f]{7,40})\b", output))
             if completed is None or completed.returncode != 0 or not output:
                 state = "UNKNOWN"
             elif key + "_VERSION" not in pinned:
-                state = ("OK" if revision and expected.lower().startswith(revision.group(1).lower())
-                         else "UNKNOWN")
+                state = "UNKNOWN"
+                if revision and re.fullmatch(r"[0-9a-fA-F]{7,40}", expected):
+                    observed = revision.group(1).lower()
+                    pin = expected.lower()
+                    state = "OK" if observed.startswith(pin) or pin.startswith(observed) else "MISMATCH"
             elif number:
                 state = "OK"
             elif re.search(r"\d+(?:\.\d+)+(?:[-+][\w.-]+)?", output):

@@ -38,7 +38,8 @@ version "$PYTHON_VERSION" python --version
 version "$UV_VERSION" uv --version
 version "13.2.0" riscv64-unknown-elf-gcc --version
 version "2.42" riscv64-unknown-elf-as --version
-# GTKWave's version banner may require an X display; exercise the headless converter.
+# GTKWave initializes GTK even for its version banner. Use a virtual display in CI.
+version "$GTKWAVE_VERSION" xvfb-run -a gtkwave --version
 for tool in gtkwave fst2vcd vcd2fst btormc btorsim octave g++ ccache yosys-abc dot; do
     command -v "$tool"
 done
