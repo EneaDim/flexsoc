@@ -1,8 +1,12 @@
-# Tutorials
+<a name="tutorials"></a>
 
-Start with [installation](../01_installation.md). Follow the numbered
-projects in order, or choose the one relevant to your design. Use a fresh
-workspace for each exercise and stop on unexpected failures.
+# 🎓 Hands-on engineering tutorials
+
+**Learn by designing, verifying, implementing and reusing real hardware projects.**
+
+Each guided project connects engineering theory to actual commands and observed results. Begin with [installation](../01_installation.md), then use a fresh workspace for every exercise. Stop on unexpected failures rather than accepting an incomplete result.
+
+## 🧪 Choose your laboratory
 
 | Tutorial | What you will build |
 | --- | --- |
@@ -14,13 +18,27 @@ workspace for each exercise and stop on unexpected failures.
 
 Each tutorial includes its own executable lifecycle. The Single Clock DSP includes the mapped and physical ASIC continuation; the processorless tutorial includes the AXI4 Full memory variant.
 
-## Engineering reference
+## 🎯 Suggested learning routine
+
+1. Read the specification and identify the engineering question.
+2. Follow the authored inputs and public commands for the current stage.
+3. Inspect the observed output and Evidence; explain the result before continuing.
+4. Record limitations and investigate failures using the owning reference.
+5. Save a release only after the requested qualification is current.
+
+For a course, use one abstraction at a time; for independent study, follow a complete project. A tutorial is an exercise, not a guarantee of success on every environment.
+
+<a name="engineering-reference"></a>
+
+## 📖 Engineering reference
 
 Read the [numbered engineering reference](../reference/readme.md) for concepts
 and practical labs. Stage guides own exact options and artifact semantics.
 Missing tools, skipped scenarios and open engineering reviews are not acceptance.
 
-## Guided engineering sessions
+<a name="guided-engineering-sessions"></a>
+
+## 🧭 Guided engineering sessions
 
 Run one public operation at a time in the selected workspace. Record its
 actual exit status, native results, Evidence and scope before proceeding.

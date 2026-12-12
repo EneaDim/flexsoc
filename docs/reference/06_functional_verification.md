@@ -1,4 +1,14 @@
-# 06 — Functional RTL verification
+<a name="06--functional-rtl-verification"></a>
+
+# 🧪 06 — Functional RTL verification
+
+[📚 Documentation](../readme.md) · [📖 Reference index](readme.md)
+
+*Native simulation · L2*
+
+**🎯 At a glance.** Create an executable testbench and authored scenarios, compare observed behavior with expected results and inspect coverage.
+
+**🎓 Learning objectives.** Distinguish stimulus, scoreboard observations, simulator exit, waveform and coverage. Learn how to replay portable vectors and diagnose native execution.
 
 Functional verification determines whether an implemented RTL interface obeys
 its transaction, configuration and timing contract. It does not merely check
@@ -34,14 +44,49 @@ flowchart TD
     E --> K[Coverage merge and annotation]
 ```
 
-## Engineering contract
+## 🧭 In this chapter
+
+- [📘 Engineering contract](#engineering-contract)
+- [🧪 Testbench (`tb`)](#testbench-tb)
+- [🧪 RTL Tests (`rtest`)](#rtl-tests-rtest)
+- [📋 CSR access](#csr-access)
+- [📘 Portable vector replay](#portable-vector-replay)
+- [📊 Execution, results and Evidence](#execution-results-and-evidence)
+- [📊 Result reports](#result-reports)
+- [🌊 Waveforms](#waveforms)
+- [📈 Coverage (`coverage`)](#coverage-coverage)
+- [🩺 Troubleshooting and limitations](#troubleshooting-and-limitations)
+- [🔗 Upstream references](#upstream-references)
+- [📘 RV Timer — count, compare and interrupt](#rv-timer--count-compare-and-interrupt)
+- [🏗️ UART — serial framing, FIFO ownership and reusable RTL](#uart--serial-framing-fifo-ownership-and-reusable-rtl)
+
+---
+
+## 🎯 From stimulus to observed behavior
+
+| Concern | Owning operation or artifact |
+| --- | --- |
+| Structural simulation boundary | TB, Graph and Filelist |
+| Stimulus and expected behavior | Authored RTL scenarios and portable vectors |
+| Actual execution and checks | RTL Tests and recorded native observations |
+| Debugging | Reports, logs and waveforms |
+| Measurement of exercised structure | Coverage of eligible instrumented runs |
+
+Each question has a different answer. A coverage measurement does not replace a functional scoreboard, and a generated report does not execute a test.
+
+<a name="engineering-contract"></a>
+
+## 📘 Engineering contract
 
 A transaction is accepted on the configured clock when its transfer condition
 is true. For ready/valid interfaces this means `ready && valid` at the sampling
-edge. An offered value is not a completed transaction. A source must hold a
+edge. An offered value is not a completed transaction.
+
+A source must hold a
 valid stalled payload stable until acceptance; a receiver must not count the
 same stalled payload repeatedly. The independent scoreboard compares ordered
 accepted outputs, not the driver's intentions. Valid-only streams accept every active-edge sample with valid asserted.
+
 Direct-pin protocols instead sample or drive unowned signals explicitly in the
 authored sequence.
 
@@ -69,7 +114,9 @@ that dependency. Do not compute an expected value from the DUT output.
 
 <a name="tb"></a>
 
-## Testbench (`tb`)
+<a name="testbench-tb"></a>
+
+## 🧪 Testbench (`tb`)
 
 ### Purpose and structural inputs
 
@@ -88,7 +135,9 @@ For missing sources, setup uses the current Graph symbolic boundary and the
 Config's declared clocks, reset polarity, CSR windows and verification stream
 bindings. A complete existing testbench is preserved. Clock periods come from
 Config `period_ns`, or the explicit `--period-ns` fallback for an omitted
-period. Do not derive a simulation clock from the SDC uncertainty or fabricate
+period.
+
+Do not derive a simulation clock from the SDC uncertainty or fabricate
 an asynchronous-domain relation. Observed DUT clock outputs also require the
 appropriate timing contract. Setup does not copy a CSR map or run Slang.
 
@@ -132,14 +181,20 @@ fx tb --show
 Inspect the authored wrapper and Python assembly between setup and validation.
 Validation invokes Slang for structural elaboration against the accepted
 Filelist and records the sources and dependency inventory in the interface's
-TB Evidence. It does not run Make, Verilator or a Cocotb scenario. A structural
+TB Evidence.
+
+It does not run Make, Verilator or a Cocotb scenario. A structural
 PASS is not functional verification. Edit the scaffold explicitly if the
 binding or protocol needs additional logic, then revalidate. Subsequent changes
 to the Filelist or consumed Config invalidate the applicable acceptance.
 
+**Verification checkpoint:** review the generated testbench and accepted structural inputs before invoking native simulation. The scenario and observed checks determine functional meaning, not the simulator exit alone.
+
 <a name="rtest"></a>
 
-## RTL Tests (`rtest`)
+<a name="rtl-tests-rtest"></a>
+
+## 🧪 RTL Tests (`rtest`)
 
 ### Scenario authoring and discovery
 
@@ -235,7 +290,9 @@ not tolerance around numerical data.
 Consider a small hypothetical streaming adder with an input stream `operands`
 (two unsigned fields `a`, `b`) and an output stream `sum_out` (field `data`). Its
 configured ready/valid ports have a common clock, sufficient width for the sum,
-and the output preserves input ordering. Save the following as `adder.py` in
+and the output preserves input ordering.
+
+Save the following as `adder.py` in
 an authored scenarios package; create the matching Config and RTL interface
 before attempting simulation. This example does not assume the GPIO or DSP
 fixtures expose these stream names. Merge this binding into Config with the
@@ -388,7 +445,9 @@ and expected wire records. Ethernet scenarios `gmii_min_1000`, `gmii_bad_fcs`,
 `gmii_ifg_20` and `mii_100` illustrate different framing and clock contracts.
 The packet/FCS oracle is separate from the hardware implementation.
 
-## CSR access
+<a name="csr-access"></a>
+
+## 📋 CSR access
 
 The HJSON register contract is accepted by CSR; the generated
 `design/rtl/csr/py/<top>_regmap.py` is a separate verified artifact. RTest
@@ -438,14 +497,18 @@ access permissions and safe masks are enforced by the runtime. No software
 register mirror substitutes for hardware readback. A masked write must be
 legal for the register's access semantics; it may require a read-modify-write.
 
-## Portable vector replay
+<a name="portable-vector-replay"></a>
+
+## 📘 Portable vector replay
 
 The [Model chapter](03_model_and_model_tests.md) owns the vector file format
 and verification policy. An explicitly vector-bound scenario loads the current
 verified Model case and sets `model_vector`. Its name, seed, scalar model
 configuration, planned inputs and flattened expected output frames must agree
 exactly with that artifact. `wire_records` converts signed Model codes into
-width-correct unsigned HDL payloads. Array-valued configuration remains an
+width-correct unsigned HDL payloads.
+
+Array-valued configuration remains an
 IP-specific CSR/parameter responsibility; the scenario must explicitly apply
 it. Timing requirements remain separate from numerical expectations. For example,
 inside a factory that already defines `run_dir`, `seed`, the authored sequence
@@ -476,12 +539,16 @@ Single `impulse_response` and Multi `interpolation` are authored vector replay
 examples at seed 1. Run the required Model Tests before `rtest --validate`,
 which builds all scenario factories. Other designs need not consume Model
 vectors. A missing, altered or stale artifact cannot be silently replaced by
-a freshly calculated expected result. The same scenario can later be executed
+a freshly calculated expected result.
+
+The same scenario can later be executed
 on a mapped or routed netlist by GLS, with the same numerical binding. A PPA
 trial needs a compatible explicit handoff of the sealed Model closure; see
 [PPA](08_technology_and_synthesis.md#ppa). No consumer regenerates it implicitly.
 
-## Execution, results and Evidence
+<a name="execution-results-and-evidence"></a>
+
+## 📊 Execution, results and Evidence
 
 After preparing an accepted design, CSR map (if applicable) and testbench,
 a Single workspace with its authored fixture and Model Tests can be exercised
@@ -505,6 +572,7 @@ and Cocotb once. The seed is explicit; build identity includes parameters,
 source closure, wrapper/Makefile and waveform selection. Separate coverage
 and ordinary build directories avoid mixing instrumentation modes. Build
 storage is isolated per scenario; this is not a claim of GLS binary reuse.
+
 Use the configured worker limit. No implicit Model, CSR, TB or Coverage
 producer is run.
 
@@ -569,7 +637,9 @@ missing runtime measurement is unavailable, not zero. Byte counts are not
 peak memory or allocated filesystem blocks. Partial failures retain available
 measurements and diagnostic files.
 
-## Result reports
+<a name="result-reports"></a>
+
+## 📊 Result reports
 
 ```bash
 fx rtest --show --itf tlul --test impulse_response
@@ -581,7 +651,9 @@ The standalone HTML snapshot under `dv/rtl/functional/reports/` includes the
 execution matrix, scenario reports, source previews, Stream Explorer, CSR
 Explorer, configuration, logs and the interface-wide recorded coverage
 aggregate. It never imports scenario code or runs simulation. Unrun cases are
-NOT_RUN; stale or altered artifacts are identified. Source previews reflect
+NOT_RUN; stale or altered artifacts are identified.
+
+Source previews reflect
 current authored files rather than an archive of the original attempt. Follow
 original artifact links for complete data. Browser opening is requested, not
 guaranteed. The report has its own output Evidence, not an L2 attestation.
@@ -591,21 +663,28 @@ verification authority. Select expected/actual or requested/accepted, the
 payload field and index window. Signed two's-complement and fractional bits
 change plot interpretation only; the raw integer table remains exact. A second
 field permits an I/Q scatter plot. Difference plots show actual minus reference.
+
 Timestamps are displayed only for matched recorded events, never invented for
 expected records. Each input file contributes at most 20,000 vectors or 100,000
-trace events and 16 MiB of text; a truncated prefix is labeled. A window shows
+trace events and 16 MiB of text; a truncated prefix is labeled.
+
+A window shows
 up to 1,000 transactions. The CSR Explorer displays observed accesses,
 addresses, masks, values and phases. Recorded integer measurements show
 observed ranges and authored bounds, not inferred performance. Full internal
 signal history belongs to waveform inspection.
 
-## Waveforms
+<a name="waveforms"></a>
+
+## 🌊 Waveforms
 
 FST is the original compact RTL recording. VCD is a textual derivative for
 interoperability. The viewer stage validates the existing FST using `fst2vcd`
 even when GTKWave is selected. It checks declaration hierarchy, declared
 variables, positive time and value changes; this is usability validation,
-not a proof of every waveform value. Source and derivative hashes protect the
+not a proof of every waveform value.
+
+Source and derivative hashes protect the
 conversion cache; the converter timeout is 300 seconds. A large VCD may occupy
 much more space than FST.
 
@@ -654,7 +733,9 @@ Viewer settings are remembered separately from execution settings.
 
 <a name="coverage"></a>
 
-## Coverage (`coverage`)
+<a name="coverage-coverage"></a>
+
+## 📈 Coverage (`coverage`)
 
 Code/point coverage quantifies observed exercise of simulator-instrumented
 source constructs. It is not requirement traceability, functional correctness,
@@ -724,7 +805,9 @@ merge and annotation are separate measured operations; report reads do not
 execute either. A failed or stale aggregate cannot establish coverage closure.
 Qualification applies the actual policy separately from this numerical report.
 
-## Troubleshooting and limitations
+<a name="troubleshooting-and-limitations"></a>
+
+## 🩺 Troubleshooting and limitations
 
 | Symptom | Inspect and resolve |
 | --- | --- |
@@ -743,7 +826,9 @@ scoreboard. It does not replace structural clock/reset analysis, STA,
 equivalence or physical qualification. Coverage metrics may guide new authored
 scenarios; they do not justify weakening an assertion to reach a target.
 
-## Upstream references
+<a name="upstream-references"></a>
+
+## 🔗 Upstream references
 
 The Python lock selects Cocotb 2.1.0 and cocotbext-axi 0.1.28. The native
 lock selects Verilator 5.050. The general upstream references below may track
@@ -759,7 +844,9 @@ newer versions; the implementation and installed versions govern behavior.
 Use the installed lock and actual native output for version-specific behavior.
 
 
-## RV Timer — count, compare and interrupt
+<a name="rv-timer--count-compare-and-interrupt"></a>
+
+## 📘 RV Timer — count, compare and interrupt
 
 Use the [Timer fixture](../../tests/fixtures/rv_timer/README.md) and
 [technical specification](../../tests/fixtures/rv_timer/spec/tds.md).
@@ -786,10 +873,13 @@ flowchart LR
 With software activation asserted (capture inactive) and a stable prescale terminal value `p`, a tick
 occurs every `p+1` sampled cycles after the initialized prescale state. On a
 tick the count advances by the zero-extended eight-bit step modulo `2^32`.
+
 For example, `p=3`, step 2 and initial count `0xFFFFFFFE` produces zero on the
 first tick and 2 on the next. Compare is `>=`, not equality only. At a 10 ns
 clock the nominal tick period is 40 ns in this example. This is derived
-engineering intent, not measured physical frequency. A software write or
+engineering intent, not measured physical frequency.
+
+A software write or
 configuration change near a tick requires the actual clocked RTL/CSR ordering;
 do not invent a precedence not in the TDS. The GPIO capture mode is a
 separate TDS-007 contract: a synchronous one-cycle pulse on the uniquely
@@ -835,7 +925,9 @@ and interrupt handling; observe the interrupt path independently of CSR
 readback. Neither this lab nor Ibex boot alone proves every RISC-V timer
 architecture feature.
 
-## UART — serial framing, FIFO ownership and reusable RTL
+<a name="uart--serial-framing-fifo-ownership-and-reusable-rtl"></a>
+
+## 🏗️ UART — serial framing, FIFO ownership and reusable RTL
 
 Use [UART authored sources](../../tests/fixtures/uart/README.md) and the
 [TDS](../../tests/fixtures/uart/spec/tds.md). Use the [Ethernet tutorial](../tutorials/01_ethernet.md) as the IP workflow pattern; select the `uart` fixture and its actual identity and tests instead. Use TL-UL for initial bring-up, then verify every interface needed for an aggregate release. The peripheral supports transmit,
@@ -909,3 +1001,12 @@ needed. Document what the system must supply (clock, reset, serial peer and
 native bus binding). In the [processorless SoC](../tutorials/04_processorless_soc.md) UART
 is an actual bus master; address routing, request ownership and peripheral
 transactions must be checked there, not assumed from the UART attestation.
+
+---
+
+## 🎓 Check your understanding
+
+1. Why does a simulator exit code of zero not establish functional success?
+2. Why does a high coverage percentage not by itself prove a requirement?
+
+**➡️ Continue:** [Next reference chapter](07_formal_verification.md).

@@ -1,4 +1,14 @@
-# 03. Workspace, Config and command context
+<a name="03-workspace-config-and-command-context"></a>
+
+# 📂 03. Workspace, Config and command context
+
+[📚 Documentation](readme.md) · [📖 Engineering reference](reference/readme.md)
+
+*Workspace · Authored configuration*
+
+**🎯 At a glance.** Create and select a workspace, then introduce hardware intent only when the design needs it.
+
+**🎓 Learning objectives.** Distinguish authored settings from operational preferences. Explain how clock/reset intent reaches downstream operations.
 
 A workspace contains one engineering project at a particular authored revision
 and its generated results. It is not the FlexSoC source repository, not the
@@ -20,7 +30,21 @@ flowchart TD
     E --> L[Explicit package save]
 ```
 
-## 1. Select and initialize
+## 🧭 In this chapter
+
+- [🧭 1. Select and initialize](#1-select-and-initialize)
+- [📘 Progressive project and hardware intent](#progressive-project-and-hardware-intent)
+- [⚙️ 2. Authored configuration schema](#2-authored-configuration-schema)
+- [💻 3. Config CLI reference](#3-config-cli-reference)
+- [💻 4. Shared CLI options](#4-shared-cli-options)
+- [🩺 5. Switch projects and diagnose context errors](#5-switch-projects-and-diagnose-context-errors)
+- [🔗 Source contract](#source-contract)
+
+---
+
+<a name="1-select-and-initialize"></a>
+
+## 🧭 1. Select and initialize
 
 From the activated repository environment, create a workspace and enter it.
 No shell export or qualification level is required. Directory context takes precedence over a previously exported `FLEXSOC_WS`.
@@ -79,7 +103,9 @@ recognition uses `.fx/settings.json` only. Do not rename or rewrite historical
 metadata, Evidence or manifests. The toolchain installation's own `.flexsoc/`
 version markers are not workspace metadata.
 
-## Progressive project and hardware intent
+<a name="progressive-project-and-hardware-intent"></a>
+
+## 📘 Progressive project and hardware intent
 
 At L1, start with identity, then develop Spec, Model and Model Tests. No
 clock, reset, RTL boundary or physical constraint is required merely to
@@ -106,18 +132,23 @@ The first five options are repeatable in one edit. All edits are checked
 before one settings write; failure leaves the settings unchanged. They do
 not accept Evidence. Use `--discover` separately: inspect `fx graph --show`
 first, then `fx config --discover tlul` (select the actual physical interface).
+
 Discovery never invokes Slang or overwrites authored names, resets, periods
 or relationships. New domain names are the observed port names. Synchronous
 resets, ambiguous events, generated clocks and external timing relationships
 still need engineering intent. Review `fx config --show` and validate
-explicitly. Graph/Filelist Evidence may become stale after a Config change;
+explicitly.
+
+Graph/Filelist Evidence may become stale after a Config change;
 refresh the affected producers before using their results. Config acceptance
 still covers the complete settings file: hardware edits invalidate existing
 L1 attestations. Reaccept Config and explicitly requalify L1 if other L1
 Evidence remains current; rerun only stale technical producers. The original
 sealed L1 package remains unchanged.
 
-## 2. Authored configuration schema
+<a name="2-authored-configuration-schema"></a>
+
+## ⚙️ 2. Authored configuration schema
 
 `Configuration.check()` validates the exact top-level fields below. The
 configuration is a JSON object; `name` is required. Unknown top-level fields
@@ -188,7 +219,9 @@ authoritative source of functional ports.
 Booleans are not numeric timing values. Config accepts intent, not port
 existence or actual timing. Constraint generation and its effective defaults
 are owned by [SDC](reference/04_rtl_design.md#sdc). In particular, missing clock
-relationships remain timed and produce a review diagnostic in SDC. Only an
+relationships remain timed and produce a review diagnostic in SDC.
+
+Only an
 explicit asynchronous declaration permits the generated timing cut; this is
 not a CDC proof. A reset group is a system-level sequencing contract, not an
 electrical connection or an RDC waiver. The integrator must coordinate reset
@@ -229,7 +262,9 @@ path; `module` is a valid SystemVerilog identifier different from the public
 project name. The effective convention when omitted is `<name>_core.sv` and
 `<name>_core`. Use both CLI options together to select another entry.
 
-## 3. Config CLI reference
+<a name="3-config-cli-reference"></a>
+
+## 💻 3. Config CLI reference
 
 | Option | Preconditions and effect |
 |---|---|
@@ -264,7 +299,9 @@ stored values. Updating an authored name, version or core selection is a
 separate operation and does not accept a new hash automatically. Revalidation
 makes the accepted Config current; dependent results can remain stale.
 
-## 4. Shared CLI options
+<a name="4-shared-cli-options"></a>
+
+## 💻 4. Shared CLI options
 
 <a name="shared-cli-options"></a>
 
@@ -337,7 +374,9 @@ Unset removes one preference, and reset removes all preferences. Neither
 changes `.fx/settings.json` nor accepted/recorded hardware fingerprints.
 Do not reset preferences unnecessarily during a running flow.
 
-## 5. Switch projects and diagnose context errors
+<a name="5-switch-projects-and-diagnose-context-errors"></a>
+
+## 🩺 5. Switch projects and diagnose context errors
 
 ```bash
 cd "$HOME/flexsoc-workspaces/demo"
@@ -349,16 +388,29 @@ a validated absolute path suitable for shell assignment. An existing shell
 fallback is used only outside a configured workspace. Package Load does not change the
 calling shell; enter the destination explicitly. If a command unexpectedly uses the
 wrong stage, interface or workload, inspect `fx config --show --options` and
-pass the intended selector explicitly. If a file is reported missing, confirm
+pass the intended selector explicitly.
+
+If a file is reported missing, confirm
 that the selected workspace is the project directory containing `.fx`,
 not its parent. Inspect absolute command and native log references for a
 failed or interrupted operation. For the distinction between a valid Config
 and a valid engineering result, see [Lifecycle and Evidence](reference/01_lifecycle_and_evidence.md).
 
-## Source contract
+<a name="source-contract"></a>
+
+## 🔗 Source contract
 
 The schema is implemented in `tasks/config/configuration.py`, workspace and
 preference storage in `tasks/config/context.py`, explicit operations in
 `tasks/config/config.py`, and option resolution in `interfaces/cli/settings.py`.
 These paths are relative to `src/flexsoc/`; the schema is deliberately
 independent of the HDL parser and the native EDA tools.
+
+---
+
+## 🎓 Check your understanding
+
+1. Which workspace is selected when both a current directory and FLEXSOC_WS are present?
+2. What must be reconsidered after editing an accepted configuration?
+
+**➡️ Continue:** [Next guide](04_quickstart.md).

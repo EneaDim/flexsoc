@@ -1,4 +1,14 @@
-# 02. Engineering architecture
+<a name="02-engineering-architecture"></a>
+
+# 🏗️ 02. Engineering architecture
+
+[📚 Documentation](readme.md) · [📖 Engineering reference](reference/readme.md)
+
+*Architecture · Engineering ownership*
+
+**🎯 At a glance.** Understand the separation between engineering intent, execution, observation and qualification.
+
+**🎓 Learning objectives.** Trace one CLI action through API, Executor and Task. Explain why a tool exit code is not an engineering decision.
 
 FlexSoC separates authored engineering intent, native production, technical
 observations and release decisions. A stage is an independently invoked
@@ -7,7 +17,21 @@ it possible to develop a numerical model without an RTL design, inspect a
 failed physical implementation without rerunning it, or compare several
 synthesis candidates without replacing the original workspace.
 
-## 1. Software layers and ownership
+## 🧭 In this chapter
+
+- [🏗️ 1. Software layers and ownership](#1-software-layers-and-ownership)
+- [📘 2. Engineering stages and abstraction boundaries](#2-engineering-stages-and-abstraction-boundaries)
+- [📘 3. Shared technical boundaries](#3-shared-technical-boundaries)
+- [✍️ 4. Authoring and generation](#4-authoring-and-generation)
+- [⚙️ 5. Execution and inspection](#5-execution-and-inspection)
+- [📦 6. Reuse and integration](#6-reuse-and-integration)
+- [🔗 Source contract and further reading](#source-contract-and-further-reading)
+
+---
+
+<a name="1-software-layers-and-ownership"></a>
+
+## 🏗️ 1. Software layers and ownership
 
 ```mermaid
 flowchart LR
@@ -41,7 +65,9 @@ case observations, and GLS checks a workload's functional observations and
 waveform. The resulting technical status is independent of the integrity of
 the stored record.
 
-## 2. Engineering stages and abstraction boundaries
+<a name="2-engineering-stages-and-abstraction-boundaries"></a>
+
+## 📘 2. Engineering stages and abstraction boundaries
 
 The following diagram is a recommended engineering dependency path, not an
 automatic dispatch graph. Each arrow describes consumed intent or artifacts;
@@ -90,7 +116,9 @@ claims. EQY is optional under the implemented ASIC policy when it has not been
 run; an executed failing or invalid equivalence result cannot be ignored.
 See [qualification policy](reference/12_trace_qualification_release_and_reporting.md#qualification) for precise gates.
 
-## 3. Shared technical boundaries
+<a name="3-shared-technical-boundaries"></a>
+
+## 📘 3. Shared technical boundaries
 
 Config owns project identity, clock/reset intent and selected bindings, while
 RTL owns HDL and CSR metadata. Filelist records the ordered native source
@@ -112,13 +140,17 @@ Estimate, Power Analysis, Fusion and EQY are independent analyses of an
 explicit post-SYN or post-IMPL abstraction. Signoff is an aggregate inspection,
 not a substitute for Qualification. See [ASIC signoff](reference/11_gate_verification_and_signoff.md#signoff).
 
-## 4. Authoring and generation
+<a name="4-authoring-and-generation"></a>
+
+## ✍️ 4. Authoring and generation
 
 The Jinja2 template engine renders source scaffolds and technical collateral.
 Tasks own the target path, selected data, overwrite policy and Evidence.
 Templates for Spec, Model, Model Tests and RTL scenarios initialize editable
 sources; generated top, SDC, testbench, formal and native-flow collateral use
-stage-specific contracts. A template's presence does not establish a working
+stage-specific contracts.
+
+A template's presence does not establish a working
 engineering flow. Repeated setup must not erase authored changes unless the
 stage explicitly supports replacement and the user requests it.
 
@@ -127,7 +159,9 @@ paths and fingerprints are portable where the owning stage supports it;
 operational logs can reference absolute native paths. The selected scope,
 interface, workload and attempt matter when reading results.
 
-## 5. Execution and inspection
+<a name="5-execution-and-inspection"></a>
+
+## ⚙️ 5. Execution and inspection
 
 ```mermaid
 sequenceDiagram
@@ -163,13 +197,17 @@ unexecuted test or missing power annotation. See [reporting](development/04_repo
 for presentation conventions, and [Lifecycle and Evidence](reference/01_lifecycle_and_evidence.md)
 for how to decide whether a result is current.
 
-## 6. Reuse and integration
+<a name="6-reuse-and-integration"></a>
+
+## 📦 6. Reuse and integration
 
 Package Save consumes a scoped current qualification; it does not rerun or
 requalify the design. Package Load checks the logical manifest and sealed
 inventory before restoring a new workspace. SoC Import consumes qualified L2
 IP releases through the same release verifier and materializes the selected
-integration closure. It does not interpret an L4 physical package as an L2 RTL
+integration closure.
+
+It does not interpret an L4 physical package as an L2 RTL
 release. SoC composition explicitly generates a selected fabric and integration
 top, followed by separate Filelist, Graph and verification operations.
 
@@ -187,10 +225,21 @@ The architecture therefore preserves the distinction between design reuse,
 integration, simulation and qualification. A generated interconnect does not
 establish firmware boot, protocol correctness or system-level signoff.
 
-## Source contract and further reading
+<a name="source-contract-and-further-reading"></a>
+
+## 🔗 Source contract and further reading
 
 The public boundary is `src/flexsoc/interfaces/cli/`, `src/flexsoc/api/`,
 `src/flexsoc/executors/` and `src/flexsoc/tasks/`. The template engine is under
 `src/flexsoc/templates/`. See [execution details](development/01_execution.md)
 for contributor-level execution and [Workspace](03_workspace.md) for user
 context and settings.
+
+---
+
+## 🎓 Check your understanding
+
+1. Which component owns an engineering PASS decision?
+2. Why can two workspaces use the same toolchain without sharing their Evidence?
+
+**➡️ Continue:** [Next guide](03_workspace.md).

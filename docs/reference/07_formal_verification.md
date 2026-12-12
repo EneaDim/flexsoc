@@ -1,4 +1,14 @@
-# 07 — Formal verification
+<a name="07--formal-verification"></a>
+
+# 🔬 07 — Formal verification
+
+[📚 Documentation](../readme.md) · [📖 Reference index](readme.md)
+
+*Property-based verification · L2*
+
+**🎯 At a glance.** Use explicit assumptions and properties to investigate design behavior with a native formal backend.
+
+**🎓 Learning objectives.** Distinguish bounded exploration, proof, cover and inconclusive outcomes; inspect the actual property inventory and backend diagnostics.
 
 Formal verification checks properties against a mathematical transition model of
 an actual elaborated RTL design. In FlexSoC, the generated CSR integration
@@ -7,7 +17,36 @@ SoC properties cover independently specified functional or protocol obligations.
 Neither scope is a replacement for functional simulation, structural CDC/RDC,
 timing analysis or netlist equivalence.
 
-## 1. Engineering foundations
+## 🧭 In this chapter
+
+- [🧠 1. Engineering foundations](#1-engineering-foundations)
+- [🎯 2. Scope and prerequisites](#2-scope-and-prerequisites)
+- [⚙️ 3. Configuration and authored sources](#3-configuration-and-authored-sources)
+- [💻 4. CLI and lifecycle](#4-cli-and-lifecycle)
+- [📋 5. Generated CSR obligations](#5-generated-csr-obligations)
+- [✍️ 6. Authored property semantics and elaboration](#6-authored-property-semantics-and-elaboration)
+- [⚙️ 7. Native backend, provenance and execution](#7-native-backend-provenance-and-execution)
+- [🧪 8. Practical authored checker example](#8-practical-authored-checker-example)
+- [📊 9. Results, Evidence and eligibility](#9-results-evidence-and-eligibility)
+- [🩺 10. Troubleshooting and limitations](#10-troubleshooting-and-limitations)
+- [🔗 11. References](#11-references)
+
+---
+
+## 🎯 Choose the right formal question
+
+| Investigation | What to distinguish |
+| --- | --- |
+| Bounded exploration | Behavior checked within the selected bound; not an unbounded proof. |
+| Proof | Whether the property is established under the modeled assumptions. |
+| Cover | Whether the target behavior is reachable under the modeled constraints. |
+| Counterexample | A violating trace to inspect against the actual property and assumptions. |
+
+The native backend outcome and FlexSoC's normalized result must be interpreted together. See the detailed outcome contract below.
+
+<a name="1-engineering-foundations"></a>
+
+## 🧠 1. Engineering foundations
 
 A sequential model contains a state vector `s`, input vector `u`, transition
 relation `T(s,u,s_next)` and initial-state constraint `I(s)`. An assumption
@@ -34,6 +73,7 @@ its inputs and state history. If none is found, the result covers only the
 explored bound. K-induction additionally attempts to establish an inductive
 step: if the property holds over the induction hypothesis, it must hold for
 its successor. A failed induction step need not be reachable from reset.
+
 Property-directed reachability (PDR/IC3) instead constructs inductive clauses
 that exclude bad states. Neither technique guarantees termination within an
 arbitrary budget. Cover search has a different purpose: it requests an actual
@@ -53,12 +93,15 @@ witness demonstrates only the stated cover condition, not a general theorem
 of non-vacuity. Use a cover that expresses the intended trigger, not an
 unrelated always-true condition.
 
-## 2. Scope and prerequisites
+<a name="2-scope-and-prerequisites"></a>
+
+## 🎯 2. Scope and prerequisites
 
 The selected workspace must have a current Config and Filelist. Generated CSR
 proofs also require current RegGen RTL and the actual generated interface top.
 The authored verification source set is separate from the functional RTL
 source list; its checker/bind/harness modules are included only in proof jobs.
+
 The [RTL design](04_rtl_design.md) chapter describes the source closure and
 [Structural verification](05_structural_verification.md) covers CDC/RDC.
 Formal never runs these upstream producers implicitly.
@@ -80,7 +123,9 @@ flowchart TD
     E --> L2[Independent L2 policy]
 ```
 
-## 3. Configuration and authored sources
+<a name="3-configuration-and-authored-sources"></a>
+
+## ⚙️ 3. Configuration and authored sources
 
 `fx formal --setup` creates `formal.json` and source directories, preserving
 existing authored files. Repeating setup does not erase the accepted input
@@ -160,7 +205,9 @@ allocated to at least one group, so a group cannot silently drop a checker
 source. Shared harness, assumptions and headers must be explicitly listed in
 each group that needs them; groups do not infer environmental contracts. Files
 retain the canonical checker-before-bind ordering. Functional RTL, parameters,
-selected interface, clock/reset environment and filelist are unchanged. Inline
+selected interface, clock/reset environment and filelist are unchanged.
+
+Inline
 core obligations remain in the model. This is property-set decomposition on
 one real integrated DUT, not a local replacement, blackbox, abstract FIFO,
 or proof of equivalence. A solver may reduce unrelated property cones, but
@@ -173,7 +220,9 @@ budgets (cover-specific depth overrides group depth). Explicit CLI `--depth`
 and `--timeout` take precedence. `--scope ip` runs all planned IP targets;
 `--target ip_frontend` selects just that objective. A 192-step, 300-second cover budget is a search bound, not a reachability guarantee.
 
-## 4. CLI and lifecycle
+<a name="4-cli-and-lifecycle"></a>
+
+## 💻 4. CLI and lifecycle
 
 Select the project workspace in the shell or with `--ws PATH` for one command.
 The public workflow keeps configuration and proof execution separate:
@@ -217,7 +266,9 @@ Setup and validate operate on the whole authored source set. Do not pass an
 explicit interface, target, scope or mode to these actions. Existing CLI
 preferences may select later runs and views; `--isolated` prevents preference
 inheritance and persistence. The unfiltered interface scope is the supported
-IP interfaces or existing SoC tops. Generated CSR proof plans are IP-only and
+IP interfaces or existing SoC tops.
+
+Generated CSR proof plans are IP-only and
 do not support AXI Full. A SoC/AXI Full property job uses an authored `ip` scope
 and explicit harness or bind contract. An IP without CSR banks has no eligible
 CSR target under the generated L2 policy.
@@ -227,7 +278,9 @@ incomplete or failed proof execution returns 1; incompatible options return
 2. Read-only views remain readable even for failed proofs. Require eligibility
 when a result is intended as a gate, not simply as a historical report.
 
-## 5. Generated CSR obligations
+<a name="5-generated-csr-obligations"></a>
+
+## 📋 5. Generated CSR obligations
 
 FORMAL is L2 formal property verification (FPV): a single actual RTL DUT
 is checked against independent, specification-derived obligations. It is not
@@ -236,6 +289,7 @@ RegGen's pinned parser supplies flattened register offsets, field widths,
 reset values and access policies; it does not supply proof outcomes. RegGen
 boolean and integer reset representations are normalized to width-checked
 unsigned integer values before rendering; unspecified values remain `None`.
+
 Templates never interpret raw HJSON or infer reset values from the DUT. The task
 creates three proof objectives with separate native results:
 
@@ -250,6 +304,7 @@ full-word strobes. It derives expected field behavior from authored HJSON
 metadata, not a primitive's DUT `SwAccess` or `RESVAL` parameters. The
 one-step sampled properties check storage update and reset, including software
 versus hardware priority, without constructing a second implementation.
+
 Internal field and decoder observations are tied to the existing RegGen
 naming contract. The core supports RW, RO, WO, RW1C, R0W1C, RW1S, RW0C and
 RC for the supported register layout; external storage checks are limited to
@@ -260,7 +315,9 @@ invented. Per-access covers demonstrate that each legal operation is reachable.
 The transport harness selects a symbolic legal aligned full-word operation,
 holds one outstanding transaction and accepts responses immediately. Address
 and direction are derived from the same registered choice instead of being
-independent state. AXI-Lite AW and W are held independently and may start on
+independent state.
+
+AXI-Lite AW and W are held independently and may start on
 different cycles; TL-UL checks opcode/source/size. These are limited legal
 access properties, not full bus certification (no arbitrary outstanding
 concurrency, response backpressure, partial writes, or every illegal access).
@@ -280,12 +337,15 @@ access and hardware update inputs, including the registered aggregate for
 internal storage with software-writable fields. External storage (`hwext`)
 read-enable strobes (`hwre`) are checked against the decoded read transaction;
 this proves the register-core signal, not the downstream FIFO side effect.
+
 Windows, cross-clock fields, shadowing, regwen, MuBi, internal QE aggregates
 without software write-enable fields and unsupported field policies are rejected explicitly; no unverified policy is silently
 reported as proven. Do not equate this supported scope with complete CSR
 semantic coverage, proof of the DSP/Ethernet algorithm or CDC/RDC sign-off.
 
-## 6. Authored property semantics and elaboration
+<a name="6-authored-property-semantics-and-elaboration"></a>
+
+## ✍️ 6. Authored property semantics and elaboration
 
 Use named native SystemVerilog immediate `assert`, `assume`, `cover` and
 explicit bind files, or concurrent SVA actually supported by the frontend.
@@ -293,7 +353,9 @@ The complete checker and bind example in Section 8 demonstrates this contract.
 
 Authored FORMAL checkers use named native SystemVerilog properties, not OpenTitan assertion macros. There is
 no FORMAL macro activation, no `undef` of built-in macros and no change to
-production `prim_assert.sv` or vendored RTL. Validation rejects assertion macros in the authored FORMAL source set. Inline RTL macro
+production `prim_assert.sv` or vendored RTL. Validation rejects assertion macros in the authored FORMAL source set.
+
+Inline RTL macro
 obligations are inventoried and must not silently count as proven when the
 frontend disables them. The real backend, not a source translator, determines
 whether concurrent SVA is supported. Fixture temporal properties retain their
@@ -321,23 +383,29 @@ instance hierarchy, and is not a general vacuity theorem. The backend does
 not infer the expected number of instances of an arbitrary authored bind.
 A missing bind is not evidence that the asserted behavior is correct. A source declaration must resolve to an actual native obligation.
 
-## 7. Native backend, provenance and execution
+<a name="7-native-backend-provenance-and-execution"></a>
+
+## ⚙️ 7. Native backend, provenance and execution
 
 The backend uses the locked Yosys 0.69 / SBY 0.69 / Bitwuzla
 0.9.1, with GNU timeout as an outer guard. The Task chooses the strategy from
 the target and mode; there is no automatic engine fallback or CLI solver switch.
+
 Single-clock AXI-Lite bank transport `prove` uses `abc pdr` (unbounded safety);
 all other `prove`, all `bmc` and all `cover` use `smtbmc bitwuzla`. PDR is not
 used for multiclock jobs, BMC or cover. Depth is a requested SBY option for
 PDR, not a bounded-proof claim. PDR counterexample reconstruction explicitly
 uses `aigsmt bitwuzla` in the same SBY job; SBY otherwise defaults to Yices.
+
 Both `yosys-abc` and `yosys-witness` must be executable alongside the resolved
 Yosys installation. SBY receives their exact paths via `--abc` and `--witness`.
 The observed ABC version and witness help banner, paths and SHA-256 hashes are
 recorded; these are companions, not independently version-pinned tools. A
 missing companion or failed identification blocks PDR. A refutation must
 retain a reachable native trace; witness conversion errors are not PASS or
-FAILED properties. No undefined-bit replacement or other DUT rewriting
+FAILED properties.
+
+No undefined-bit replacement or other DUT rewriting
 is introduced. The native SBY timeout is the primary resource budget. Actual
 binary versions, hashes, native status database, source model, traces and
 logs are retained when produced. Full SVA, unbounded liveness, complete
@@ -349,7 +417,9 @@ Doctor remains responsible for reporting installation conformity. FORMAL
 checks observed executable versions and probes `help read_slang` before
 starting SBY. It tries the built-in frontend first and then `-m slang` if
 needed. An external plugin is not pinned by the current lock, so it is only
-usable in diagnostic mode. Missing tools, unknown pinned versions and an
+usable in diagnostic mode.
+
+Missing tools, unknown pinned versions and an
 unavailable frontend always prevent execution. Version mismatch prevents
 execution by default. To investigate a known non-pinned installation without
 changing the lock or upgrading tools, explicitly use:
@@ -422,7 +492,9 @@ separators or glob patterns are rejected rather than expanded. Both generated
 script inputs and the generated HDL are sealed with the attempt outputs. On native failure, `diagnostic.txt`
 also retains the available error excerpt from the native logs.
 
-## 8. Practical authored checker example
+<a name="8-practical-authored-checker-example"></a>
+
+## 🧪 8. Practical authored checker example
 
 This standalone IP demonstrates a safety assertion and a companion cover. It
 is a small proof-design exercise, not a claim that the complete FlexSoC
@@ -505,13 +577,17 @@ fx formal --summary --scope ip --itf reg_iface --mode all --require-eligible
 
 Inspect the property and cover status, hierarchy, source position and native
 witness. A conclusive run should establish the assertion and reach the stated
-cover; native execution is required to establish the actual outcome. For a
+cover; native execution is required to establish the actual outcome.
+
+For a
 negative control in a disposable copy, invert the output term in `Check_A`,
 validate the edited checker and run again. A meaningful negative result must
 contain a reachable counterexample, not just a compiler error. Restore the
 correct checker, validate again and produce fresh proof and cover results.
 
-## 9. Results, Evidence and eligibility
+<a name="9-results-evidence-and-eligibility"></a>
+
+## 📊 9. Results, Evidence and eligibility
 
 `PROVEN` requires a conclusive native prove PASS and an elaborated obligation.
 `FAILED` requires an actual reachable counterexample (not an induction trace).
@@ -527,6 +603,7 @@ JSON counts are property-attempt counts, not counts of unique authored labels.
 Native hierarchy, status, trace and source locations are retained. Results and
 accepted source Evidence are separate; historical attempts are kept, latest
 per mode is shown. Changed or tampered outputs must not qualify a current run.
+
 External RTL/RegGen/template/toolchain input hashes are checked by FORMAL views
 because generic Evidence is run-local. Jobs use exact input paths and hashes;
 replay requires the same source revision and tools, not a self-contained export.
@@ -544,17 +621,21 @@ identical prove/cover snapshots and current authored acceptance. The model
 snapshot includes the generated harness hash, top, clock mode, frontend and
 exact source/config/template/lock dependencies. Shared native tools must match;
 a PDR proof additionally records the ABC and witness companions while its
-SMT cover does not consume those executables. Both attempts must be current and use the exact
+SMT cover does not consume those executables.
+
+Both attempts must be current and use the exact
 strategy assigned to the objective. Their distinct engine provenance is not a
 reason to reject otherwise identical model snapshots. IP assertions
 additionally require their named companion reachability witnesses. Missing
 planned targets appear in the acceptance view, not as implicit successes.
+
 Records without the required provenance cannot satisfy the gate.
 The gate checks the selected scope only. L2 consumes `--scope csr` prove/cover
 for every selected interface; use `--scope all --itf all` only to inspect the
 full optional inventory. IP attempts are not included in L2 or required to
 pass. Authored source acceptance still covers the complete FORMAL source set;
 changes to those inputs conservatively invalidate existing proof Evidence.
+
 Neither a bounded PASS nor an accepted source file substitutes for a proof.
 This is a technical input to the independent scoped L2 policy. See [Qualification](12_trace_qualification_release_and_reporting.md#qualification). Native backend error excerpts are exposed in the result and detailed CLI view; original logs remain authoritative.
 
@@ -572,7 +653,9 @@ native property source locations, companion cover status, trace paths,
 assumptions and the attempt directory. Missing native locations are shown
 as unavailable, not fabricated. JSON retains full native details.
 
-## 10. Troubleshooting and limitations
+<a name="10-troubleshooting-and-limitations"></a>
+
+## 🩺 10. Troubleshooting and limitations
 
 | Observation | Engineering action |
 |---|---|
@@ -591,7 +674,9 @@ clock and environment assumptions and on the supported frontend semantics.
 A multiclock logical model does not model analog metastability, and a legal
 CSR transaction proof does not establish physical setup/hold closure.
 
-## 11. References
+<a name="11-references"></a>
+
+## 🔗 11. References
 
 These upstream descriptions supplement the installed toolchain lock and the
 actual generated proof artifacts; they do not extend the qualified scope.
@@ -601,3 +686,12 @@ actual generated proof artifacts; they do not extend the qualified scope.
 - [Companion cover and vacuity methodology](https://yosyshq.readthedocs.io/projects/ap120/en/latest/).
 - [Bitwuzla SMT solver documentation](https://bitwuzla.github.io/docs/index.html).
 - [Berkeley ABC](https://github.com/berkeley-abc/abc).
+
+---
+
+## 🎓 Check your understanding
+
+1. What is the difference between a bounded PASS and a proof?
+2. How can an over-restrictive assumption make a property result misleading?
+
+**➡️ Continue:** [Next reference chapter](08_technology_and_synthesis.md).
