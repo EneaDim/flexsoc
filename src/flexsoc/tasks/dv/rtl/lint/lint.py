@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
+from flexsoc.tasks.config.context import Workspace
 from flexsoc.executors.process import ExecutionContext
 from flexsoc.executors.command_log import append_external
 from flexsoc.tasks.base import InternalTask
@@ -360,7 +361,7 @@ class LintRecords:
             raise ValueError("priority must be P0, P1, P2, P3, all or a comma-separated list")
         project = req.project_root.resolve()
         run = req.workspace.expanduser().resolve()
-        settings = run / ".flexsoc/settings.json"
+        settings = Workspace(run).metadata / "settings.json"
         if settings.is_symlink() or not settings.is_file():
             raise FileNotFoundError(f"run configuration missing: {settings}")
         self.top = json.loads(settings.read_text(encoding="utf-8"))["name"]
@@ -435,7 +436,21 @@ class LintTask(InternalTask[LintResult]):
             for bus, filelist, closure in closures:
                 self.produce(run, project, bus, run / "dv/rtl/lint" / bus,
                              tools, filelist, closure, records.top)
-        return records.inspect(selection)
+        result = records.inspect(selection)
+        if self.request.action == "validate" and all(row["status"] in {"PASS", "NOT_RUN"}
+                                                     for row in result.records):
+            store = EvidenceStore(result.root)
+            stages = [f"dv/rtl/lint/{row['interface']}/{row['tool']}" for row in result.records
+                      if row["status"] == "PASS"]
+            # Historical aggregate results remain readable, but must be
+            # produced in the current format before they can be renewed.
+            for stage in stages:
+                entry = store.inspect_one(stage)
+                if (entry.state, entry.freshness, entry.integrity) != ("RECORDED", "CLEAN", "VERIFIED"):
+                    raise ValueError(f"{stage}: rerun lint to record current tool Evidence")
+            for stage in stages:
+                store.revalidate_record(stage)
+        return result
 
     def produce(self, run, project, bus, directory, selected_tools, filelist, closure, top):
         """Publish independent tool records after checking the source snapshot."""

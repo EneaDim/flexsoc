@@ -27,9 +27,6 @@ def evidence_state(freshness: str, integrity: str, *, present: bool = True) -> s
     return "CLEAN"
 
 
-STAGES = ("config", "spec", "design/model", "design/rtl", "dv/model")
-
-
 @dataclass(frozen=True, slots=True)
 class EvidenceEntry:
     """Describe one stage record and its observed freshness and integrity."""
@@ -87,11 +84,36 @@ class EvidenceStore:
         self.write(seal, (hashlib.sha256(content).hexdigest() + "\n").encode())
         return self.inspect_one(stage)
 
+    def revalidate_record(self, stage: str) -> EvidenceEntry:
+        """Renew a verified production seal without accepting changed results.
+
+        Domain readers must first validate their live upstream dependencies.
+        Preserve the exact recorded bytes: computing replacement hashes for
+        edited generated artifacts would falsely certify unexecuted analysis.
+        """
+        entry = self.inspect_one(stage)
+        if (entry.state, entry.freshness, entry.integrity) != ("RECORDED", "CLEAN", "VERIFIED"):
+            raise ValueError(f"{stage}: recorded Evidence is not current; rerun the producer")
+        path = self.stage_path(stage)
+        seal = path.with_suffix(".sha256")
+        content = path.read_bytes()
+        expected = {"state": entry.state, "inputs": entry.inputs, "outputs": entry.outputs}
+        digest = hashlib.sha256(content).hexdigest()
+        if (json.loads(content, object_pairs_hook=self.unique_object) != expected
+                or seal.read_text(encoding="ascii").strip() != digest):
+            raise ValueError(f"{stage}: Evidence changed during validation")
+        self.write(path, content)
+        self.write(seal, (digest + "\n").encode())
+        refreshed = self.inspect_one(stage)
+        if (refreshed.freshness, refreshed.integrity) != ("CLEAN", "VERIFIED"):
+            raise ValueError(f"{stage}: files changed during validation")
+        return refreshed
+
     def inspect(self) -> tuple[EvidenceEntry, ...]:
-        """Inspect known and recorded stages without creating or changing files."""
-        if self.directory.is_symlink() or self.run_dir.joinpath(".flexsoc").is_symlink():
+        """Inspect discovered records and seals without creating or changing files."""
+        if self.directory.is_symlink() or self.workspace.metadata.is_symlink():
             raise ValueError(f"unsafe evidence directory: {self.directory}")
-        names = set(STAGES)
+        names: set[str] = set()
         if self.directory.exists():
             for path in self.directory.rglob("evidence.json"):
                 names.add(path.parent.relative_to(self.directory).as_posix())
@@ -149,7 +171,16 @@ class EvidenceStore:
                 if current != digest:
                     changes[name] = current
             # Existing hashes cannot detect newly added authored sources.
-            for source in authored_inventory(self.run_dir, stage, data["state"]):
+            inventory = authored_inventory(self.run_dir, stage, data["state"])
+            # A portable replay records the full Model Test input/output closure.
+            # Detect newly added Model sources as well as changed recorded bytes,
+            # without imposing a Model prerequisite on unrelated RTL tests.
+            model_record = (self.directory / "dv/model/evidence.json").relative_to(self.run_dir).as_posix()
+            if (stage != "dv/model" and model_record in data["inputs"]
+                    and any(name.startswith("dv/model/results/") and "/vectors/" in name
+                            for name in data["inputs"])):
+                inventory += authored_inventory(self.run_dir, "dv/model", "RECORDED")
+            for source in inventory:
                 name = source.relative_to(self.run_dir).as_posix()
                 if name not in data["inputs"] and name not in data["outputs"]:
                     changes[name] = None

@@ -5,10 +5,13 @@ import json
 import sys
 from pathlib import Path
 
+from flexsoc.tasks.config.context import repository_root
+
 import click
 
 from flexsoc.api.design.rtl.sdc.api import SdcAPI
-from flexsoc.interfaces.cli.help import FlowHelpCommand
+from flexsoc.interfaces.cli.review import ReviewCommand
+from flexsoc.interfaces.cli.help import workflow_help
 from flexsoc.interfaces.cli.output import render_table
 from flexsoc.tasks.design.rtl.sdc import SdcRequest
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
@@ -33,10 +36,15 @@ class SdcCLI:
             return exc.exit_code
 
 
-@click.command(cls=FlowHelpCommand, context_settings={"help_option_names": ["-h", "--help"]},
-               help="Generate per-interface SDC from a clean Graph; accept user edits through Evidence.")
+@click.command(cls=ReviewCommand, review_stage="sdc", context_settings={"help_option_names": ["-h", "--help"]},
+               help=workflow_help(
+                   'Generate per-interface SDC from a clean Graph; accept user edits through Evidence.',
+                   'RUN → REVIEW/EDIT → VALIDATE → SHOW / REPORT.',
+                   'fx sdc --run --itf tlul\nfx sdc --validate --itf tlul\nfx sdc --view --itf tlul',
+                   'RUN/design/rtl/interfaces/<itf>/sdc/: <top>.sdc, results/summary.json.',
+                   'Requires current Graph and Config. Review clock, reset and I/O intent before acceptance; no implicit STA.'))
 @click.option("--ws", type=click.Path(path_type=Path), help="Run directory; defaults to selected run.")
-@click.option("--project-root", type=click.Path(path_type=Path), default=Path.cwd,
+@click.option("--project-root", type=click.Path(path_type=Path), default=repository_root,
               help="Repository root containing RTL dependencies.")
 @click.option("--validate", is_flag=True, help="Accept the current generated/edited SDC through Evidence.")
 @click.option("--run", "produce", is_flag=True, help="Generate SDC from the existing Graph and Config; save report.")

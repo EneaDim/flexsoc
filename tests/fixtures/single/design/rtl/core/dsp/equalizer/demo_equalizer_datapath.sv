@@ -36,16 +36,26 @@ module demo_equalizer_datapath #(
   output logic [31:0] clips_o
 );
   import demo_fixed_pkg::wide_t;
-  import demo_fixed_pkg::rne;
+  import demo_fixed_pkg::rne_right;
   import demo_fixed_pkg::sat;
 
-  int unsigned index_q;
+  // The legal tap count is 1..8. Keep the tap selector as narrow as the
+  // elaborated array, while retaining the full-width FPV observation port.
+  localparam int IndexWidth = (NumTaps > 1) ? $clog2(NumTaps) : 1;
+  typedef logic [IndexWidth-1:0] tap_index_t;
+  tap_index_t index_q;
   logic enable_q, adapt_q;
   logic [3:0] step_q, loop_q, power_shift_q;
   logic [31:0] target_q, threshold_q;
   logic signed [15:0] delay_q[NumTaps];
   logic signed [17:0] tap_q[NumTaps];
   logic signed [39:0] gradient_q[NumTaps];
+  // Prefetch the selected tap operands alongside the index update. The
+  // arithmetic stage no longer traverses the array read muxes in the same cycle.
+  logic signed [15:0] selected_delay_q;
+  logic signed [17:0] selected_tap_q;
+  logic signed [39:0] selected_gradient_q;
+  tap_index_t next_index;
   logic signed [39:0] acc_q;
   logic signed [31:0] power_q, energy_q;
   logic signed [16:0] error_q;
@@ -56,8 +66,33 @@ module demo_equalizer_datapath #(
   logic signed [15:0] result_d;
   assign enabled_o = enable_q;
   assign adapt_ready_o = adapt_q && power_next >= wide_t'({1'b0, threshold_q});
-  assign last_tap_o = index_q == NumTaps - 1;
-  assign index_o = index_q;
+  assign last_tap_o = index_q == tap_index_t'(NumTaps - 1);
+  assign index_o = 32'(index_q);
+  assign next_index = last_tap_o ? '0 : index_q + 1'b1;
+
+  // A new sample shifts the delay line at this same edge; use the incoming
+  // sample for tap zero instead of the old delay_q[0]. At the final FIR tap,
+  // prefetch tap zero for the upcoming gradient pass. During that pass each
+  // next tap is read before it is modified. No extra controller cycles.
+  always_ff @(posedge clk_i or negedge rst_ni) begin
+    if (!rst_ni) begin
+      selected_delay_q <= '0;
+      selected_tap_q <= 18'sd65536;
+      selected_gradient_q <= '0;
+    end else if (commit_i && !busy_i) begin
+      selected_delay_q <= '0;
+      selected_tap_q <= taps_i[0];
+      selected_gradient_q <= '0;
+    end else if (sample_fire_i) begin
+      selected_delay_q <= sample_i;
+      selected_tap_q <= tap_q[0];
+      selected_gradient_q <= gradient_q[0];
+    end else if (fir_i || (gradient_i && !last_tap_o)) begin
+      selected_delay_q <= delay_q[next_index];
+      selected_tap_q <= tap_q[next_index];
+      selected_gradient_q <= gradient_q[next_index];
+    end
+  end
 
   ///////////////////////
   // Shared multiplier //
@@ -70,8 +105,8 @@ module demo_equalizer_datapath #(
     mul_b = '0;
     unique case (1'b1)
       fir_i: begin
-        mul_a = 18'(tap_q[index_q]);
-        mul_b = 32'(delay_q[index_q]);
+        mul_a = 18'(selected_tap_q);
+        mul_b = 32'(selected_delay_q);
       end
       power_i: begin
         mul_a = 18'(delay_q[0]);
@@ -87,7 +122,7 @@ module demo_equalizer_datapath #(
       end
       gradient_i: begin
         mul_a = 18'(error_q);
-        mul_b = 32'(delay_q[index_q]);
+        mul_b = 32'(selected_delay_q);
       end
       default: begin
       end
@@ -103,14 +138,14 @@ module demo_equalizer_datapath #(
 
   // FIR products have 31 fractional bits; quantization removes 16 bits.
   assign acc_next = wide_t'(acc_q) + mul;
-  assign rounded = rne(acc_next, 16);
+  assign rounded = rne_right(acc_next, 6'd16);
 
   // Input power and gradient states both use 30 fractional bits. The two
   // IIR gains are powers of two, so no additional multipliers are needed.
-  assign power_next = wide_t'(power_q) + rne(mul - wide_t'(power_q), int'(power_shift_q));
-  assign gradient_next = wide_t'(gradient_q[index_q]) +
-                         rne(mul - wide_t'(gradient_q[index_q]), int'(loop_q));
-  assign candidate = wide_t'(tap_q[index_q]) + rne(gradient_next, 14 + int'(step_q));
+  assign power_next = wide_t'(power_q) + rne_right(mul - wide_t'(power_q), {2'b0, power_shift_q});
+  assign gradient_next = wide_t'(selected_gradient_q) +
+                         rne_right(mul - wide_t'(selected_gradient_q), {2'b0, loop_q});
+  assign candidate = wide_t'(selected_tap_q) + rne_right(gradient_next, 6'd14 + {2'b0, step_q});
 
   //////////////////
   // Output stage //
@@ -159,7 +194,7 @@ module demo_equalizer_datapath #(
 
   always_ff @(posedge clk_i or negedge rst_ni) begin
     if (!rst_ni) begin
-      index_q   <= 0;
+      index_q   <= '0;
       acc_q     <= '0;
       power_q   <= '0;
       energy_q  <= '0;
@@ -173,7 +208,7 @@ module demo_equalizer_datapath #(
         tap_q[k]      <= (k == 0) ? 18'sd65536 : 18'sd0;
       end
     end else if (commit_i && !busy_i) begin
-      index_q   <= 0;
+      index_q   <= '0;
       acc_q     <= '0;
       power_q   <= '0;
       energy_q  <= '0;
@@ -196,7 +231,7 @@ module demo_equalizer_datapath #(
           delay_q[0] <= sample_i;
           samples_o  <= samples_o + 1'b1;
           acc_q      <= '0;
-          index_q    <= 0;
+          index_q    <= '0;
         end
         fir_i: begin
           acc_q <= 40'(acc_next);
@@ -204,14 +239,14 @@ module demo_equalizer_datapath #(
             if (rounded != sat(rounded, 16)) begin
               clips_o <= clips_o + 1'b1;
             end
-            index_q <= 0;
+            index_q <= '0;
           end else begin
-            index_q <= index_q + 1;
+            index_q <= index_q + 1'b1;
           end
         end
         power_i:  power_q <= 32'(power_next);
         energy_i: energy_q <= 32'(mul);
-        error_i:  error_q <= 17'(rne(mul, 30));
+        error_i:  error_q <= 17'(rne_right(mul, 6'd30));
         gradient_i: begin
           // A complete pass updates every tap before returning to Idle.
           gradient_q[index_q] <= 40'(gradient_next);
@@ -221,9 +256,9 @@ module demo_equalizer_datapath #(
           end
           if (last_tap_o) begin
             updates_o <= updates_o + 1'b1;
-            index_q   <= 0;
+            index_q   <= '0;
           end else begin
-            index_q <= index_q + 1;
+            index_q <= index_q + 1'b1;
           end
         end
         default: begin

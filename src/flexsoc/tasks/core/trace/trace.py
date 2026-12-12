@@ -39,6 +39,15 @@ class TraceResult:
     scenarios: dict | None = None
     issues: tuple[str, ...] = ()
 
+    @property
+    def scoped_rows(self) -> tuple[dict, ...]:
+        """Select public allocation rows without changing the full audit inventory."""
+        if self.level == "L1":
+            return tuple({key: value for key, value in row.items() if key != "rtl_tests"}
+                         for row in self.rows if row["level"] == "L1")
+        return tuple(row for row in self.rows if row["level"] == "L2" or
+                     (row["level"] == "L1" and row["rtl_tests"]))
+
 
 class Trace:
     """Correlate authored allocations and actual sealed test results."""
@@ -51,7 +60,7 @@ class Trace:
                 request.level == "L2" and request.interface not in ("reg_iface", "tlul", "axi_lite") or
                 request.level not in ("L1", "L2")):
             raise ValueError("L1 is common; L2 requires one explicit CSR interface")
-        self.path = self.run_dir / ".flexsoc" / "trace" / "summary.json"
+        self.path = Workspace(self.run_dir).metadata / "trace" / "summary.json"
         if request.level == "L2":
             self.path = self.path.parent / "L2" / request.interface / "summary.json"
         if any(path.is_symlink() for path in (self.path, *self.path.parents)

@@ -4,13 +4,14 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from flexsoc.tasks.config.context import Workspace
 from flexsoc.tasks.design.soc.composition import Composition, read_hjson, safe_path
 from flexsoc.tasks.design.soc.interconnect.topology import Topology
 
 
 def scaffold_context(run: Path, *, required: bool = True) -> dict:
     """Return optional authored endpoint context without generating RTL or accepting inputs."""
-    settings = run / ".flexsoc/settings.json"
+    settings = Workspace(run).metadata / "settings.json"
     if not settings.is_file():
         return {}
     values = json.loads(safe_path(settings).read_text(encoding="utf-8"))
@@ -52,7 +53,7 @@ def verification_context(composition: Composition, topology: Topology, settings:
 
 def model_inputs(run: Path) -> tuple[Path, ...]:
     """Track authored composition and imported model bytes independently of RTL evidence."""
-    settings = run / ".flexsoc/settings.json"
+    settings = Workspace(run).metadata / "settings.json"
     if not settings.is_file():
         return ()
     values = json.loads(safe_path(settings).read_text(encoding="utf-8"))

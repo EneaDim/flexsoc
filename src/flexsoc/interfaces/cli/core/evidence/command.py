@@ -53,7 +53,7 @@ QUICK START
 
 \b
 FILES / RESULTS
-  Records: RUN/.flexsoc/evidence/<stage>/evidence.json and evidence.sha256 seal.
+  Records: RUN/.fx/evidence/<stage>/evidence.json and evidence.sha256 seal.
   CLEAN means matching fingerprints, not technical PASS.
   STALE means changed, missing or newly discovered files.
   INVALID means an unsafe, malformed or unverified record; --show explains why.
@@ -61,10 +61,11 @@ FILES / RESULTS
 
 \b
 LIMITATIONS / PREREQUISITES
-  Missing stage records are normal and do not block other stages.
+  Only discovered records and seals are listed; an unstarted stage is not listed.
+  Missing required records are diagnosed by the owning stage or Qualification.
   No automatic acceptance, tool execution or upstream stage invocation.
 """)
-@click.option("--ws", type=click.Path(path_type=Path), help="Run directory (overrides FLEXSOC_WS for this command).")
+@click.option("--ws", type=click.Path(path_type=Path), help="Workspace directory (overrides automatic selection).")
 @click.option("--summary", is_flag=True, help="Read grouped evidence counts and every non-clean record (default).")
 @click.option("--show", is_flag=True, help="Read fingerprints, changed files and invalid-record reasons.")
 @click.option("--json", "as_json", is_flag=True, help="Emit one uncolored JSON document.")

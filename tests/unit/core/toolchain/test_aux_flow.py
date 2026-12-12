@@ -25,7 +25,7 @@ def test_doctor_probes_installed_toolchain_without_writing(tmp_path):
             assert not tool["executable"]
         elif tool["executable"]:
             assert Path(tool["executable"]).exists()
-    assert not (tmp_path / ".flexsoc").exists()
+    assert not (tmp_path / ".fx").exists()
 
 
 def test_doctor_ref_only_lock_cannot_claim_unverified_revision(tmp_path):
@@ -55,7 +55,7 @@ def test_vendor_rejects_invalid_identifier_and_existing_destination(tmp_path):
     directory.mkdir()
     (directory / "demo.vendor.hjson").write_text("{}", encoding="utf-8")
     (directory / "demo.lock.hjson").write_text("{}", encoding="utf-8")
-    importer = tmp_path / "src/util/vendor.py"
+    importer = tmp_path / "vendor/opentitan_vendor/util/vendor.py"
     importer.parent.mkdir(parents=True)
     importer.write_text("", encoding="utf-8")
     (directory / "demo").mkdir()

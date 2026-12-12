@@ -11,4 +11,4 @@ Authored reference inputs for the tl-ul processorless uart system profile.
 ## Workflow
 
 Select `tlul`; run the SoC lifecycle and the UART system E2E scenario.
-See the [shared fixture contract](../README.md) and [SoC guide](../../../../docs/soc/README.md).
+See the [shared fixture contract](../README.md) and [SoC guide](../../../../docs/reference/13_soc_integration.md).

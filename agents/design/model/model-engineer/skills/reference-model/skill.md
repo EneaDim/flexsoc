@@ -4,7 +4,7 @@ description: Author an independent, reproducible functional or numerical IP/SoC 
 ---
 
 Read the [profile](../../profile.md), [knowledge](../../kb/knowledge.md) and
-[Model guide](../../../../../../docs/design/model/readme.md).
+[Model guide](../../../../../../docs/reference/03_model_and_model_tests.md).
 
 1. Inspect the active workspace with `fx model --show`; read available reviewed
    TDS and requirements. Missing Spec does not block authoring. State the

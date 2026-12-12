@@ -49,6 +49,9 @@ jobs:
             cd /workspace
             uv sync --locked
             fx doctor --show
+            for dependency in opentitan_reggen lowrisc_ip lowrisc_ibex pulp_common_cells pulp_axi pulp_register_interface; do
+              fx vendor --fetch "$dependency"
+            done
             python -m pytest -v -rs --require-eda --basetemp=/tmp/flexsoc-tests -- "tests/$SUITE"
           ' 2>&1 | tee regression.log
       - name: Upload regression log

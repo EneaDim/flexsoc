@@ -1,434 +1,571 @@
 # FlexSoC — Coding Agent Contract
 
-This is the **permanent, stage-independent contract** for work on FlexSoC.
-It defines **how to plan, design, implement, test, document, and deliver** a
-change, not which stage is currently under development. Do not record patch
-numbers, temporary failures, stage-completion claims, or personal workspace
-paths here. Those belong in the current task plan, stage documentation, and
-release notes.
+## 1. Scope and Engineering Context
 
-The active checkout, approved stage design, and actual tool interfaces are the
-sources of truth for implemented behavior. Never invent commands, file paths,
-features, or test results.
+Act as a Principal ASIC Design and Verification Engineer, EDA Software Architect, and senior Python developer.
 
-## 1. Engineering principles
+FlexSoC is a modular framework for ASIC IP design, verification, qualification, and implementation.
 
-- **Simple, modular, readable, object-oriented Python.** One responsibility per
-  component; one obvious execution path for each user action.
-- **No overengineering, overkill, or overcoding.** Do not add wrapper chains,
-  decorative classes, trivial one-line helpers, generic lifecycle frameworks,
-  factories, registries, per-stage Executors, redundant manifests, speculative
-  HPC infrastructure, or parallel implementations.
-- **Deep refactoring is allowed.** Redesign a stage from its approved contract
-  rather than copying the existing implementation. Remove real complexity,
-  not just move lines into other modules. Keep active consumers working during
-  migration; remove obsolete code only after its callers are migrated.
-- **No new legacy.** Do not create compatibility adapters or fallback paths for
-  obsolete behavior. Never treat archived code as the design specification.
-- **Stage autonomy first.** Depend only on technical inputs actually consumed.
-  Missing optional upstream stages or traceability links do not block a
-  standalone operation unless an explicit policy requires them.
-- **No hidden work.** A command does not silently set up, validate, execute,
-  install, download, repair, migrate, or clean another part of the workflow.
-- Develop independent IP flows unless the user explicitly requests system/SoC
-  orchestration.
+This document defines the permanent project-specific engineering and architectural contract, independently of individual stages, workstreams, and development tasks.
 
-### Active code and historical material
+### Companion instructions
 
-Inspect only the active files needed for the change. By default **do not read,
-copy, import, or execute** `tests/old_tests/`, `docs/old/`, `old_backend`, archived
-implementations, or historical patches. Investigate them only on explicit user
-request or when a concrete active-call-site migration requires it; explain why.
-Do not delete historical material or active functionality without confirming
-its replacement and the user's approval.
+- `.cursor/rules/python-engineering.mdc`: general Python engineering principles and development methodology.
+- `.cursor/skills/incremental-patch-workflow/SKILL.md`: optional delivery workflow for isolated agent workspaces.
 
-## 2. Mandatory plan before implementation
+Read and follow the general Python engineering guidelines even when working outside Cursor.
 
-**One stage at a time, reviewed vertically from CLI to Result.** Before changing
-production code, prepare a **single concise stage plan** and discuss material
-design decisions with the user. For a new stage or deep redesign, obtain design
-agreement before implementation. Do not begin by translating old classes into
-new classes with the same responsibilities.
+Apply the incremental patch workflow only when explicitly requested and working in a workspace separate from the target repository. Otherwise, work directly on the active repository.
 
-The plan **must cover all of these areas**, even when the conclusion is
-"no change required":
+Communicate with the user in Italian. Write code, identifiers, comments, docstrings, tests, documentation, and help messages in English.
 
-| Plan area | Questions to answer |
+## 2. Sources of Truth
+
+Before implementing changes, inspect:
+
+- `AGENTS.md`
+- `README.md`
+- Architecture overview in `docs/02_architecture.md`, lifecycle and stage contracts in `docs/reference/`, and contributor internals in `docs/development/`.
+- Relevant stage documentation.
+- Test documentation and active test infrastructure.
+- Active source code and public interfaces.
+- `pyproject.toml` and existing toolchain configuration.
+
+The active checkout, approved stage design, and actual tool interfaces are the sources of truth.
+
+Do not assume historical documentation, previous discussions, or archived implementations describe the current system.
+
+Do not read, copy, import, or execute archived implementations, `old_backend`, `docs/old/`, `tests/old_tests/`, or historical patches unless explicitly required for an approved migration.
+
+Never invent paths, commands, CLI options, APIs, tool capabilities, or verification results.
+
+## 3. Project Engineering Principles
+
+In addition to the general Python engineering guidelines:
+
+- Develop independent, autonomous IP workflows.
+- Keep stage responsibilities and technical dependencies explicit.
+- Maintain one obvious execution path for each public operation.
+- Reuse shared infrastructure without duplicating responsibilities.
+- Depend only on technical inputs actually consumed by the stage.
+- Do not require unrelated upstream stages unless technically necessary.
+- Do not introduce new legacy implementations or speculative compatibility mechanisms.
+- Do not introduce stage-specific Executors, speculative HPC infrastructure, or unnecessary SoC orchestration.
+- Do not silently execute, validate, repair, migrate, or configure another stage.
+
+Write readable code and tests with explicit intent, configuration, stimulus,
+expected results and checks. Comment non-obvious engineering decisions,
+units, assumptions and invariants rather than repeating syntax. Keep domain
+helpers focused; do not hide complete scenarios behind generic builders.
+
+Deep refactoring is encouraged when it removes real architectural complexity and preserves approved contracts.
+
+Do not preserve unnecessary abstractions merely because they already exist.
+
+## 4. Architecture
+
+The required high-level architecture is:
+
+    CLI → API → Executor → Task → Result → CLI rendering
+
+Conceptual execution path:
+
+    CLI
+      → StageAPI.execute(request)
+      → LocalExecutor.execute(StageTask(request))
+      → StageTask.run()
+      → StageResult
+      → CLI rendering
+
+This is an architectural contract, not a requirement to introduce methods or wrappers with these exact names.
+
+Use the shortest execution path consistent with the active implementation.
+
+### CLI — `src/flexsoc/interfaces/cli/`
+
+Owns:
+
+- Click commands, arguments, and options.
+- Action selection and conflicting option detection.
+- Construction of typed Requests.
+- One invocation of the public API.
+- Human-readable and JSON rendering.
+- Exit-code handling and help.
+
+Must not contain technical algorithms, native tool execution, Evidence implementation, stage-owned persistence, or duplicated Task logic.
+
+### API — `src/flexsoc/api/`
+
+Owns:
+
+- Small, typed public interfaces.
+- Request construction or forwarding.
+- Task selection and construction.
+- Exactly one Executor invocation per public operation.
+- Structured Result return.
+
+Must not contain rendering, technical algorithms, or duplicated stage logic.
+
+### Executor — `src/flexsoc/executors/`
+
+Owns the execution of the requested Task.
+
+- Reuse the existing LocalExecutor.
+- Remain independent of individual stages.
+- Execute the requested Task once.
+- Preserve actual execution observations and diagnostics.
+- Do not import CLI or Rich.
+- Do not introduce nested or stage-specific execution mechanisms.
+
+### Task — `src/flexsoc/tasks/`
+
+Owns the technical behavior of its stage:
+
+- Input resolution and prerequisites.
+- Technical validation.
+- Evidence interaction.
+- External tool execution.
+- Technical algorithms and artifact generation.
+- Diagnostics.
+- Result construction.
+- Stage-owned persistence.
+
+A Task must not perform terminal rendering, invoke another Executor, or silently execute another stage.
+
+### Request
+
+Contains typed operation parameters, workspace context, options, and required inputs.
+
+Constructors must not perform technical execution or unexpected I/O.
+
+### Result
+
+Contains actual operation outcomes, technical status, generated artifact paths, diagnostics, tool status, and Evidence information when applicable.
+
+Provide stable serialization when required by public consumers.
+
+Results must not contain terminal rendering or fabricated success.
+
+### Shared infrastructure
+
+Keep Config, Layout, Evidence, Traceability, execution infrastructure, and common rendering responsibilities centralized in their established components.
+
+Do not introduce parallel implementations.
+
+## 5. Stage Design and Lifecycle
+
+### Stage organization
+
+Prefer coherent Request, Result, and Task definitions for each concrete stage.
+
+Organize Task methods approximately in this order:
+
+1. `setup()`
+2. `validate()`
+3. `run()`
+4. `summary()`
+5. `show()`
+6. Named technical producers.
+
+Examples of technical producers:
+
+- `generate_graph()`
+- `execute_analysis()`
+- `execute_tests()`
+- `generate_constraints()`
+
+Only implement supported operations. Do not introduce empty methods or forwarding wrappers to satisfy this organization.
+
+Keep producers readable from top to bottom:
+
+    Prerequisites
+      → Evidence checks
+      → Technical execution
+      → Diagnostics and outputs
+      → Result and provenance
+
+### Lifecycle contract
+
+The conceptual workflow is:
+
+    Setup → User Edit → Validate → Run
+        → Validate Generated Outputs → Summary / Show
+
+Expose only operations meaningful for the stage.
+
+| Operation | Responsibility |
 |---|---|
-| **Stage design** | Purpose, ownership, operations, inputs, outputs, required and optional dependencies, authored versus generated files |
-| **CLI** | Public commands and flags, conflicting options, `-h` sections, terminal/JSON rendering, exit-code semantics |
-| **API** | Request and Result types, public call, exactly one Executor invocation, errors |
-| **Executor** | Existing execution path and boundaries; no stage-specific logic or new layer unless justified |
-| **Task** | Methods, operation dispatcher, technical producers, Evidence checks, persistence, readable control flow |
-| **Evidence / Traceability** | Which owned inputs or outputs are accepted, when hashes are checked, downstream freshness, optional links |
-| **Unit tests** | New and regression cases for each supported action, errors, state changes, read-only guarantees |
-| **Integration tests** | Real public CLI/API/Executor/Task/Result path, actual file effects and tool prerequisites |
-| **E2E extension** | Where the stage fits in existing progressive flows, real commands and executables, observable acceptance criteria |
-| **Documentation** | Stage guide, architecture/lifecycle guide if affected, help examples, test documentation |
-| **Release** | Exact baseline, scope of changes, patch verification, WSL commands, commit and rollback |
+| `setup()` | Create owned editable templates and preserve user edits. |
+| `validate()` | Validate and explicitly accept stage-owned authored inputs or generated artifacts. |
+| `run()` | Dispatch the requested operation to its implementation. |
+| Technical producer | Execute the requested technical operation and construct its Result. |
+| `summary()` | Read existing Results and Evidence and provide an overview. |
+| `show()` | Read existing Results and Evidence for detailed inspection. |
 
-For the stage, write a compact operation matrix: **action → required inputs →
-side effects → Result → Evidence → errors → tests**. Explicitly mark actions
-that are not applicable. Plan tests from the **approved behavior**, not from
-private implementation details or historical assertions.
+Distinguish Task `run()`, invoked by the Executor, from the CLI `--run` action, which requests technical production.
 
-**Execution order:**
+### Explicit operation semantics
 
-1. Inspect the supplied baseline and current active stage.
-2. Agree on stage behavior, ownership, and public interface.
-3. Plan Unit, Integration, and E2E coverage, including real-tool prerequisites.
-4. Implement and simplify **Task / Request / Result**, then API / Executor
-   integration, then CLI / rendering, without mixing ownership.
-5. Add and run relevant tests; extend progressive E2E without fabricating tool
-   outcomes. Investigate failures rather than weakening assertions.
-6. Update help and living documentation in the same change.
-7. Replay the incremental patch on a clean baseline, verify hashes and
-   rollback, then deliver complete WSL instructions.
+- Setup must not execute technical producers.
+- Validation must not silently regenerate or repair artifacts.
+- Technical execution checks required accepted inputs without implicitly accepting modifications.
+- Technical execution runs only the requested producer.
+- Read-only operations must not write logs, accept files, regenerate artifacts, update Evidence, or modify persistent state.
+- Optional upstream information must not become an artificial prerequisite.
 
-Do not declare the stage done on the strength of Unit tests alone when its
-contract requires an external producer or full workflow verification.
+## 6. Evidence, Traceability, and Results
 
-## 3. Required high-level architecture
+Use the existing shared Evidence infrastructure for artifact acceptance, SHA-256 verification, seals, and dependency freshness.
 
-**CLI → API → Executor → Task → Result → CLI rendering**
+Do not implement stage-specific hashing or acceptance mechanisms.
 
-The normal call is:
+Keep these dimensions independent:
 
-`CLI → StageAPI.execute(request) → LocalExecutor.execute(StageTask(request)) → StageTask.run() → StageResult → CLI.render()`
-
-This is an architectural description, **not** a requirement to add wrapper
-methods with these exact names. Match the active public API and use the
-shortest clear call chain.
-
-| Component | Owns | Never put here |
-|---|---|---|
-| **CLI** (`interfaces/cli/`) | Click arguments, option validation, `-h`, calling the API once, errors/exit codes, Rich/JSON rendering | Technical algorithms, SHA-256, subprocesses, producers, persistence |
-| **API** (`api/`) | Typed public entry point, Request forwarding, one Executor invocation, Result return | Reimplementation of Task actions, renderer, additional facades |
-| **Executor** (`executors/`) | Execute the requested Task once; currently local, future execution policy when actually needed | Knowledge of individual stages, implicit upstream calls |
-| **Task** (`tasks/`) | Owned inputs, validation, real producer, Result construction and persistence | CLI rendering, invoking an Executor, running other stages silently |
-| **Result** | Actual outcome, paths, diagnostics, technical data, Evidence state when applicable | Hidden work, fabricated PASS, UI markup |
-| **Evidence** | Generic SHA-256, seals, accepted file sets, Integrity/Freshness | Stage parsers, domain-specific decisions, producer calls |
-| **Traceability** | Links among available specifications, test plans, tests, and results | Fabricated links or blocking unrelated standalone Tasks |
-
-**Keep the boundaries visible in the code.** Do not insert a second dispatcher,
-manager, adapter, or service between adjacent layers merely for consistency.
-The API must not bypass the Executor; the Task must not call it.
-
-## 4. Stage file design: Request, Result, Task
-
-Prefer a coherent **Request → Result → Task** definition for each concrete
-stage. These are real responsibilities, not permission to invent extra types.
-
-- **Request**: typed values identifying the intended action, configured paths,
-  options, and required inputs. No I/O or tool execution in its constructor.
-- **Result**: structured, truthful output and operation outcome. Expose a
-  stable dictionary representation only when consumed by API/CLI/JSON. Keep
-  operation status, technical status, Freshness and Integrity distinct.
-- **Task**: one concrete owner of the stage's behavior and side effects.
-
-### Task lifecycle and method organization
-
-Organize the concrete Task so that the supported actions are easy to find:
-
-1. `setup()` — create only the stage's editable templates when applicable.
-2. `validate()` — explicitly accept owned authored files **or**, for a
-   generated-output stage, accept produced files after `--run`.
-3. `run()` — **short dispatcher invoked by the Executor**, not the technical
-   implementation of CLI `--run`.
-4. `summary()` — read current Result/Evidence without side effects.
-5. `show()` — read detailed Result/Evidence without side effects.
-6. Additional **named technical producers**, such as `generate_graph()` or
-   `execute_tests()`, only when the stage has a real producer.
-
-Use this order when it improves reading the file; do not add unsupported
-methods, empty stubs, or forwarding-only wrappers to satisfy a template.
-The name `run()` at the Task layer means dispatch, while CLI `--run` means
-**request the stage's explicit producer**. Make that distinction visible in
-help, code, and tests.
-
-**Keep technical operations linear.** A developer should be able to open a
-producer method and understand, top to bottom: prerequisites and Evidence
-check → one tool invocation → diagnostics and outputs → truthful Result and
-provenance. A few lines of direct logic are better than a one- or two-line
-helper that only forwards the same arguments. Extract a method **only** for
-substantial reuse, an independent technical responsibility, or to make a
-complex step independently understandable.
-
-### Code readability: docstrings and comments
-
-- **Every class, function, and method in newly written or refactored Python
-  code must begin with a meaningful English triple-quoted docstring** (the
-  first statement in a function body). Include private methods and callbacks.
-- A one-sentence docstring is enough for a trivial method. Explain inputs,
-  side effects, invariants, or errors when the behavior is nontrivial.
-- In long Task methods, add **short English comments at logical phase
-  boundaries** so the lifecycle is apparent without jumping through helpers.
-- Use English for all new code comments and docstrings, including CLI/API,
-  Executor, and tests. Comments explain intent and non-obvious constraints,
-  not every assignment or obvious condition.
-- Apply the same readability standard to the relevant CLI and API. Do not
-  split files into more modules just to make individual files appear smaller.
-
-## 5. Operation and Evidence contracts
-
-**Setup → user edit → Validate → Run → Show / Summary** is a conceptual
-sequence; only expose operations meaningful for the actual stage.
-
-| Operation | Exact ownership and side effects |
+| Dimension | Example states |
 |---|---|
-| `--setup` | Copy owned, complete authored templates; preserve edits; evidence ok accepting inputs. |
-| User edit | External change to authored files; never silently accepted. |
-| `--validate` for authored inputs | Verify the stage-owned files and explicitly register accepted SHA-256 via generic Evidence; no producer. |
-| `--run` | Check necessary accepted inputs once, run **only** the requested real tool once, persist technical Result/diagnostics/provenance; do not call `validate()` implicitly. |
-| `--validate` for generated outputs | After explicit `--run`, accept generated artifacts/logs through Evidence; the earlier run remains `GENERATED` until acceptance. |
-| `--summary`, `--show`, `--list`, `--json` | Read only existing Results, Integrity and Freshness; no repairs, new fingerprints, producers, or generated logs. |
+| Technical Result | GENERATED, PASS, FAIL, NOT_RUN |
+| Freshness | CLEAN, STALE, MISSING |
+| Integrity | VERIFIED, CORRUPT |
 
-A stage with no authored files needs no `setup`. A stage with no technical
-producer needs no CLI `--run`. A successful generation can have technical
-status `GENERATED` and **exit code 0** without implying validated or correct
-artifacts; failed tool execution must remain a failure. Do not turn file
-hash matches into proof of functional correctness.
+A successful process exit does not prove functional correctness.
 
-Keep three dimensions independent:
+An existing artifact does not prove successful execution.
 
-- **Result** — technical and operation status (`GENERATED`, `PASS`, `FAIL`,
-  `NOT_RUN`, etc.).
-- **Freshness** — whether inputs and dependent results are current (`CLEAN`,
-  `STALE`, etc.).
-- **Integrity** — whether accepted artifacts and record seals match
-  (`VERIFIED`, `CORRUPT`, etc.).
+A matching checksum does not prove technical validity.
 
-Evidence is generic and shared by all stages. A Task calls Evidence rather
-than reimplementing `hashlib`, seals, or file-acceptance bookkeeping. A
-validated edit may make an old downstream Result `STALE`; validation must
-never rerun the downstream tool. Traceability connects available
-**CDS → TDS → Requirements → Testplan → Model Tests / RTL Tests** and later
-results. Missing optional links are visible gaps, not invented failures.
+A successful generation may return `GENERATED` and exit code 0 without implying qualification.
 
-Reject unsafe paths, altered seals, malformed records and missing inputs
-explicitly. No automatic repair, migration, or acceptance in a reader.
+When accepted inputs change, dependent Results must become stale according to their actual dependency contracts.
 
-## 6. CLI design, help, and UX
+Validation must not implicitly rerun dependent producers.
 
-Use the established **Click + Rich** stack and the existing shared rendering
-mechanisms. Design the CLI as an understandable object-oriented component
-**where a class carries actual responsibility or state**; do not introduce a
-static-method-only class or an extra command wrapper merely to claim OOP.
+### Traceability
 
-The CLI handler should reveal four steps in this order:
+Maintain meaningful links between available specifications, requirements, test plans, tests, and technical results.
 
-1. Resolve the requested action and reject conflicting flags.
-2. Build one typed Request using the provided workspace/project context.
-3. Invoke the public API **once** and receive a Result.
-4. Render that Result and set an accurate exit code.
+Preserve applicable relationships across:
 
-All tool execution, domain validation and persistence belong below CLI.
-`--json` is a rendering option, not an additional Task action. Console views
-must be consistent with JSON and must not change Results. Explicit valid CLI
-option overrides may update separate run-local operational preferences, never
-hardware Config/Evidence. Actions and destructive flags are not persisted;
-scripts and regression tests isolate preferences. HTML reporting is an explicit
-producer consuming existing recorded artifacts.
+    CDS → TDS → Requirements → Testplan → Model / RTL Tests
 
-### FlexSoC visual language
+Do not fabricate missing links or block independent operations because optional traceability is unavailable.
 
-Use the established FlexSoC accent colors, without duplicating style logic:
+Reject malformed records, unsafe paths, invalid seals, and missing required inputs explicitly.
 
-- **Orange `#FF9B3D`**: command identity, main titles and section emphasis.
-- **Light blue `#64C9FF`**: option headings, paths and useful references.
-- **Semantic colors** for verified success, genuine failure, warnings and
-  `STALE`/`NOT_RUN`; never use color as the only information channel.
-- Rich tables with stable labels, readable widths and meaningful ordering.
-  Plain or JSON output must remain usable without color.
+Do not automatically repair or migrate records during inspection.
 
-### Every public `-h` must be complete
+## 7. CLI Design and User Experience
 
-Keep a predictable help layout, when relevant to the command:
+Use the established Click and Rich infrastructure.
 
-1. **USAGE** — exact invocation and arguments.
-2. **WORKFLOW** — supported operations in their real order and meaning.
-3. **QUICK START** — runnable examples with explicit required context.
-4. **FILES / RESULTS** — authored inputs, generated outputs, record/log paths.
-5. **LIMITATIONS / PREREQUISITES** — real tools, pins, required inputs and
-   currently unavailable capabilities.
-6. **OPTIONS** — grouped by action, workspace, output and diagnostic options.
+Keep common terminal rendering in:
 
-Do not advertise nonexistent flags, pretend tool output is validated, or hide
-an external prerequisite. Check `fx <stage> -h`, error messages, command
-success/failure, `--summary`, `--show`, and `--json` whenever a stage changes.
+    src/flexsoc/interfaces/cli/output.py
 
-## 7. API and Executor design
+### Command structure
 
-- **API:** keep a small typed public entry point. Construct/forward the
-  Request, invoke the Executor once, return the Task's Result. No parsing,
-  rendering, tool-specific checks or duplicate business logic.
-- **Executor:** preserve one real execution boundary. The local Executor
-  invokes the Task exactly once; it must not know the stage or run other
-  Tasks. Do not implement remote/grid/HPC machinery until requested.
-- Prefer an existing explicit dependency injection point if needed for
-  testability or future execution policy, not a new hierarchy of interfaces.
-- Errors must retain diagnostic meaning across layers; do not convert a
-  tool failure into a successful operation merely to make the CLI green.
+Each CLI operation follows four steps:
 
-## 8. Tests: real tools, meaningful behavior
+1. Resolve the requested action and validate options.
+2. Construct the typed Request.
+3. Invoke the public API once.
+4. Render the Result and return an accurate exit code.
 
-Every changed stage needs a documented **test plan before implementation**.
-Keep tests in clear domain-owned directories, e.g.:
+JSON is a presentation format, not a technical Task operation.
 
-```text
-tests/
-  unit/<stage>/             # direct Task/Result and contract behavior
-  integration/<stage>/      # real CLI -> API -> Executor -> Task -> Result
-  integration/levels/      # cross-stage progressive qualification where applicable
-  e2e/                     # real progressive workflows with the actual toolchain
-  fixtures/                # explicit versioned inputs when necessary
-```
+Console, plain-text, and JSON output must represent the same technical outcome.
 
-Do not invent directories merely to match this illustration; align the active
-checkout. Test names describe behavior, **not patch numbers or private helper
-names**. Use `tmp_path` and isolated workspaces, simple fixtures, and clear
-Given/When/Then structure when it helps.
+Operational preferences must remain separate from hardware configuration and Evidence.
+
+Do not persist action selections or destructive flags.
+
+### Visual language
+
+- Orange `#FF9B3D`: command identity and main section headings.
+- Light blue `#64C9FF`: activity, options, paths, and technical information.
+- Green: verified success.
+- Yellow: warnings, incomplete or stale states.
+- Red: actual failures.
+- Neutral colors: secondary information.
+
+Do not use color as the only information channel.
+
+Use readable tables, consistent labels, and meaningful information ordering.
+
+### Help structure
+
+Public command help should include, where applicable:
+
+- USAGE
+- WORKFLOW
+- QUICK START
+- FILES / RESULTS
+- LIMITATIONS / PREREQUISITES
+- OPTIONS
+
+Examples must use actual supported commands and options.
+
+Verify help, conflicting options, exit codes, supported actions, and JSON output when modifying public interfaces.
+
+## 8. Stage Development and Design Review
+
+Develop one coherent stage or workstream at a time.
+
+For new stages, deep refactoring, or material changes to public contracts, prepare a concise vertical design plan before implementation.
+
+The plan covers:
+
+| Area | Required considerations |
+|---|---|
+| Stage | Purpose, responsibilities, operations, dependencies, inputs and outputs |
+| CLI | Commands, options, help, rendering, exit codes |
+| API | Request, Result, public interface, errors |
+| Executor | Execution path and integration |
+| Task | Lifecycle, technical producers, persistence |
+| Evidence | Acceptance, integrity, freshness, traceability |
+| Tests | Unit, Integration, and applicable E2E coverage |
+| Documentation | Architecture, lifecycle, stage guide, examples |
+| Scope | Owned files, shared components, integration risks |
+| Acceptance | Observable success criteria |
+
+Mark unaffected areas as requiring no changes.
+
+For meaningful stage operations, define:
+
+    Action → Inputs → Side Effects → Result
+           → Evidence → Errors → Tests
+
+Obtain design approval before implementing major architectural changes or stage redesigns.
+
+For straightforward corrections, follow the proportional workflow defined in the general engineering guidelines.
+
+### Implementation order
+
+Prefer:
+
+1. Task, Request, and Result.
+2. API and Executor integration.
+3. CLI and presentation.
+4. Relevant tests and regression verification.
+5. Documentation and help.
+6. Final scope and diff review.
+
+Do not repeat the planning phase after approval unless the agreed design or scope materially changes.
+
+## 9. File Ownership and Shared Infrastructure
+
+Respect existing user modifications and concurrent development.
+
+For substantial stage changes, identify domain-owned files, shared integration files, and read-only dependencies.
+
+Treat the following as protected shared integration points:
+
+- `AGENTS.md` and permanent agent instructions.
+- Root README and common architecture documentation.
+- Root CLI dispatch and shared rendering.
+- Config and Layout.
+- API and Executor infrastructure.
+- Evidence and Traceability infrastructure.
+- Shared packaging and qualification infrastructure.
+- `pyproject.toml` and dependency lockfiles.
+- Makefile.
+- `tests/conftest.py` and shared test utilities.
+- Existing cross-stage E2E runners.
+- Shared hardware primitives.
+
+Inspect these files when necessary.
+
+Obtain approval before modifying protected shared infrastructure.
+
+Do not refactor unrelated stages or perform repository-wide cleanup and formatting.
+
+Preserve unrelated workstream changes.
+
+When independent agent workspaces are involved, apply the additional ownership and integration requirements of the incremental patch workflow.
+
+## 10. Testing and Verification
+
+Use the established pytest infrastructure, fixtures, and test discovery mechanisms.
+
+Prefer domain-owned tests organized by responsibility.
+
+Reference organization:
+
+    tests/
+      unit/<stage>/
+      integration/<stage>/
+      integration/levels/
+      e2e/
+      fixtures/
+
+Do not create directories or test infrastructure merely to match this example.
 
 ### Unit tests
 
-- Exercise the real code for every supported action and relevant negative
-  state: missing input, malformed edit, unaccepted changes, `STALE`,
-  `CORRUPT`, tool failure, record integrity and read-only views.
-- Public stage tests invoke the real root CLI, API, Executor, Task and Result.
-  Use only the necessary explicit stage prerequisites. Pure component tests
-  exercise isolated algorithms and policy truth tables, not native success.
-- If a unit-level operation itself invokes an external executable, use the
-  **real executable**; do not mock subprocesses or fabricate its output.
+Verify applicable:
+
+- Technical algorithms and policies.
+- Request and Result contracts.
+- Lifecycle behavior.
+- Input validation and negative cases.
+- Evidence acceptance.
+- Stale and corrupt artifacts.
+- Diagnostic behavior.
+- Read-only guarantees.
+
+Use isolated workspaces and meaningful test inputs.
 
 ### Integration tests
 
-- Exercise the actual public CLI through API, Executor, Task and Result.
-- Use the **real producer** when the operation includes one (RegGen, Slang,
-  Python test runner, GCC, Octave or another tool as applicable).
-- Assert exit codes, JSON, file content, tool logs, provenance and
-  read-only behavior (hashes/mtimes unchanged after views).
-- Do not simulate a working tool or bypass its pinned version.
+Exercise the real public execution path:
+
+    CLI → API → Executor → Task → Result
+
+Use actual commands and real external tools when required by the operation.
+
+Verify exit codes, structured output, generated files, native logs, Evidence, and observable side effects.
 
 ### End-to-end tests
 
-- **Extend the existing progressive E2E flows** rather than adding a new E2E
-  suite for every patch. Exercise the full sequence of real `fx` commands and
-  real external tools, with isolated test workspaces.
-- A producer is run only at its explicit step, and its acceptance occurs only
-  at the explicit validation step, if supported.
-- Keep the distinction between a technically successful command and a
-  complete qualification result. Preserve native tool diagnostics on failure.
-- Execute real E2E when the required toolchain is available and the agreed
-  scope permits it; otherwise mark the check `NOT_RUN` or `SKIPPED` and give
-  the user exact WSL commands. Do not report an unexecuted flow as PASS.
+Reuse and extend existing progressive qualification workflows.
 
-**No fake native executables, simulated EDA success, or doctored assertions.**
-Public stage and lifecycle tests never replace the production chain or tool
-results. Isolated component policy tests may supply controlled boundary inputs
-only to verify the policy itself; they are not native acceptance tests.
-Environment isolation is allowed. A missing dependency may justify a documented skip. An installed tool
-that fails is a real FAIL and must be investigated, not skipped afterward.
+Use real FlexSoC commands, actual toolchains, and isolated workspaces.
 
-Run the newly added **stage-relevant Unit and Integration tests** first,
-then the agreed relevant regression scope. Document E2E changes and their
-execution status separately. Measure slow tests before increasing timeouts.
-Do not copy archived tests to define the new behavior.
+Execute technical producers and artifact acceptance only at their explicit lifecycle steps.
 
-## 9. Documentation: updated in the same iteration
+Do not create a separate E2E framework for each stage.
 
-Maintain one living source for each type of information:
+Do not modify shared runners or weaken existing qualification requirements without approval.
 
-| Document | Purpose |
+### Real-tool verification
+
+Use actual supported toolchain executables, such as RegGen, Slang, GCC, Octave, or other relevant native tools.
+
+Respect pinned versions and actual project prerequisites.
+
+Never use fake tool executables, mocked native success, fabricated EDA artifacts, or artificially weakened assertions to establish technical correctness.
+
+Controlled inputs and mocks are acceptable for isolated component or policy tests, but do not constitute native-tool acceptance.
+
+If a required tool is unavailable, report the corresponding checks as `SKIPPED` or `NOT_RUN`.
+
+An installed tool that fails is a real failure.
+
+Run stage-relevant tests first, followed by the appropriate regression scope.
+
+Report actual commands, exit codes, and test counts. Distinguish:
+
+- PASS
+- FAIL
+- SKIPPED
+- TIMEOUT
+- NOT_RUN
+
+Do not claim complete qualification based only on passing isolated tests.
+
+## 11. Logs, Diagnostics, and Reproducibility
+
+Keep these responsibilities distinct:
+
+- CLI invocation logs: command, execution status, diagnostic references.
+- Native tool logs: actual stdout, stderr, exit code, and execution attempt.
+- Structured Results: technical outcomes, metrics, and artifact paths.
+- Evidence: accepted artifacts, provenance, freshness, and integrity.
+
+Preserve native failure diagnostics.
+
+Do not rerun technical tools merely to reconstruct logs.
+
+Use appropriate process timeouts and resource cleanup.
+
+Preserve sufficient toolchain, input, and configuration information for reproducible execution.
+
+Do not silently install dependencies, download resources, or repair workspaces.
+
+## 12. Hardware Design and Verification
+
+For authored SystemVerilog RTL, follow the repository's lowRISC-derived coding rules:
+
+    docs/development/03_rtl_coding_style.md
+
+Maintain:
+
+- Explicit signal widths and signed arithmetic.
+- Legal parameter configurations.
+- Clear FSM and datapath responsibilities.
+- Established clock and reset conventions.
+- Named ports and parameters.
+- Readable module organization.
+
+Reuse existing hardware primitives under `hw/ips/` where appropriate.
+
+Do not modify shared primitives without approval.
+
+### Formal verification
+
+Keep formal verification properties outside authored functional RTL.
+
+Use OpenTitan-style assertions and existing `prim_assert.sv` infrastructure.
+
+Place formal checkers and explicit bindings under the appropriate `dv/rtl/formal/` source sets.
+
+Do not implicitly include formal properties in functional simulations.
+
+Static structural parameter guards remain design checks.
+
+Formal proof execution and Evidence belong to the designated formal verification producer when implemented.
+
+## 13. Documentation
+
+Maintain one authoritative source for each type of information.
+
+| Documentation | Responsibility |
 |---|---|
-| `AGENTS.md` | Stable development and refactoring contract, without stage status |
-| `docs/architecture/readme.md` | Actual layers, ownership and implementation boundaries |
-| `docs/architecture/lifecycle.md` | User-visible actions and state transitions |
-| `docs/<domain>/<stage>/readme.md` | Real workflow, quick start, files, tools, Results, Evidence, errors and examples |
-| `tests/readme.md` (if present) | Test levels, prerequisites, commands and limitations |
-| Root `README.md` | Brief overview and links; not a duplicate manual |
+| `AGENTS.md` | Permanent project engineering and architectural contract |
+| Architecture documentation | Actual layers, responsibilities, and dependency boundaries |
+| Lifecycle documentation | Supported operations and state transitions |
+| Stage documentation | Workflow, commands, inputs, outputs, Results, Evidence, limitations |
+| Test documentation | Test levels, prerequisites, execution commands |
+| Numbered tutorials and engineering reference | Ordered end-to-end learning and technical concepts |
+| Agent profiles, knowledge and skills | Role boundaries, domain understanding and explicit operational procedures |
+| Root `README.md` | Project overview and navigation |
 
-Before a change, plan which of these needs updating. After implementation,
-verify that the help examples, commands, stage documentation and tests agree.
-Document only features actually implemented; label planned functionality
-explicitly. Avoid new master documents or duplicate descriptions per patch.
-Keep code documentation and developer-facing examples in clear English.
+Update affected documentation and CLI help within the same implementation iteration.
 
-## 10. Logs, failures, and reporting
+Use actual repository paths and supported commands. Number the main learning
+chapters by reading order; preserve conventional profile and skill filenames.
+Prefer official upstream references, checking applicability to the pinned tool
+version. Do not duplicate exact stage contracts in agent knowledge.
 
-Keep these separate:
+Keep architectural documentation, implementation, and test behavior consistent.
 
-- **CLI invocation log:** invoked command, time, status and diagnostic pointer.
-- **Native tool log:** real producer stdout/stderr, tool exit code and attempt.
-- **Structured Result and Evidence:** actual technical state, artifact paths,
-  accepted snapshots and record integrity.
+Do not duplicate the general Python engineering guidelines or optional patch workflow in project documentation.
 
-A log is not a Result, and output files do not prove a PASS. Never rerun a
-tool just to reconstruct its log. Do not create new files during read-only
-operations. Preserve failed attempts and actionable diagnostics. Bound external
-processes with appropriate timeouts; no hidden install/download/network work.
+Do not record temporary patch numbers, stage-completion claims, personal paths, or temporary failures in permanent agent instructions.
 
-Every verification report states the **actual commands executed** and keeps
-`PASS`, `FAIL`, `SKIPPED`, `TIMEOUT` and `NOT_RUN` separate. Do not equate an
-unavailable tool with successful verification.
+Keep user documentation under `docs/reference/` and `docs/tutorials/`, with contributor material under `docs/development/`. Each primary tutorial includes its own operational sequence. Do not introduce stage-specific guide directories or redirect-only pages.
 
-## 11. Baseline, incremental patch, and WSL handoff
+## 14. Definition of Done
 
-For code changes using the user's ZIP/patch workflow:
+A stage iteration is complete when:
 
-1. Extract the supplied **current** baseline ZIP into the agent workspace;
-   record which exact revision and files are being modified. Do not assume
-   previous patches have been applied unless verified.
-2. Work only in that copy. Never edit or clean the user's local WSL checkout
-   or personal IP workspaces.
-3. Add/execute the agreed stage-relevant tests, update docs/help, and inspect
-   the actual diff. Avoid touching unrelated stages.
-4. Build a single incremental ZIP containing `changes.patch`,
-   `MANIFEST.json`, `verify.py`, `SHA256SUMS`, and `README.md`.
-5. Apply the patch on a **second clean copy** of the identical baseline;
-   verify before/after hashes, `git apply --check --whitespace=error`, relevant
-   tests, reverse apply and re-application where applicable.
-6. Supply complete WSL commands using the user's actual repository and
-   download paths for extraction, checksum, verification, application, tests,
-   `git add`, staged-diff review, commit, and rollback.
-7. On any `before` hash mismatch or failed applicability check, **stop**.
-   Never force, reset, overwrite user edits or claim both workspaces match.
+- The approved scope and technical requirements are satisfied.
+- The CLI → API → Executor → Task → Result execution path is coherent.
+- Responsibilities and technical dependencies remain explicit.
+- Supported operations and their side effects respect the lifecycle contract.
+- Evidence and Traceability semantics are preserved.
+- Relevant Unit, Integration, and applicable E2E tests are implemented.
+- Available real-tool verification has been executed.
+- Documentation, help, structured output, and exit codes reflect actual behavior.
+- Shared infrastructure and unrelated user changes are preserved.
+- The final diff respects the requested scope.
+- Outstanding verification, limitations, and integration risks are explicitly reported.
 
-A patch may include production code, relevant tests, docs and help, as agreed
-for that iteration. Do not add unrelated tests or ship a separate repository
-snapshot as a replacement for an incremental patch.
+When incremental patch delivery is requested, additionally satisfy the Definition of Done specified in the incremental patch workflow.
 
-## 12. Definition of Done and hard prohibitions
+Never confuse implementation, successful execution, artifact integrity, functional verification, qualification, and signoff.
 
-A stage iteration is complete only when:
+---
 
-- The **approved plan** covers CLI, API, Executor, Task, Result, Evidence,
-  help, Unit, Integration, E2E extension and documentation.
-- Each changed layer has a **single clear responsibility** and the shortest
-  sensible call path; unnecessary wrappers and dead code are removed safely.
-- All supported actions and failures are covered by meaningful stage tests.
-- No producer, validation, file acceptance or upstream stage runs implicitly.
-- Public help, JSON, summary/show, error codes and documentation reflect the
-  actual implementation.
-- Real-tool checks have truthful outcomes; unexecuted E2E remain explicitly
-  unverified.
-- The incremental patch has been verified against its exact baseline,
-  including SHA-256 and rollback.
+**FlexSoC engineering objective:**
 
-**Never:** add wrapper-of-wrapper chains; create new legacy or duplicate
-backends; fake tools or PASS results; weaken tests to hide a defect; bypass
-pins; let read-only commands write; silently migrate files; run another
-stage without a user request; introduce speculative SoC/HPC frameworks; or
-clean personal workspaces.
-
-**The objective is not fewer lines at any cost. It is a shorter, clearer,
-fully testable execution path for each real user operation.**
-
-Authored reference RTL follows [the project SystemVerilog design rules](docs/design/rtl/coding_style.md).
-
-Keep verification properties out of authored functional RTL. Place OpenTitan-style
-checkers and explicit bindings under `dv/rtl/formal/`; do not include them in
-the functional filelist or simulation. A future FORMAL producer owns proof
-execution and Evidence. Static structural parameter guards remain design checks.
-
-Keep shared terminal rendering in `interfaces/cli/output.py`. Executors expose
-real process observations without importing CLI, Rich or terminal policy.
+Build simple, modular, autonomous, and verifiable IP workflows with clear architectural boundaries, direct execution paths, truthful technical results, and reproducible engineering evidence.

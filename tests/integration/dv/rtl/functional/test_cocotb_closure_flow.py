@@ -53,7 +53,7 @@ def test_real_cocotb_transport_and_scenario_closure(
         capsys.readouterr()
 
     execute("config", "--init", "--ws", run, "--name", "demo")
-    path = run / ".flexsoc/settings.json"
+    path = run / ".fx/settings.json"
     values = json.loads(path.read_text(encoding="utf-8"))
     from scripts.run_ip_flow import verification_interfaces
     values["verification_interfaces"] = verification_interfaces(profile)
@@ -71,6 +71,7 @@ def test_real_cocotb_transport_and_scenario_closure(
         ("csr", "--py"),
         ("model", "--validate"),
         ("mtest", "--validate"),
+        ("mtest", "--run"),
         ("rtest", "--validate"),
         ("rtl", "--validate"),
         ("rtl", "--top", "--itf", interface),
@@ -79,7 +80,7 @@ def test_real_cocotb_transport_and_scenario_closure(
     ):
         execute(*args)
 
-    scenarios = ("smoke",) if profile == "single" else (
+    scenarios = ("smoke", "impulse_response") if profile == "single" else (
         "smoke", "interpolation", "backpressure"
     )
     for name in scenarios:
@@ -101,4 +102,10 @@ def test_real_cocotb_transport_and_scenario_closure(
         assert result["inputs_applied"] > 0
         assert result["checks_executed"] > 0
         assert result["checks_failed"] == 0
-        assert (run / ".flexsoc/evidence/dv/rtl/functional/execution" / interface / name / "evidence.json").is_file()
+        assert (run / ".fx/evidence/dv/rtl/functional/execution" / interface / name / "evidence.json").is_file()
+
+        if name in {"impulse_response", "interpolation"}:
+            from flexsoc.tasks.core.evidence.store import EvidenceStore
+            entry = EvidenceStore(run).inspect_one(f"dv/rtl/functional/execution/{interface}/{name}")
+            assert f"dv/model/results/python/vectors/{name}-1.json" in entry.inputs
+            assert (entry.freshness, entry.integrity) == ("CLEAN", "VERIFIED")

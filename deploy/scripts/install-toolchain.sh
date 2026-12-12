@@ -65,16 +65,26 @@ case "$group" in
         (cd iverilog; sh autoconf.sh; ./configure --prefix="$prefix"; make -j"$jobs"; make install)
         ;;
     formal)
+        # Fail before the expensive Yosys build if the Python frontend or release pins are invalid.
+        python3 -c 'import click, sqlite3'
+        checkout sby "$SBY_REPO" "$SBY_REF"
+        git -C sby fetch --depth=1 origin "refs/tags/v${SBY_VERSION}:refs/tags/v${SBY_VERSION}"
+        test "$(git -C sby rev-parse "v${SBY_VERSION}^{commit}")" = "$SBY_REF"
+        # Several Yosys compatibility tags can point to the same commit.
+        # Set the verified release explicitly instead of trusting git describe's tag choice.
+        make -C sby install PREFIX="$prefix" "YOSYS_RELEASE_VERSION=SBY v${SBY_VERSION}"
+        test "$("$prefix/bin/sby" --version)" = "SBY v${SBY_VERSION}"
+        checkout eqy "$EQY_REPO" "$EQY_REF"
+        git -C eqy fetch --depth=1 origin "refs/tags/v${EQY_VERSION}:refs/tags/v${EQY_VERSION}"
+        test "$(git -C eqy rev-parse "v${EQY_VERSION}^{commit}")" = "$EQY_REF"
         archive "$BOOST_URL" "$BOOST_SHA256" boost.tar.gz
         mkdir boost
         tar -xzf boost.tar.gz -C boost --strip-components=1
         checkout yosys "$YOSYS_REPO" "$YOSYS_REF"
         cmake_install yosys -DYOSYS_ENABLE_UNIT_TESTS=OFF -DBOOST_ROOT="$work/boost" -DBoost_INCLUDE_DIR="$work/boost"
         rm -rf yosys boost boost.tar.gz
-        checkout sby "$SBY_REPO" "$SBY_REF"
-        make -C sby install PREFIX="$prefix"
-        checkout eqy "$EQY_REPO" "$EQY_REF"
-        make -C eqy install PREFIX="$prefix"
+        make -C eqy install PREFIX="$prefix" "YOSYS_RELEASE_VERSION=EQY v${EQY_VERSION}"
+        test "$("$prefix/bin/eqy" --version)" = "EQY v${EQY_VERSION}"
         checkout bitwuzla "$BITWUZLA_REPO" "$BITWUZLA_REF"
         (cd bitwuzla; python3 configure.py release --prefix "$prefix" --no-testing --no-python; meson compile -C build -j "$jobs"; meson install -C build)
         rm -rf bitwuzla
@@ -107,8 +117,22 @@ case "$group" in
         install -m755 "$binary" "$prefix/bin/surfer"
         ;;
     sv2v)
+        archive "$STACK_URL" "$STACK_SHA256" stack.tar.gz
+        mkdir stack-bootstrap
+        tar -xzf stack.tar.gz -C stack-bootstrap --strip-components=1
+        stack_bin="$work/stack-bootstrap/stack"
+        test "$("$stack_bin" --numeric-version)" = "$STACK_VERSION"
         checkout sv2v "$SV2V_REPO" "$SV2V_REF"
-        (cd sv2v; stack --jobs "$jobs" install --local-bin-path "$prefix/bin")
+        # sv2v embeds the Git release tag at compile time. Check its peeled commit.
+        git -C sv2v fetch --depth=1 origin "refs/tags/v${SV2V_VERSION}:refs/tags/v${SV2V_VERSION}"
+        test "$(git -C sv2v rev-parse "v${SV2V_VERSION}^{commit}")" = "$SV2V_REF"
+        (cd sv2v; "$stack_bin" --jobs "$jobs" install --local-bin-path "$prefix/bin")
+        banner=$("$prefix/bin/sv2v" --version)
+        printf '%s\n' "$banner"
+        case "$banner" in
+            "sv2v v${SV2V_VERSION}"|"sv2v ${SV2V_VERSION}") ;;
+            *) printf 'Unexpected sv2v release identity: %s\n' "$banner" >&2; exit 1 ;;
+        esac
         ;;
     *) echo "Unknown tool group: $group" >&2; exit 2 ;;
 esac

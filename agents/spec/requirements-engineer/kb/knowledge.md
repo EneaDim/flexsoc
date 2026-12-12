@@ -37,4 +37,4 @@ semantics from the TDS without copying the complete equations into each row.
 
 - [OpenTitan design methodology](https://opentitan.org/book/doc/contributing/hw/methodology.html) and [AES specification](https://opentitan.org/book/hw/ip/aes/): examples of explicit functional and architectural contracts.
 - [OpenTitan Testplanner](https://opentitan.org/book/util/dvsim/doc/testplanner.html): downstream allocation of design features to verification objectives.
-- [FlexSoC Spec](../../../../docs/spec/readme.md) and [Trace](../../../../docs/core/trace/readme.md): actual YAML and trace contracts.
+- [FlexSoC Spec](../../../../docs/reference/02_specification.md) and [Trace](../../../../docs/reference/12_trace_qualification_release_and_reporting.md#trace): actual YAML and trace contracts.

@@ -12,11 +12,12 @@ from collections.abc import Iterable
 from contextlib import nullcontext
 from pathlib import Path
 
+from flexsoc.tasks.config.context import Workspace, METADATA_DIR
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.design.rtl.interfaces import IP_INTERFACES
 
-MANIFEST = ".flexsoc/manifest.json"
-PAYLOAD = ".flexsoc/payload.zip"
+MANIFEST = f"{METADATA_DIR}/manifest.json"
+PAYLOAD = f"{METADATA_DIR}/payload.zip"
 HEX = re.compile(r"[0-9a-f]{64}")
 
 
@@ -28,9 +29,9 @@ def checked_root(path: Path) -> Path:
     return path.resolve()
 
 
-def packed(name: str) -> bool:
+def packed(name: str, metadata_dir: str = METADATA_DIR) -> bool:
     """Keep release metadata and distribution notices directly inspectable."""
-    return not (name.startswith(".flexsoc/") or
+    return not (name.startswith(f"{metadata_dir}/") or
                 Path(name).name.lower().startswith(("license", "licence", "notice")))
 
 
@@ -51,7 +52,11 @@ class Release:
         directory = self.directory
         if not directory.is_dir():
             raise ValueError("unsafe release directory")
-        manifest_path = directory / MANIFEST
+        metadata_dir = Workspace(directory).metadata.name
+        self.manifest_name = f"{metadata_dir}/manifest.json"
+        self.payload_name = f"{metadata_dir}/payload.zip"
+        self.metadata_dir = metadata_dir
+        manifest_path = directory / self.manifest_name
         if manifest_path.is_symlink() or manifest_path.parent.is_symlink() or not manifest_path.is_file():
             raise ValueError("missing or unsafe release manifest")
         self.manifest_bytes = manifest_path.read_bytes()
@@ -62,13 +67,20 @@ class Release:
         self.manifest = metadata
         check_identity(metadata.get("name"), metadata.get("version"))
         level, interface = metadata.get("level"), metadata.get("interface")
-        if (metadata.get("schema") not in (2, 3) or level not in ("L1", "L2") or
+        if (metadata.get("schema") not in (2, 3) or level not in ("L1", "L2", "L3", "L4") or
                 interface not in (*IP_INTERFACES, "all") or not isinstance(metadata.get("files"), dict)):
             raise ValueError("invalid scoped package manifest")
         interfaces = list(IP_INTERFACES if interface == "all" else (interface,))
-        folder = Path(".flexsoc/qualification") / level
+        folder = Path(metadata_dir) / "qualification" / level
         if interface != "all":
             folder /= interface
+        workload = metadata.get("workload")
+        if level in ("L3", "L4"):
+            if metadata["schema"] != 3 or interface == "all" or not isinstance(workload, str) or not re.fullmatch(r"[A-Za-z_]\w*", workload):
+                raise ValueError("invalid ASIC release workload scope")
+            folder /= workload
+        elif workload is not None:
+            raise ValueError("unexpected workload in L1/L2 release")
         attestation_path = (folder / "qualification.json").as_posix()
         seal_path = (folder / "qualification.sha256").as_posix()
         if metadata.get("interfaces") != interfaces or metadata.get("attestation") != attestation_path:
@@ -76,28 +88,28 @@ class Release:
         files = metadata["files"]
         evidence = EvidenceStore(directory)
         for name, digest in files.items():
-            if (name in (MANIFEST, PAYLOAD) or not isinstance(digest, str) or not HEX.fullmatch(digest)
+            if (name in (self.manifest_name, self.payload_name) or not isinstance(digest, str) or not HEX.fullmatch(digest)
                     or any(ord(char) < 32 or char == ":" for char in name)):
                 raise ValueError("unsafe manifest path or digest")
             evidence.checked_file(name)
         for name in files:
-            if any(parent.as_posix() in files or parent.as_posix() in (MANIFEST, PAYLOAD)
+            if any(parent.as_posix() in files or parent.as_posix() in (self.manifest_name, self.payload_name)
                    for parent in Path(name).parents):
                 raise ValueError(f"conflicting manifest path: {name}")
-        self.packed_files = {name for name in files if packed(name)} if metadata["schema"] == 3 else set()
+        self.packed_files = {name for name in files if packed(name, metadata_dir)} if metadata["schema"] == 3 else set()
         regular = set(files) - self.packed_files
-        expected = regular | {MANIFEST}
+        expected = regular | {self.manifest_name}
         if metadata["schema"] == 3:
             storage = metadata.get("storage")
             if (not isinstance(storage, dict) or set(storage) != {"format", "archive", "sha256"}
-                    or storage["format"] != "zip" or storage["archive"] != PAYLOAD
+                    or storage["format"] != "zip" or storage["archive"] != self.payload_name
                     or not isinstance(storage["sha256"], str) or not HEX.fullmatch(storage["sha256"])):
                 raise ValueError("invalid package storage metadata")
-            expected.add(PAYLOAD)
-            if EvidenceStore.sha256(directory / PAYLOAD) != storage["sha256"]:
+            expected.add(self.payload_name)
+            if EvidenceStore.sha256(directory / self.payload_name) != storage["sha256"]:
                 raise ValueError("corrupt package archive")
             try:
-                with zipfile.ZipFile(directory / PAYLOAD) as archive:
+                with zipfile.ZipFile(directory / self.payload_name) as archive:
                     entries = archive.infolist()
                     names = {entry.filename for entry in entries}
                     if len(names) != len(entries) or names != self.packed_files:
@@ -126,11 +138,13 @@ class Release:
             target = evidence.checked_file(name)
             if not target.is_file() or EvidenceStore.sha256(target) != files[name]:
                 raise ValueError(f"corrupt package file: {name}")
-        if not {attestation_path, seal_path, ".flexsoc/settings.json"} <= set(files):
+        if not {attestation_path, seal_path, f"{metadata_dir}/settings.json"} <= set(files):
             raise ValueError("missing package metadata files")
         attestation = EvidenceStore.read_json(directory / attestation_path)
         if (attestation.get("schema"), attestation.get("level"), attestation.get("interface"), attestation.get("interfaces"), attestation.get("status")) != (2, level, interface, interfaces, "QUALIFIED"):
             raise ValueError("package qualification scope or status mismatch")
+        if attestation.get("workload") != workload:
+            raise ValueError("package qualification workload mismatch")
         if attestation.get("files") != {path: digest for path, digest in files.items()
                                         if path not in (attestation_path, seal_path)}:
             raise ValueError("package qualification does not match manifest")
@@ -139,7 +153,7 @@ class Release:
         if (directory / seal_path).read_text(encoding="ascii").strip() != EvidenceStore.sha256(directory / attestation_path):
             raise ValueError("invalid qualification seal in package")
         if level == "L2":
-            l1_folder = Path(".flexsoc/qualification/L1")
+            l1_folder = Path(metadata_dir) / "qualification/L1"
             if interface != "all":
                 l1_folder /= interface
             l1_path = (l1_folder / "qualification.json").as_posix()
@@ -154,7 +168,7 @@ class Release:
         for name, digest in metadata["external_files"].items():
             if not isinstance(name, str) or not Path(name).is_absolute() or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
                 raise ValueError("invalid external dependency fingerprint")
-        settings = EvidenceStore.read_json(directory / ".flexsoc/settings.json")
+        settings = EvidenceStore.read_json(directory / f"{metadata_dir}/settings.json")
         if (settings.get("name"), settings.get("version")) != (metadata["name"], metadata["version"]):
             raise ValueError("package identity mismatch")
 
@@ -170,7 +184,7 @@ class Release:
         evidence = EvidenceStore(destination)
         original = EvidenceStore(self.directory)
         try:
-            storage = (zipfile.ZipFile(original.checked_file(PAYLOAD)) if selected & self.packed_files
+            storage = (zipfile.ZipFile(original.checked_file(self.payload_name)) if selected & self.packed_files
                        else nullcontext())
             with storage as archive:
                 for name in sorted(selected):
@@ -197,20 +211,23 @@ def write_compact(source: Path, staging: Path, metadata: dict) -> Release:
     source = checked_root(source)
     evidence = EvidenceStore(source)
     files = metadata["files"]
+    metadata_dir = Workspace(source).metadata.name
+    manifest_name = f"{metadata_dir}/manifest.json"
+    payload_name = f"{metadata_dir}/payload.zip"
     # Validate all names before creating any paths in staging.
     for name in files:
-        if (name in (MANIFEST, PAYLOAD) or any(ord(char) < 32 or char == ":" for char in name)
-                or any(parent.as_posix() in (MANIFEST, PAYLOAD) for parent in Path(name).parents)):
+        if (name in (manifest_name, payload_name) or any(ord(char) < 32 or char == ":" for char in name)
+                or any(parent.as_posix() in (manifest_name, payload_name) for parent in Path(name).parents)):
             raise ValueError("unsafe manifest path")
         evidence.checked_file(name)
-    (staging / ".flexsoc").mkdir()
-    with zipfile.ZipFile(staging / PAYLOAD, "w", compression=zipfile.ZIP_DEFLATED,
+    (staging / metadata_dir).mkdir()
+    with zipfile.ZipFile(staging / payload_name, "w", compression=zipfile.ZIP_DEFLATED,
                          compresslevel=6) as archive:
         for name in sorted(files):
             path = evidence.checked_file(name)
             if not path.is_file():
                 raise ValueError(f"missing or unsafe release artifact: {name}")
-            if packed(name):
+            if packed(name, metadata_dir):
                 # Neither source timestamps nor mode bits are qualification inputs.
                 entry = zipfile.ZipInfo(name)
                 entry.compress_type = zipfile.ZIP_DEFLATED
@@ -222,8 +239,8 @@ def write_compact(source: Path, staging: Path, metadata: dict) -> Release:
                 target = staging / name
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, target)
-    manifest = {**metadata, "schema": 3, "storage": {"format": "zip", "archive": PAYLOAD,
-                "sha256": EvidenceStore.sha256(staging / PAYLOAD)}}
-    (staging / MANIFEST).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    manifest = {**metadata, "schema": 3, "storage": {"format": "zip", "archive": payload_name,
+                "sha256": EvidenceStore.sha256(staging / payload_name)}}
+    (staging / manifest_name).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     # Verify the staged bytes against every qualified digest, not only the archive checksum.
     return Release(staging)

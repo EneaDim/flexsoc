@@ -31,8 +31,8 @@ inputs, not independent compilation units.
 
 Inspect Evidence after modifications. Acceptance means an authored snapshot,
 not successful compilation; top generation is not simulation or signoff.
-See [RTL core](../../../../../../docs/design/rtl/core/readme.md) and
-[interface tops](../../../../../../docs/design/rtl/interfaces/readme.md).
+See [RTL core](../../../../../../docs/reference/04_rtl_design.md#rtl-design) and
+[interface tops](../../../../../../docs/reference/04_rtl_design.md#rtl-design).
 
 ## References
 

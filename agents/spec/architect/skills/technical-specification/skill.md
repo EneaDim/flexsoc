@@ -4,7 +4,7 @@ description: Interpret heterogeneous customer specification documents and produc
 ---
 
 Read the [profile](../../profile.md), [knowledge](../../kb/knowledge.md) and
-[Spec guide](../../../../../docs/spec/readme.md).
+[Spec guide](../../../../../docs/reference/02_specification.md).
 
 1. Establish an explicit shell workspace (`FLEXSOC_WS`) and run `fx spec --show`.
    Use `fx spec --setup` only if a scaffold is requested; preserve user edits.

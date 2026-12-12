@@ -1,6 +1,8 @@
 """Read existing RTL stage results for an explicitly selected L2 release."""
 from pathlib import Path
 
+from flexsoc.tasks.config.context import Workspace, repository_root
+
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.design.rtl.flist.flist import Filelist
 from flexsoc.tasks.design.rtl.graph.graph import Graph
@@ -77,7 +79,7 @@ class L2Policy:
         self.checks, self.issues, self.files, self.external = {}, [], {}, {}
         qualifier = self.qualification
         run = self.run
-        project = Path.cwd().resolve()
+        project = repository_root()
         evidence = self.evidence
         checks, issues, files, external = self.checks, self.issues, self.files, self.external
 
@@ -98,7 +100,7 @@ class L2Policy:
 
         self.gate("Common / RTL core", lambda: accepted("design/rtl"))
         try:
-            settings = qualifier.read_json(run / ".flexsoc/settings.json")
+            settings = qualifier.read_json(Workspace(run).metadata / "settings.json")
             has_csr = bool(settings.get("csr_banks")) or (run / "design/rtl/csr" / f"{settings['name']}.hjson").is_file()
         except (ValueError, OSError, KeyError, TypeError) as exc:
             checks["Common / Config"] = "FAIL"

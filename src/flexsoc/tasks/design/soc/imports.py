@@ -6,7 +6,7 @@ import re
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
-from flexsoc.tasks.core.package.release import Release, MANIFEST
+from flexsoc.tasks.core.package.release import Release
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.design.rtl.flist.paths import SourcePaths
 from flexsoc.tasks.design.soc.composition import Composition, Instance, HOST_PORTS, IDENTIFIER, safe_path
@@ -252,7 +252,7 @@ class ReleaseResolver:
         inventory = manifest["files"]
         prefix = f"packages/{instance.ip}/{instance.version}"
         attestation = EvidenceStore.read_json(root / manifest["attestation"])
-        settings = EvidenceStore.read_json(root / ".flexsoc/settings.json")
+        settings = EvidenceStore.read_json(root / release.metadata_dir / "settings.json")
         if settings.get("kind", "ip") != "ip" or len(settings.get("csr_banks", {})) != 1:
             raise ValueError(f"{instance.ip}: only a single-bank IP is supported initially")
         domains = settings.get("clock_domains", [])
@@ -267,8 +267,8 @@ class ReleaseResolver:
         if not required <= inventory.keys():
             raise ValueError(f"{instance.ip}: package lacks sealed filelist or elaboration")
         # Only the selected elaboration and integration collateral are restored.
-        collateral = required | {".flexsoc/settings.json", manifest["attestation"]}
-        collateral.update(k for k in inventory if k.startswith((".flexsoc/qualification/", "design/model/"))
+        collateral = required | {f"{release.metadata_dir}/settings.json", manifest["attestation"]}
+        collateral.update(k for k in inventory if k.startswith((f"{release.metadata_dir}/qualification/", "design/model/"))
                           or (k.startswith("design/rtl/csr/") and k.endswith(".hjson"))
                           or (k.startswith("design/rtl/csr/sw/") and Path(k).suffix in (".h", ".c"))
                           or Path(k).name.lower().startswith(("license", "licence", "notice")))
@@ -356,9 +356,9 @@ class ReleaseResolver:
             raise ValueError(f"{instance.ip}: unresolved CSR local address width")
         for name in sorted(collateral):
             self.add(f"{prefix}/{name}", root / name, inventory[name])
-        manifest_path = release.directory / MANIFEST
+        manifest_path = release.directory / release.manifest_name
         digest = release.manifest_sha256
-        self.add(f"{prefix}/.flexsoc/manifest.json", manifest_path, digest)
+        self.add(f"{prefix}/{release.manifest_name}", manifest_path, digest)
         # Record the current vendor pin and notice for the selected TL-UL dependency.
         # Archived attestations cover actual RTL bytes, not necessarily the vendor lock.
         for name in ("vendor/lowrisc_ip.vendor.hjson", "vendor/lowrisc_ip.lock.hjson", "LICENCE"):

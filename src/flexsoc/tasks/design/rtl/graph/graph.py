@@ -5,7 +5,7 @@ import json
 import os
 import subprocess
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +16,8 @@ from flexsoc.tasks.design.rtl.flist.flist import Filelist, write_artifact
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 from flexsoc.tasks.design.rtl.graph.analysis import inspect_ast
 from flexsoc.tasks.design.rtl.graph.boundary import module_boundary
+from flexsoc.tasks.config.configuration import Configuration
+from flexsoc.tasks.design.rtl.graph.clock_reset import discovered_domains, reconcile_domains
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,8 @@ class GraphResult:
     reason: str = ""
     boundary: dict[str, Any] | None = None
     boundary_error: str = ""
+    clock_candidates: tuple[dict, ...] = ()
+    clock_reset_issues: tuple[str, ...] = ()
 
     def as_dict(self) -> dict[str, object]:
         """Return a stable JSON view rather than duplicating the full AST."""
@@ -59,7 +63,9 @@ class GraphResult:
                 "ports": list(self.ports), "events": list(self.events),
                 "unresolved_events": list(self.unresolved_events),
                 "instances": list(self.instances), "reason": self.reason,
-                "boundary": self.boundary, "boundary_error": self.boundary_error}
+                "boundary": self.boundary, "boundary_error": self.boundary_error,
+                "clock_candidates": list(self.clock_candidates),
+                "clock_reset_issues": list(self.clock_reset_issues)}
 
 
 class Graph:
@@ -131,7 +137,7 @@ class GraphTask(InternalTask[GraphResult]):
         self.graph = Graph(request.run_dir, request.interface, request.project_root)
 
     def run(self) -> GraphResult:
-        """Elaborate only on run; inspect stored files for all other actions."""
+        """Elaborate explicitly, validate the snapshot, or inspect stored files."""
         action = self.request.action
         graph = self.graph
         if action == "run":
@@ -139,17 +145,32 @@ class GraphTask(InternalTask[GraphResult]):
         elif action not in ("summary", "show", "validate"):
             raise ValueError(f"unknown graph action: {action}")
         result = graph.inspect(action)
-        if action == "validate" and result.status != "CLEAN":
-            raise ValueError(f"graph is {result.status}; run fx graph --run --itf {self.request.interface}")
+        if action == "validate":
+            if result.status == "CLEAN":
+                EvidenceStore(graph.run_dir).revalidate_record(graph.stage)
+            elif result.status == "STALE" or (result.status == "MISSING" and not any(
+                    path.exists() or path.is_symlink() for path in (graph.ast, graph.index, graph.log))):
+                # An AST is generated evidence, never an editable source of truth.
+                self.elaborate(replace_existing=True)
+            else:
+                raise ValueError(f"graph is {result.status}; regenerate with fx graph --run --force")
+            result = graph.inspect(action)
+            if result.status != "CLEAN":
+                raise ValueError(f"graph validation did not produce current Evidence: {result.status}")
+        if result.status == "CLEAN" and result.integrity == "VERIFIED":
+            config = Configuration(graph.run_dir).read()
+            result = replace(result, clock_candidates=discovered_domains(result.ports, result.events),
+                             clock_reset_issues=tuple(map(str, reconcile_domains(
+                                 config.get("clock_domains", []), result.ports, result.events))))
         return result
 
-    def elaborate(self) -> None:
+    def elaborate(self, *, replace_existing: bool = False) -> None:
         """Elaborate one current Filelist and publish its AST and symbolic boundary."""
         graph = self.graph
         flist = graph.flist.inspect()
         if flist.status != "CLEAN":
             raise ValueError(f"{self.request.interface} filelist is {flist.status}; run fx flist --run")
-        if (graph.index.exists() or graph.ast.exists()) and not self.request.force:
+        if (graph.index.exists() or graph.ast.exists()) and not (self.request.force or replace_existing):
             raise FileExistsError(f"graph exists; use --force: {graph.index}")
         for target in (graph.folder, graph.ast, graph.index, graph.log):
             if target.is_symlink():

@@ -8,7 +8,7 @@ import click
 
 from flexsoc.api.dv.rtl.functional.api import RTLTestsAPI
 from flexsoc.interfaces.cli.dv.rtl.functional.rendering import RTLTestsRenderer
-from flexsoc.interfaces.cli.help import FlowHelpCommand
+from flexsoc.interfaces.cli.review import ReviewCommand
 from flexsoc.tasks.dv.rtl.functional.tests import RTLTestsRequest
 
 
@@ -31,21 +31,22 @@ class RTLTestsCLI:
             return exc.exit_code
 
 
-@click.command(cls=FlowHelpCommand, context_settings={"help_option_names": ["-h", "--help"]},
+@click.command(cls=ReviewCommand, review_stage="functional", native_report=True, context_settings={"help_option_names": ["-h", "--help"]},
                help="Author native async RTL scenarios and execute Cocotb/Verilator.\n\n"
                "WORKFLOW: SETUP -> EDIT -> VALIDATE -> RUN -> SHOW.\n\n"
                "QUICK START: fx rtest --setup; author functional.py; fx rtest --validate; "
                "fx rtest --run --itf reg_iface --test functional.\n\n"
                "DISCOVERY: fx rtest --show --interfaces; payload keys and HDL bindings.\n\n"
-               "REPORT: fx rtest --report --all --itf axi_lite; add --open for browser.\n\n"
+               "REPORT: fx rtest --view --all --itf axi_lite; --report generates without opening.\n\n"
                "WAVE: fx rtest --wave --itf axi_lite --test smoke; later fx rtest --wave. "
                "Auto uses converted VCD for Surfer and native FST for GTKWave; fst2vcd is required for validation. "
                "--prepare-only generates and checks the layout without opening a GUI. "
                "Viewer, backend, format, view and custom layout are remembered per workspace. "
                "Use fx config --show --options or --unset-option rtest.wave_layout; --isolated bypasses preferences.\n\n"
                "COVERAGE: --coverage instruments simulation, fx coverage --run aggregates; --no-coverage disables instrumentation.\n\n"
-               "FILES: scenarios/<test>.py or nested Python packages (unique filename stems); interfaces/<itf>/results/<test>/ "
-               "contains JUnit, log, FST, configuration, vectors, control trace, optional native coverage and run record. Requires accepted TB, filelist, "
+               "FILES / RESULTS: scenarios/<test>.py or nested Python packages (unique filename stems); interfaces/<itf>/results/<test>/ "
+               "contains JUnit, log, FST, configuration, vectors, control trace, optional native coverage and run record.\n\n"
+               "LIMITATIONS / PREREQUISITES: Requires accepted TB, filelist, "
                "CSR Python map when banks are present, and real Make, Verilator and Cocotb for simulation.")
 @click.option("--ws", type=click.Path(path_type=Path), help="Run directory; defaults to selected run.")
 @click.option("--setup", is_flag=True, help="Create missing editable scenario sources.")
@@ -117,16 +118,8 @@ def command(ctx, ws, setup, validate, simulate, itf, test, list_tests,
                             wave_view=wave_view, wave_layout=wave_layout, prepare_only=prepare_only, waves=waves))
         click.echo(RTLTestsRenderer().render(result, as_json, plain=plain))
         if open_report:
-            # Browser launch is presentation, not a verification Task.
-            import shutil
-            from flexsoc.executors.process import ExecutionContext
-            import webbrowser
-            executable = shutil.which("wslview")
-            if executable:
-                ExecutionContext.current().processes.launch([executable, str(result.html_report)], start_new_session=True)
-                click.echo("Browser launch requested.")
-            elif not webbrowser.open(result.html_report.as_uri()):
-                click.echo(f"No browser available. Open: {result.html_report}", err=True)
+            from flexsoc.interfaces.cli.review import open_report as launch_report
+            launch_report(result.html_report)
         if simulate and result.status != "PASS":
             raise click.exceptions.Exit(1)
     except (ValueError, OSError, RuntimeError, SyntaxError, ImportError) as exc:

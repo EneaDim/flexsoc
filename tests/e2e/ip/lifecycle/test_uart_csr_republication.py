@@ -22,7 +22,7 @@ def test_uart_software_only_republication(tmp_path):
     if missing:
         pytest.skip("native release prerequisites unavailable: " + ", ".join(missing))
     release = ROOT / "hw/ips/uart/1.0.0"
-    manifest = json.loads((release / ".flexsoc/manifest.json").read_text())
+    manifest = json.loads((release / ".fx/manifest.json").read_text())
     run = tmp_path / "uart"
     environment = dict(os.environ, XDG_CONFIG_HOME=str(tmp_path / "xdg"))
 
@@ -47,13 +47,13 @@ def test_uart_software_only_republication(tmp_path):
     decision = execute("qualify", "--run", "--level", "L2", "--itf", "all", "--ws", run)
     assert decision["status"] == "QUALIFIED", decision
     for name, digest in manifest["files"].items():
-        if name.startswith(("design/rtl/csr/sw/", ".flexsoc/evidence/design/rtl/csr/sw/", ".flexsoc/qualification/L2/")):
+        if name.startswith(("design/rtl/csr/sw/", ".fx/evidence/design/rtl/csr/sw/", ".fx/qualification/L2/")):
             continue
         assert hashlib.sha256((run / name).read_bytes()).hexdigest() == digest, name
     library = tmp_path / "library"
     execute("package", "--save", "--level", "L2", "--itf", "all", "--ws", run, "--library", library)
     new_release = library / "uart/1.0.0"
-    new_manifest = json.loads((new_release / ".flexsoc/manifest.json").read_text())
+    new_manifest = json.loads((new_release / ".fx/manifest.json").read_text())
     assert {Path(name).name for name in new_manifest["files"] if name.startswith("design/rtl/csr/sw/")} == expected
     shutil.rmtree(run)
     loaded = execute("package", "--load", new_release, "--ws", tmp_path / "reloaded")

@@ -41,7 +41,7 @@ def test_real_multi_pipeline_async_clocks_and_backpressure(tmp_path, monkeypatch
         capsys.readouterr()
 
     execute("config", "--init", "--ws", run, "--name", "demo")
-    path = run / ".flexsoc/settings.json"
+    path = run / ".fx/settings.json"
     values = json.loads(path.read_text())
     from scripts.run_ip_flow import verification_interfaces
     values["verification_interfaces"] = verification_interfaces("multi")
@@ -56,6 +56,7 @@ def test_real_multi_pipeline_async_clocks_and_backpressure(tmp_path, monkeypatch
     for args in (("csr", "--validate"), ("csr", "--rtl"), ("csr", "--py"),
                  ("model", "--validate"),
                  ("mtest", "--validate"),
+                 ("mtest", "--run"),
                  ("rtest", "--validate"),
                  ("rtl", "--validate"),
                  ("rtl", "--top", "--itf", "axi_lite"),
@@ -83,6 +84,6 @@ def test_real_multi_pipeline_async_clocks_and_backpressure(tmp_path, monkeypatch
         assert result["checks_executed"] > 0, (scenario, result)
         assert result["checks_failed"] == 0, (scenario, result)
         assert result["transactions_completed"] > 0, (scenario, result)
-        evidence = run / ".flexsoc/evidence/dv/rtl/functional/execution/axi_lite" / scenario / "evidence.json"
+        evidence = run / ".fx/evidence/dv/rtl/functional/execution/axi_lite" / scenario / "evidence.json"
         assert evidence.is_file()
     assert (run / "dv/rtl/functional/interfaces/axi_lite/results/backpressure/sim.log").is_file()

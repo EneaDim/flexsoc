@@ -8,7 +8,7 @@ from pathlib import Path
 import click
 
 from flexsoc.api.design.rtl.fsm.api import FSMAPI
-from flexsoc.interfaces.cli.help import FlowHelpCommand
+from flexsoc.interfaces.cli.help import FlowHelpCommand, workflow_help
 from flexsoc.interfaces.cli.output import render_table
 from flexsoc.tasks.design.rtl.fsm import FSMRequest
 
@@ -33,10 +33,14 @@ class FSMCLI:
 
 
 @click.command(cls=FlowHelpCommand, context_settings={"help_option_names": ["-h", "--help"]},
-               help="Author TXT/CSV FSM inputs; generate SystemVerilog, DOT and DV patterns. "
-                    "Example: fx fsm --setup --name controller; then --validate and --run.")
+               help=workflow_help(
+                   'Author TXT/CSV FSM inputs; generate SystemVerilog, DOT and DV patterns.',
+                   'SETUP → EDIT → VALIDATE → RUN → SHOW.',
+                   'fx fsm --setup --name controller\nfx fsm --validate --name controller\nfx fsm --run --name controller\nfx fsm --show --name controller',
+                   'RUN/design/rtl/fsm/<name>/; TXT, CSV, SV, GV and pattern JSON.',
+                   'Publication to RTL/DV is explicit; no implicit RTL elaboration or simulation.'))
 @click.option("--ws", type=click.Path(path_type=Path), help="Run directory.")
-@click.option("--name", required=True, help="FSM name (also the generated module name).")
+@click.option("--name", help="FSM name (also the generated module name).")
 @click.option("--setup", is_flag=True, help="Create missing TXT and CSV templates.")
 @click.option("--validate", is_flag=True, help="Validate and accept authored TXT and CSV.")
 @click.option("--run", "produce", is_flag=True, help="Generate RTL, DOT and DV JSON patterns.")
@@ -52,6 +56,8 @@ def command(ctx: click.Context, ws: Path | None, name: str, setup: bool,
             validate: bool, produce: bool, summary: bool, show: bool,
             publish_rtl: bool, publish_dv: bool, as_json: bool) -> None:
     """Construct the typed request and render its actual Result."""
+    if not name:
+        raise click.UsageError("select --name or configure it in a previous invocation")
     if sum((setup, validate, produce, summary, show)) > 1:
         raise click.UsageError("choose only one FSM action")
     if publish_rtl and not produce:

@@ -9,7 +9,9 @@ from html import escape
 import json
 import os
 from pathlib import Path
+from flexsoc.tasks.config.context import Workspace
 from flexsoc.tasks.core.evidence.store import EvidenceStore, evidence_state
+from flexsoc.reporting.core import embedded_json
 from flexsoc.templates.engine import templates
 from .contract import RTLTestsResult
 from .verification import RTLVerification
@@ -61,7 +63,7 @@ def vector_records(path: Path, fields: dict[str, int]):
 
 def embedded_data(data: dict) -> str:
     """Embed JSON inertly; authored text cannot terminate the script element."""
-    return '<script type="application/json">' + json.dumps(data, ensure_ascii=True).replace("<", "\\u003c") + '</script>'
+    return '<script type="application/json">' + embedded_json(data) + '</script>'
 
 
 def explorers(output: Path, sealed: set[Path]) -> str:
@@ -198,7 +200,7 @@ class RTLVerificationReport:
             if path.is_symlink():
                 raise ValueError(f"unsafe HTML report path: {path}")
         evidence = EvidenceStore(self.verification.run_dir)
-        tracked = self.verification.inputs(*self.verification.source_files(), self.verification.run_dir / ".flexsoc/settings.json")
+        tracked = self.verification.inputs(*self.verification.source_files(), Workspace(self.verification.run_dir).metadata / "settings.json")
         sections, rows = [], []
         statuses = []
         stale_count = 0

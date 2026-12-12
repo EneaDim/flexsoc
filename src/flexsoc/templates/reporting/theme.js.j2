@@ -1,0 +1,8 @@
+function bindReviewTheme(button, redraw = () => {}) {
+  const root = document.documentElement;
+  button.onclick = () => {
+    root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
+    button.textContent = root.dataset.theme === 'light' ? 'Dark theme' : 'Light theme';
+    redraw();
+  };
+}

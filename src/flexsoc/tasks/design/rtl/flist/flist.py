@@ -7,10 +7,10 @@ import os
 import subprocess
 import tempfile
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.context import Workspace, repository_root
 from flexsoc.executors.process import ExecutionContext
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.config.configuration import rtl_core_selection
@@ -48,6 +48,7 @@ class FilelistResult:
     integrity: str
     version: str = ""
     native_lines: tuple[str, ...] = ()
+    seed: Path | None = None
 
     def as_dict(self) -> dict[str, object]:
         """Provide the complete structured result without side effects."""
@@ -56,6 +57,7 @@ class FilelistResult:
                 "evidence_state": "INVALID" if self.status == "CORRUPT" else self.status,
                 "freshness": self.freshness,
                 "integrity": self.integrity, "version": self.version,
+                "seed": str(self.seed) if self.seed is not None else None,
                 "sources": [str(source) for source in self.sources],
                 "include_dirs": [str(source) for source in self.includes]}
 
@@ -69,8 +71,8 @@ class Filelist:
         if interface not in RTL_INTERFACES:
             raise ValueError("unsupported RTL interface")
         self.run_dir = Workspace(run_dir).root
-        self.project = (project_root or Path.cwd()).resolve()
-        self.settings = self.run_dir / ".flexsoc/settings.json"
+        self.project = repository_root(project_root)
+        self.settings = Workspace(self.run_dir).metadata / "settings.json"
         if self.settings.is_symlink() or not self.settings.is_file():
             raise FileNotFoundError(f"run configuration missing: {self.settings}")
         config = json.loads(self.settings.read_text(encoding="utf-8"))
@@ -78,7 +80,7 @@ class Filelist:
         core_file, _ = rtl_core_selection(config)
         self.core = self.run_dir / "design/rtl/core" / core_file
         self.variant = self.run_dir / "design/rtl/interfaces" / interface
-        self.seed = self.run_dir / ".flexsoc/rtl" / interface / "inputs.f"
+        self.seed = Workspace(self.run_dir).metadata / "rtl" / interface / "inputs.f"
         self.folder = self.variant / "flist"
         self.path = self.folder / "rtl.f"
         self.manifest = self.folder / "rtl.f.json"
@@ -195,22 +197,57 @@ class FilelistTask(InternalTask[FilelistResult]):
         self.filelist = Filelist(request.run_dir, request.interface, request.project_root)
 
     def run(self) -> FilelistResult:
-        """Generate only on run; all other operations inspect persisted results."""
+        """Prepare authored input, validate it, or inspect a resolved closure."""
         action = self.request.action
         if action == "run":
             return self.generate_filelist()
+        if action == "setup":
+            return self.setup()
         if action not in ("summary", "show", "validate"):
             raise ValueError(f"unknown filelist action: {action}")
         result = self.filelist.inspect(action)
-        if action == "validate" and result.status != "CLEAN":
-            raise ValueError(f"filelist is {result.status}; run fx flist --run --itf {self.request.interface}")
-        return result
+        if action == "validate":
+            closure = self.filelist
+            if result.status == "CLEAN":
+                EvidenceStore(closure.run_dir).revalidate_record(closure.stage)
+            elif result.status == "STALE" or (result.status == "MISSING" and not any(
+                    path.exists() or path.is_symlink() for path in (closure.path, closure.manifest, closure.log))):
+                # Validation of changed authored source selection requires a new
+                # Slang resolution, not just a replacement of output hashes.
+                self.generate_filelist(replace_existing=True)
+            else:
+                raise ValueError(f"filelist is {result.status}; regenerate with fx flist --run --force")
+            result = closure.inspect(action)
+            if result.status != "CLEAN":
+                raise ValueError(f"filelist validation did not produce current Evidence: {result.status}")
+        return replace(result, seed=self.filelist.seed)
 
-    def generate_filelist(self) -> FilelistResult:
+    def setup(self) -> FilelistResult:
+        """Create a reviewable source seed, preserving any existing authored edit."""
+        closure = self.filelist
+        seed = closure.seed
+        if any(path.is_symlink() for path in (seed, *seed.parents) if path.is_relative_to(closure.run_dir)):
+            raise ValueError(f"unsafe source seed: {seed}")
+        if not seed.exists():
+            top = closure.variant / f"{closure.top}.sv"
+            if not top.is_file() or top.is_symlink():
+                raise FileNotFoundError(f"generate the RTL top first: {top}")
+            # The selected top is always appended by the resolver. The seed
+            # owns only explicit run-local source units and optional includes.
+            entries = [p.relative_to(closure.run_dir).as_posix() for p in closure.explicit_sources() if p != top]
+            write_artifact(seed, "# Ordered RTL sources; paths are workspace-relative.\n"
+                           "# Add +incdir+PATH for an authored include directory.\n"
+                           "# The selected top and library search are automatic.\n"
+                           + "".join(f"{entry}\n" for entry in entries))
+        elif not seed.is_file():
+            raise ValueError(f"unsafe source seed: {seed}")
+        return replace(closure.inspect("setup"), seed=seed)
+
+    def generate_filelist(self, *, replace_existing: bool = False) -> FilelistResult:
         """Resolve the actual RTL inputs with Slang and record the produced closure."""
         closure = self.filelist
         self.check_paths((closure.path, closure.manifest, closure.log))
-        if (closure.path.exists() or closure.manifest.exists()) and not self.request.force:
+        if (closure.path.exists() or closure.manifest.exists()) and not (self.request.force or replace_existing):
             raise FileExistsError(f"filelist already exists; use --force: {closure.path}")
         top_file = closure.variant / f"{closure.top}.sv"
         if not top_file.is_file() or top_file.is_symlink():

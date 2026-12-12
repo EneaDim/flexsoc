@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from flexsoc.tasks.config.context import repository_root
+
 import click
 
 from flexsoc.api.vendor.api import VendorAPI
@@ -47,15 +49,16 @@ QUICK START
 \b
 FILES / RESULTS
   Inputs: vendor/NAME.vendor.hjson and NAME.lock.hjson
-  Tool: src/util/vendor.py
+  Tool: vendor/opentitan_vendor/util/vendor.py
   Output: vendor/NAME directory, owned by the importer.
 
 \b
 LIMITATIONS / PREREQUISITES
   Never updates pins. Refuses an existing destination.
+  TLGen and the bootstrap importer are checked-in content-pinned snapshots.
   The importer may access the network; help does not execute it.
 """)
-@click.option("--project-root", type=click.Path(path_type=Path), default=Path.cwd,
+@click.option("--project-root", type=click.Path(path_type=Path), default=repository_root,
               help="Repository root containing vendor manifests.")
 @click.option("--fetch", required=True, metavar="NAME", help="Import one locked vendor dependency.")
 @click.option("--json", "as_json", is_flag=True, help="Emit uncolored JSON.")

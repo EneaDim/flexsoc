@@ -91,7 +91,7 @@ def test_rtest_refuses_unproduced_csr_python_map(tmp_path, monkeypatch, capsys):
     assert cli(["rtest", "--setup"]) == 0
     assert cli(["rtest", "--validate"]) != 0
     assert not (run / "design/rtl/csr/py").exists()
-    config = run / ".flexsoc/settings.json"
+    config = run / ".fx/settings.json"
     before = config.stat().st_mtime_ns
     capsys.readouterr()
     assert cli(["rtest", "--summary", "--json"]) == 0

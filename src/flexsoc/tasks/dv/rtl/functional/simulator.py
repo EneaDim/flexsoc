@@ -10,6 +10,7 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from flexsoc.executors.resources import worker_count
 from flexsoc.executors.process import ExecutionContext, file_bytes, tree_bytes
 from flexsoc.executors.command_log import append_external
 from flexsoc.tasks.core.evidence.store import EvidenceStore
@@ -69,7 +70,8 @@ class Simulator:
                           closure.native_lines, filelist.digest(target / (top + "_tb.sv")),
                           filelist.digest(makefile), self.verification.request.waves)
         build_key = hashlib.sha256(repr(build_identity).encode()).hexdigest()[:16]
-        argv = ("make", "SIM=verilator", f"TEST_NAME={test}",
+        jobs = worker_count()
+        argv = ("make", f"-j{jobs}", "SIM=verilator", f"TEST_NAME={test}",
                 f"COCOTB_RESULTS_FILE={report}", f"WAVE_FILE={wave if self.verification.request.waves else ''}",
                 "WAVE_FORMAT=fst", f"WAVES={int(self.verification.request.waves)}", f"SEED={self.verification.request.seed}",
                 f"FLEXSOC_REGMAP={self.verification.regmap}", f"FLEXSOC_ARTIFACTS={output}",
@@ -140,7 +142,7 @@ class Simulator:
             reason = "Verilator did not produce a nonempty coverage database"
         diagnostic = self.verification.log_excerpt(log.read_text(encoding="utf-8", errors="replace")) if status != "PASS" else ()
         metrics = self.measure_execution(output, process_seconds)
-        metrics.update(seed=self.verification.request.seed, coverage=coverage, simulator="verilator",
+        metrics.update(build_jobs=jobs, seed=self.verification.request.seed, coverage=coverage, simulator="verilator",
                        timeout_seconds=self.verification.request.timeout_s, execution_seconds=time.monotonic() - started)
         # Cocotb reports JUnit; Verilator instruments optional code coverage.
         # Readers consume this JSON without calling Make or Verilator again.

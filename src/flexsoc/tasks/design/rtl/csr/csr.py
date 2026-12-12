@@ -10,7 +10,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.context import Workspace, repository_root
 from flexsoc.executors.process import ExecutionContext
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.core.evidence.store import EvidenceStore
@@ -93,7 +93,7 @@ class CSRTask(InternalTask[CSRResult]):
     def setup(self) -> CSRResult:
         """Create only missing or explicitly replaced register-bank sources."""
         existing = self.banks.sources()
-        settings = EvidenceStore.read_json(self.run_dir / ".flexsoc/settings.json")
+        settings = EvidenceStore.read_json(Workspace(self.run_dir).metadata / "settings.json")
         sources = self.banks.expected() if "csr_banks" in settings else (existing or self.banks.expected())
         if any(p.is_symlink() for p in sources) or self.directory.is_symlink():
             raise ValueError("unsafe CSR scaffold path")
@@ -110,7 +110,7 @@ class CSRTask(InternalTask[CSRResult]):
 
     def generate(self, action: str, sources: tuple[Path, ...]) -> None:
         """Generate every bank into staging before replacing owned collateral."""
-        root = (self.request.project_root or Path.cwd()).expanduser().resolve()
+        root = repository_root(self.request.project_root)
         tool = root / "vendor" / "opentitan_reggen" / "util" / "regtool.py"
         if tool.is_symlink() or not tool.is_file():
             raise FileNotFoundError(f"vendored RegGen is missing: {tool}; run fx vendor")
@@ -188,7 +188,13 @@ class CSRTask(InternalTask[CSRResult]):
                 self.write(target, (scratch / target.name).read_bytes())
             for obsolete in previous_outputs - set(outputs):
                 obsolete.unlink(missing_ok=True)
-        EvidenceStore(self.run_dir).publish("record", f"design/rtl/csr/{action}", self.banks.inputs() | ({".flexsoc/settings.json": self.run_dir / ".flexsoc/settings.json"} if action == "py" else {}), {p.relative_to(self.run_dir).as_posix(): p for p in outputs})
+        inputs = self.banks.inputs()
+        if action == "py":
+            config = Workspace(self.run_dir).metadata / "settings.json"
+            inputs = inputs | {config.relative_to(self.run_dir).as_posix(): config}
+        EvidenceStore(self.run_dir).publish(
+            "record", f"design/rtl/csr/{action}", inputs,
+            {p.relative_to(self.run_dir).as_posix(): p for p in outputs})
 
     def python_sources(self, scratch: Path, root: Path, sources: tuple[Path, ...]) -> None:
         """Generate register metadata from the actual vendored RegGen parser."""
@@ -205,7 +211,7 @@ class CSRTask(InternalTask[CSRResult]):
             sys.path.remove(str(vendor))
         name = self.banks.name()
         domains = []
-        settings = EvidenceStore.read_json(self.run_dir / ".flexsoc/settings.json")
+        settings = EvidenceStore.read_json(Workspace(self.run_dir).metadata / "settings.json")
         bank_bindings = settings.get("csr_banks")
         if bank_bindings is not None and {source.stem for source, _ in blocks} != {bank["block"] for bank in bank_bindings.values()}:
             raise ValueError("configured CSR banks disagree with authored HJSON")

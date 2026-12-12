@@ -23,7 +23,7 @@ def l1_roundtrip(tmp_path):
     """Create and reload a qualified L1 model checkpoint before generating RTL."""
     run = tmp_path / "authored"
     command(run, "config", "--init", "--name", "fsm_ip", "--version", "1.0.0")
-    shutil.copyfile(FIXTURE / "config/settings.json", run / ".flexsoc/settings.json")
+    shutil.copyfile(FIXTURE / "config/settings.json", run / ".fx/settings.json")
     for section in ("spec", "design/model", "dv/model"):
         shutil.copytree(FIXTURE / section, run / section, dirs_exist_ok=True)
     for stage in ("config", "spec", "model", "mtest"):

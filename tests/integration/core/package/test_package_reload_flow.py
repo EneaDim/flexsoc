@@ -36,8 +36,8 @@ def test_save_load_edit_validate_run_and_requalify(tmp_path, monkeypatch):
         assert code == 0, (args, stdout, stderr)
 
     release = library / "demo" / "1.0.0"
-    assert (release / ".flexsoc/manifest.json").is_file()
-    assert (release / ".flexsoc/qualification/L1/qualification.json").is_file()
+    assert (release / ".fx/manifest.json").is_file()
+    assert (release / ".fx/qualification/L1/qualification.json").is_file()
     assert not (release / "L1").exists()
 
     code, stdout, stderr = invoke("package", "--load", release, "--ws", imported)
@@ -53,8 +53,8 @@ def test_save_load_edit_validate_run_and_requalify(tmp_path, monkeypatch):
     code, output, error = invoke("qualify", "--show")
     assert code == 0, error
     assert "STALE" in output and "qualified source snapshot" in output
-    report = imported / ".flexsoc/qualification/L1/qualification.json"
-    seal = imported / ".flexsoc/qualification/L1/qualification.sha256"
+    report = imported / ".fx/qualification/L1/qualification.json"
+    seal = imported / ".fx/qualification/L1/qualification.sha256"
     before = (report.read_bytes(), seal.read_bytes(), report.stat().st_mtime_ns, seal.stat().st_mtime_ns)
     code, output, error = invoke("qualify", "--show", "--json")
     assert code == 0, error
@@ -81,7 +81,7 @@ def test_save_load_edit_validate_run_and_requalify(tmp_path, monkeypatch):
     another_library = tmp_path / "other-library"
     code, stdout, stderr = invoke("package", "--save", "--library", another_library)
     assert code == 0, (stdout, stderr)
-    assert (another_library / "demo/1.0.0/.flexsoc/manifest.json").is_file()
+    assert (another_library / "demo/1.0.0/.fx/manifest.json").is_file()
     # Saving the same name/version again requires explicit replacement.
     assert invoke("package", "--save", "--library", another_library)[0] != 0
 
@@ -114,12 +114,12 @@ def test_l1_qualification_ignores_independent_rtl_evidence(tmp_path, monkeypatch
     assert invoke("package", "--save", "--library", tmp_path / "hw/ips")[0] == 0
     release = tmp_path / "hw/ips/demo/1.0.0"
     assert not any(name.startswith("design/rtl/") for name in
-                   json.loads((release / ".flexsoc/manifest.json").read_text())["files"])
+                   json.loads((release / ".fx/manifest.json").read_text())["files"])
 
 
 def test_public_compact_and_load_historical_release(tmp_path, monkeypatch):
     """Use the real CLI and archived L2 bytes without inheriting unrelated workspace preferences."""
-    from flexsoc.tasks.core.package.release import Release, PAYLOAD
+    from flexsoc.tasks.core.package.release import Release
     from flexsoc.tasks.core.evidence.store import EvidenceStore
 
     repository = TEST_REPOSITORY
@@ -138,10 +138,10 @@ def test_public_compact_and_load_historical_release(tmp_path, monkeypatch):
     monkeypatch.setenv("FLEXSOC_WS", str(run))
     for args in (("config", "--init", "--name", "other"),
                  ("config", "--validate"),
-                 ("config", "--itf", "axi", "--level", "L1")):
+                 ("config", "--itf", "axi")):
         code, stdout, stderr = invoke(*args)
         assert code == 0, (args, stdout, stderr)
-    prefs = run / ".flexsoc/cli_settings.json"
+    prefs = run / ".fx/cli_settings.json"
     before = prefs.read_bytes()
     library = tmp_path / "compact"
     for args in (("package", "--compact", source),
@@ -155,7 +155,7 @@ def test_public_compact_and_load_historical_release(tmp_path, monkeypatch):
     compact = Release(library / "gpio/1.0.0")
     assert compact.manifest["files"] == original.manifest["files"]
     assert compact.manifest["external_files"] == original.manifest["external_files"]
-    assert (compact.directory / PAYLOAD).is_file()
+    assert (compact.directory / compact.payload_name).is_file()
     assert Release(source).manifest_bytes == original.manifest_bytes
     restored = tmp_path / "restored"
     code, stdout, stderr = invoke("package", "--load", compact.directory, "--ws", restored, "--json")
@@ -163,7 +163,7 @@ def test_public_compact_and_load_historical_release(tmp_path, monkeypatch):
     result = json.loads(stdout)
     assert result["status"] == "LOADED" and result["level"] == "L2"
     assert result["qualification"] in ("QUALIFIED", "HISTORICAL")
-    assert not (restored / PAYLOAD).exists()
+    assert not (restored / compact.payload_name).exists()
     assert {path.relative_to(restored).as_posix(): EvidenceStore.sha256(path)
             for path in restored.rglob("*") if path.is_file() and
             path.relative_to(restored).as_posix() != ".flexsoc/manifest.json"} == original.manifest["files"]

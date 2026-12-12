@@ -46,7 +46,7 @@ def test_all_rtl_scenarios_on_cocotb(tmp_path, monkeypatch, profile, model_count
         return stdout
 
     execute("config", "--init", "--ws", run, "--name", "demo")
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     data = json.loads(settings.read_text(encoding="utf-8"))
     from scripts.run_ip_flow import verification_interfaces
     data["verification_interfaces"] = verification_interfaces(profile)

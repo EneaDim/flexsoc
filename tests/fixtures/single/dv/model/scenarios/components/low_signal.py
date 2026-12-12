@@ -10,12 +10,18 @@ SCENARIO = "low_signal"
 
 def verify():
     """An idle signal must not cause blind adaptation."""
-    m = FixedAdaptiveEqualizer()
-    original = list(m.taps)
-    assert all(m.compute(0) == 0 for _ in range(100))
-    assert m.taps == original and m.updates == 0
+    model = FixedAdaptiveEqualizer()
+    initial_taps = list(model.taps)
+
+    # A zero-valued input stream must remain silent, with no coefficient updates.
+    assert all(model.compute(0) == 0 for _ in range(100))
+    assert model.taps == initial_taps and model.updates == 0
+
+    # Reject an all-zero initial filter, which cannot bootstrap blind adaptation.
     with pytest.raises(ValueError):
-        FixedAdaptiveEqualizer(initial_taps=(0,)*8)
+        FixedAdaptiveEqualizer(initial_taps=(0,) * 8)
+
+    # Independent known-answer checks for the estimator and adaptation arithmetic.
     assert estimate_power(8, 0, 2) == 16
     assert estimate_power(0, 16, 2) == 12
     assert cma_error(16384, 1 << 28, 15) == 0

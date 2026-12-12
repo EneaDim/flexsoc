@@ -44,7 +44,7 @@ def test_uart_soc(tmp_path, buffered, interface):
         assert result.returncode == 0, (args, result.stdout, result.stderr)
 
     execute("config", "--init", "--name", "demo_soc", "--kind", "soc")
-    shutil.copyfile(common / "settings.json", run / ".flexsoc/settings.json")
+    shutil.copyfile(common / "settings.json", run / ".fx/settings.json")
     execute("config", "--validate")
     execute("config", "--itf", interface)
     execute("soc", "--setup", "--ip", "uart0=uart/1.0.0",

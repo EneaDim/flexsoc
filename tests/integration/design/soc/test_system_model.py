@@ -25,7 +25,7 @@ def prepare(run, profile):
                          ("settings.json", "soc.hjson", "xbar.hjson"))
     composition = Composition.parse(soc, config)
     topology = Topology.parse(xbar, composition, config)
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     settings.parent.mkdir(parents=True)
     settings.write_text(json.dumps(config))
     authored = run / "design/soc"
@@ -75,7 +75,7 @@ def test_system_model_native_runner(tmp_path, profile):
     invoke(run, "mtest", "--run")
     summary = json.loads((run / "dv/model/results/summary.json").read_text())
     assert summary["status"] == "PASS" and summary["cases"] == {"functional": "PASS"}
-    evidence = run / ".flexsoc/evidence/dv/model/evidence.json"
+    evidence = run / ".fx/evidence/dv/model/evidence.json"
     record = json.loads(evidence.read_text())
     assert "design/soc/xbar.hjson" in record["inputs"]
     if profile == "uart_tlul":

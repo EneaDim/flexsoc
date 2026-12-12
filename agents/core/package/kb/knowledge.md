@@ -9,7 +9,9 @@ decision on that inventory. Preserve both records and their meaning.
 
 ## FlexSoC policy
 
-Save requires current scoped L1 or L2 qualification. Only the files in the
+Save requires current scoped L1, L2, L3 or L4 qualification. ASIC levels
+include exactly one interface and workload; different scopes require separate
+libraries. SoC Import still requires L2. Only the files in the
 attestation plus its record and seal are published. Incidental source notes,
 cache files and unrelated outputs are not publication inputs. A package
 contains one exact logical file inventory: unlisted files, path escapes,
@@ -31,6 +33,6 @@ still validate the actual external source closure and integration scope.
 
 ## References
 
-- [FlexSoC Package guide](../../../../docs/core/package/readme.md): normative publication, load and scope contract.
+- [FlexSoC Package guide](../../../../docs/reference/12_trace_qualification_release_and_reporting.md#package): normative publication, load and scope contract.
 - [PULP Platform Bender](https://github.com/pulp-platform/bender): explicit source sets and reproducible dependency resolution; FlexSoC uses its own release format.
 - [OpenTitan Hardware Development Stages](https://opentitan.org/book/doc/project_governance/development_stages.html): release maturity and explicit changes after signoff.

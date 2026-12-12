@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from flexsoc.tasks.config.context import repository_root
+
 import click
 
 from flexsoc.api.doctor.api import DoctorAPI
@@ -54,10 +56,10 @@ FILES / RESULTS
 
 \b
 LIMITATIONS / PREREQUISITES
-  Ref-only pins and unparseable version banners are UNKNOWN.
+  Unverifiable revisions and unparseable version banners are UNKNOWN.
   No install, repair, downloads or automatic acceptance.
 """)
-@click.option("--project-root", type=click.Path(path_type=Path), default=Path.cwd,
+@click.option("--project-root", type=click.Path(path_type=Path), default=repository_root,
               help="Repository root containing the pinned toolchain lock.")
 @click.option("--summary", is_flag=True, help="Show only status counts.")
 @click.option("--show", is_flag=True, help="Show full tool inventory (default).")

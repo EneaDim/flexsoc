@@ -8,13 +8,19 @@ SCENARIO = "cross_language"
 
 def verify():
     """Check valid positions, I/Q values and every PI/TED state."""
-    m=FixedTiming()
-    with (Path(__file__).parents[2]/"known_vectors.csv").open() as f:
-        data=list(csv.reader(f))
-    assert len(data)==1024
-    for row in data:
-        i,q,valid,yi,yq,integral,error=map(int,row)
-        out=m.compute((i,q))
-        assert bool(out)==bool(valid)
-        if valid: assert out==((yi,yq),)
-        assert m.integral==integral and m.error==error
+    model = FixedTiming()
+    path = Path(__file__).parents[2] / "known_vectors.csv"
+    with path.open() as stream:
+        rows = list(csv.reader(stream))
+    assert len(rows) == 1024
+
+    # The immutable CSV includes cycles with no output. Check output validity
+    # separately from I/Q data and the loop state on every accepted sample.
+    for row in rows:
+        i, q, valid, expected_i, expected_q, integral, error = map(int, row)
+        observed = model.compute((i, q))
+        assert bool(observed) == bool(valid)
+        if valid:
+            assert observed == ((expected_i, expected_q),)
+        assert model.integral == integral
+        assert model.error == error

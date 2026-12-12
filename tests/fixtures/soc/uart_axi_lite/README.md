@@ -11,4 +11,4 @@ Authored reference inputs for the axi4-lite processorless uart system profile.
 ## Workflow
 
 Select `axi_lite`; run the SoC lifecycle and independent AXI4-Lite fabric checks.
-See the [shared fixture contract](../README.md) and [SoC guide](../../../../docs/soc/README.md).
+See the [shared fixture contract](../README.md) and [SoC guide](../../../../docs/reference/13_soc_integration.md).

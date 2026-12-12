@@ -34,7 +34,7 @@ def test_dual_uart_fabric(tmp_path, buffered, interface):
         assert result.returncode == 0, (args, result.stdout, result.stderr)
 
     execute("config", "--init", "--name", "demo_soc", "--kind", "soc")
-    shutil.copyfile(FIXTURE.parent / "uart_tlul/settings.json", run / ".flexsoc/settings.json")
+    shutil.copyfile(FIXTURE.parent / "uart_tlul/settings.json", run / ".fx/settings.json")
     execute("config", "--validate")
     execute("soc", "--setup", "--itf", interface, "--ip", "uart0=uart/1.0.0",
             "--ip", "gpio0=gpio/1.0.0", "--ip", "timer0=rv_timer/1.0.0", "--host", "uart0")

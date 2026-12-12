@@ -8,9 +8,10 @@ from pathlib import Path
 import click
 
 from flexsoc.api.dv.rtl.lint.api import LintAPI
-from flexsoc.interfaces.cli.help import FlowHelpCommand
+from flexsoc.interfaces.cli.review import ReviewCommand
+from flexsoc.interfaces.cli.help import workflow_help
 from flexsoc.interfaces.cli.dv.rtl.lint.rendering import render_lint
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.context import Workspace, repository_root
 from flexsoc.tasks.dv.rtl.lint.lint import LintRequest, TOOLS
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 
@@ -19,14 +20,19 @@ class LintCLI:
     """Expose the independent lint operations through Click."""
 
     @staticmethod
-    @click.command(cls=FlowHelpCommand, help="Run selected RTL linters or inspect their saved diagnostics.",
+    @click.command(cls=ReviewCommand, review_stage="lint", help=workflow_help(
+            'Run selected RTL linters or inspect their saved diagnostics.',
+            'RUN → VALIDATE recorded evidence → SHOW / REPORT.',
+            'fx lint --run --itf tlul --tool slang\nfx lint --validate --itf tlul --tool slang\nfx lint --view --itf tlul',
+            'RUN/dv/rtl/lint/<itf>/<tool>/: diagnostics and native outputs.',
+            'Requires a current filelist and selected native analyzer. HTML does not rerun analyzers; use --show for filtered results.'),
                    context_settings={"help_option_names": ["-h", "--help"]})
     @click.option("--ws", type=click.Path(path_type=Path), help="Workspace (default: selected).")
-    @click.option("--project-root", type=click.Path(path_type=Path), default=Path.cwd,
+    @click.option("--project-root", type=click.Path(path_type=Path), default=repository_root,
                   help="FlexSoC repository root.")
     @click.option("--run", "run_analysis", is_flag=True,
                   help="Run Slang -Weverything by default; use --tool to select another analyzer or all.")
-    @click.option("--validate", is_flag=True, help="Verify recorded tool evidence and input freshness.")
+    @click.option("--validate", is_flag=True, help="Validate and renew current tool Evidence; rerun stale analysis explicitly.")
     @click.option("--summary", is_flag=True, help="Show saved tool counts.")
     @click.option("--show", is_flag=True, help="Show complete diagnostics and source paths.")
     @click.option("--itf", type=click.Choice((*RTL_INTERFACES, "all")), default=None,

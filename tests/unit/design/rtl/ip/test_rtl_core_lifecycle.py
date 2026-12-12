@@ -36,7 +36,7 @@ def test_rtl_core_edit_accept_and_readonly_views(tmp_path, monkeypatch, capsys):
     assert core.read_bytes() == original + b"\n// authored edit\n"
     assert cli(["rtl", "--validate"]) == 0
     capsys.readouterr()
-    evidence = run / ".flexsoc/evidence/design/rtl/evidence.json"
+    evidence = run / ".fx/evidence/design/rtl/evidence.json"
     original_times = {p: p.stat().st_mtime_ns for p in (core, helper, evidence)}
     assert cli(["rtl", "--summary"]) == 0
     assert cli(["rtl", "--show", "--json"]) == 0
@@ -60,7 +60,7 @@ def test_rtl_core_multi_scaffold_and_explicit_workspace(tmp_path, monkeypatch, c
     run = tmp_path / "multi"
     cli = FlexSoCCLI()
     assert cli(["config", "--init", "--ws", str(run), "--name", "ethernet", "--version", "1.0.0"]) == 0
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     values["clock_domains"] = fixture_settings("multi")["clock_domains"]
     settings.write_text(json.dumps(values))

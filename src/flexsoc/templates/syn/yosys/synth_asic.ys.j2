@@ -6,36 +6,31 @@ read_json <<: preserved_json :>>
 synth -top <<: top :>> -noabc
 <<% if plot %>>show -width -format dot -prefix <<: plot :>>
 <<% endif %>>
-# technology-boundary checkpoints used by equivalence diagnostics
-write_rtlil <<: generic_il :>>
 
 # prepare FF types while keeping Yosys FF boundaries visible to ABC
 dfflibmap -prepare -liberty <<: liberty :>>
-write_rtlil <<: dffmap_il :>>
 
 # map combinational logic and preserve FF output wires used by EQY
-<<: abc_command :>>
-write_rtlil <<: abc_il :>>
+abc -keepff -liberty <<: liberty :>> -script <<: abc_script :>> -constr <<: constraints :>>
 
 # bind the prepared FF types to final technology cells after ABC
 dfflibmap -map-only -liberty <<: liberty :>>
 
-# Validate mapped connectivity before physical-only netlist finalization
+# Validate mapped connectivity before final netlist cleanup
 check -assert
 
 # Finalize the implementation-ready technology netlist
 splitnets
 opt_clean -purge
-<<% if hilomap %>><<: hilomap :>>
-<<% endif %>><<% if insbuf %>><<: insbuf :>>
+<<% if tie_hi %>>hilomap -singleton -hicell <<: tie_hi | join(" ") :>> -locell <<: tie_lo | join(" ") :>>
+<<% endif %>><<% if min_buffer %>>insbuf -buf <<: min_buffer | join(" ") :>>
 <<% endif %>># keep final public identifiers portable across Verilog, SDF and P&R consumers
 rename -unescape
 check -assert -mapped
-write_rtlil <<: clean_il :>>
 
 # Basic stats of std cells and area
 stat -liberty <<: liberty :>>
 
-# Raw mapped netlist; OpenROAD pre-placement repair publishes the canonical netlist
+# Export the logical candidate; optional electrical repair is a separate strategy
 write_verilog -nohex -nodec <<: raw_v :>>
 write_json <<: raw_json :>>

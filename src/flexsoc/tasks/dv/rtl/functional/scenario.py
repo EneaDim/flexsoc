@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Awaitable, Callable, Literal, TYPE_CHECKING
 
 from flexsoc.tasks.core.evidence.sources import rtl_scenario_files
+from flexsoc.tasks.dv.vectors import VerifiedVectors, validate_vectors, wire_records
 
 if TYPE_CHECKING:
     from flexsoc.tasks.dv.rtl.functional.runtime import TestContext
@@ -92,6 +93,7 @@ class Scenario:
     drain_cycles: int = 4
     ignored_outputs: dict[str, str] = field(default_factory=dict)
     model_config: dict[str, int | bool | str] = field(default_factory=dict)
+    model_vector: VerifiedVectors | None = None
 
     def validate(self, *, clocks: set[str] | None = None, interfaces: dict | None = None) -> None:
         """Validate static authored content; dynamic references are checked at use."""
@@ -133,6 +135,8 @@ class Scenario:
         if not isinstance(self.drain_cycles, int) or self.drain_cycles <= 0:
             raise ValueError("scenario requires a positive drain_cycles")
         _value(self.seed, "seed")
+        if self.model_vector is not None:
+            self.validate_model_vector()
         if interfaces is not None:
             sources = {name for name, item in interfaces.items() if item["direction"] == "input"}
             outputs = set(interfaces) - sources
@@ -148,6 +152,33 @@ class Scenario:
                 known = clocks | {item["clock"] for item in interfaces.values()}
                 if set(self.clock_periods) - known:
                     raise ValueError("scenario contains an unconfigured clock override")
+
+    def validate_model_vector(self) -> None:
+        """Require exact functional transactions for an explicitly replayed Model case."""
+        vector = self.model_vector
+        if not isinstance(vector, VerifiedVectors) or not vector.dependencies:
+            raise ValueError("model_vector must be loaded through the verified vector reader")
+        data = vector.data
+        validate_vectors(data)
+        if (self.name, self.seed) != (data["case"], data["seed"]):
+            raise ValueError("Scenario identity disagrees with Model vector")
+        if self.inputs != {name: wire_records(stream) for name, stream in data["inputs"].items()}:
+            raise ValueError("Scenario inputs disagree with Model vector")
+        # Authored frames may impose timing constraints; their flattened values
+        # must nevertheless be exactly the checked numerical transfer sequence.
+        expected = {name: tuple(record for frame in frames for record in frame.records)
+                    for name, frames in self.expected.items()}
+        if expected != {name: wire_records(stream) for name, stream in data["expected"].items()}:
+            raise ValueError("Scenario expectations disagree with Model vector")
+        scalar_config = {key: value for key, value in data["configuration"].items()
+                         if not isinstance(value, list)}
+        if self.model_config != scalar_config:
+            raise ValueError("Scenario configuration disagrees with Model vector")
+
+    @property
+    def vector_dependencies(self) -> tuple[Path, ...]:
+        """Return only explicitly consumed Model Test provenance files."""
+        return self.model_vector.dependencies if self.model_vector is not None else ()
 
 
 def is_scenario_module(path: Path) -> bool:
@@ -182,7 +213,7 @@ def scenario_sources(root: Path) -> tuple[Path, ...]:
 
 
 def load_scenario(folder: str | "Path", name: str, *, seed: int | None = None) -> Scenario:
-    """Build one authored Python scenario from its own package, without vectors.
+    """Build one authored Python scenario from its own package.
 
     The isolated package name permits different workspaces in one CLI process.
     Importing a Python scenario executes authored Python; callers must not use

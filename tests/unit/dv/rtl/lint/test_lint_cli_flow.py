@@ -11,7 +11,7 @@ from flexsoc.interfaces.cli.dv.rtl.lint.command import LintCLI
 def test_cli_requires_a_real_accepted_filelist(tmp_path, capsys):
     """Use the public API/Executor/Task path; do not auto-create RTL inputs."""
     run = tmp_path / "run"
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     settings.parent.mkdir(parents=True)
     settings.write_text(json.dumps({"name": "demo", "version": "1.0.0"}))
     repo = TEST_REPOSITORY
@@ -62,7 +62,7 @@ def test_native_lint_reporting(tmp_path, capsys):
     assert cli(["lint", "--run", "--tool", "slang", "--json", *common]) == 0
     output = capsys.readouterr()
     assert json.loads(output.out)["tools"][0]["status"] == "PASS" and not output.err
-    for path in (run / ".flexsoc/logs").glob("lint-*-metrics.json"):
+    for path in (run / ".fx/logs").glob("lint-*-metrics.json"):
         events = json.loads(path.read_text())["processes"]
         assert len(events) == 1 and events[0]["returncode"] == 0
         assert events[0]["batch"] == "slang / reg_iface"
@@ -94,10 +94,10 @@ def test_native_verible_findings_are_not_execution_failure(tmp_path, capsys):
     assert "exit=1" not in output.err and "FAILED" not in output.err
     record = json.loads((run / "dv/rtl/lint/reg_iface/verible-lint/summary.json").read_text())["tool"]
     assert record["status"] == "PASS" and record["returncode"] == 1 and record["diagnostics"]
-    metrics, = (run / ".flexsoc/logs").glob("lint-*-metrics.json")
+    metrics, = (run / ".fx/logs").glob("lint-*-metrics.json")
     events = json.loads(metrics.read_text())["processes"]
     assert len(events) == 2 and any(event["returncode"] == 1 for event in events)
-    logs = list((run / ".flexsoc/logs").glob("*-lint-*.log"))
+    logs = list((run / ".fx/logs").glob("*-lint-*.log"))
     assert logs and any("Exit code: 1" in path.read_text() for path in logs)
 
 

@@ -54,11 +54,11 @@ def test_tutorial_workflow(tmp_path, profile, flow):
                             check=False)
     assert result.returncode == 0, (result.stdout, result.stderr)
 
-    measurements = json.loads((run / ".flexsoc/workflow_summary.json").read_text())
+    measurements = json.loads((run / ".fx/workflow_summary.json").read_text())
     assert measurements["status"] == "COMPLETED" and measurements["elapsed_seconds"] > 0
     assert "FlexSoC workflow summary" in result.stdout
     assert "Artifacts written" in result.stdout and "Workspace size" in result.stdout
-    assert "Measurements: .flexsoc/workflow_summary.json" in result.stdout
+    assert "Measurements: .fx/workflow_summary.json" in result.stdout
     assert measurements["workspace_bytes"] > 0 and measurements["steps"]
     assert all(step["exit_code"] == 0 and step["elapsed_seconds"] > 0 for step in measurements["steps"])
     assert all("--isolated" in step["command"] for step in measurements["steps"])
@@ -67,8 +67,8 @@ def test_tutorial_workflow(tmp_path, profile, flow):
         for stage in ("spec", "model", "mtest"):
             assert f"+ fx {stage} --setup" in result.stdout
         assert not (run / "dv/model/scenarios/functional.py").exists()
-        assert (run / ".flexsoc/qualification/L1/qualification.json").is_file()
-        assert (library / name / fixture_settings(profile)["version"] / ".flexsoc/manifest.json").is_file()
+        assert (run / ".fx/qualification/L1/qualification.json").is_file()
+        assert (library / name / fixture_settings(profile)["version"] / ".fx/manifest.json").is_file()
         restored = run.with_name(f"{run.name}_l1_reloaded")
         assert (restored / "spec/cds.md").is_file()
         if profile == "ethernet":
@@ -85,4 +85,4 @@ def test_tutorial_workflow(tmp_path, profile, flow):
             assert report["status"] in {"GENERATED", "PARTIAL"}
             assert (folder / "sdc" / f"{name}.sdc").is_file()
     if flow == "rtl":
-        assert not (run / ".flexsoc/qualification/L1/qualification.json").exists()
+        assert not (run / ".fx/qualification/L1/qualification.json").exists()

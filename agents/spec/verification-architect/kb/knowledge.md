@@ -50,4 +50,4 @@ current partial report from qualification eligibility.
 - [OpenTitan verification methodology](https://opentitan.org/book/doc/contributing/dv/methodology/index.html): verification planning, independent checking and coverage.
 - [OpenTitan Testplanner](https://opentitan.org/book/util/dvsim/doc/testplanner.html): structured testpoints and mapping of test results.
 - [PULPissimo](https://github.com/pulp-platform/pulpissimo): examples of system integration and HW/SW boundaries.
-- [FlexSoC Spec](../../../../docs/spec/readme.md), [Trace](../../../../docs/core/trace/readme.md), [Qualification](../../../../docs/core/qualify/readme.md): actual local semantics, not OpenTitan policy.
+- [FlexSoC Spec](../../../../docs/reference/02_specification.md), [Trace](../../../../docs/reference/12_trace_qualification_release_and_reporting.md#trace), [Qualification](../../../../docs/reference/12_trace_qualification_release_and_reporting.md#qualification): actual local semantics, not OpenTitan policy.

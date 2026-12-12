@@ -14,4 +14,4 @@ result = GraphAPI().execute(GraphRequest("summary", run_dir, "tlul"))
 
 Inject an Executor at construction when the caller owns the execution context.
 The API does not interpret technical outcomes or run prerequisite stages.
-See [execution architecture](../../../docs/architecture/execution.md).
+See [execution architecture](../../../docs/development/01_execution.md).

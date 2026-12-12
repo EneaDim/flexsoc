@@ -1,0 +1,66 @@
+# =============================================================================
+# Corner timing analysis
+# The shared initialization has linked the netlist, loaded the accepted SDC,
+# and, for post-implementation analysis, annotated the extracted SPEF.
+# One process handles both delay senses; no timing-path enumeration is needed
+# for global slack or endpoint violation counts.
+# =============================================================================
+set_cmd_units -time ns
+set endpoint_group_limit <<: endpoint_group_limit :>>
+set endpoint_path_limit <<: endpoint_path_limit :>>
+
+# 1. Constraint and clock diagnostics
+# Report all setup diagnostics (including intentionally exempt control ports).
+# The explicit core checks are gating. I/O-delay and multiple-clock diagnostics
+# remain visible for engineering review; an authored clock/reset exception
+# is not silently synthesized or modified here.
+set report [file join $report_dir checks.rpt]
+flexsoc_append_opensta $report report_units
+set constraint_review_ok [flexsoc_append_opensta $report check_setup -verbose]
+set constraint_ok [check_setup -no_clock -unconstrained_endpoints -loops -generated_clocks]
+set report [file join $report_dir clocks.rpt]
+flexsoc_section $report {Clock properties and minimum period}
+flexsoc_append_opensta $report report_clock_properties
+flexsoc_append_opensta $report report_clock_min_period
+<<% if has_spef %>><<% include "signoff/opensta/sta_routed.tcl.j2" %>><<% endif %>>
+
+# 2. Global electrical metrics
+# Counts are computed by the timing engine, independently of report length.
+set report [file join $report_dir electrical.rpt]
+# Separate max/min calls also support single operating-condition Liberty files.
+flexsoc_section $report {Maximum-delay and electrical checks}
+flexsoc_append_opensta $report report_check_types -violators -max_slew -max_capacitance -max_fanout -recovery -clock_gating_setup -min_pulse_width -min_period
+flexsoc_section $report {Minimum-delay checks}
+flexsoc_append_opensta $report report_check_types -violators -removal -clock_gating_hold
+set fp [open [file join $report_dir metrics.rpt] w]
+puts $fp "constraint_ok=$constraint_ok"
+puts $fp "constraint_review_ok=$constraint_review_ok"
+puts $fp "clock_count=[llength [all_clocks]]"
+# The pinned OpenSTA versions use different names for the same endpoint count.
+if {[llength [info commands sta::endpoint_count]]} {
+  puts $fp "timing_endpoints=[sta::endpoint_count]"
+} else {
+  puts $fp "timing_endpoints=[sta::endpoint_path_count]"
+}
+puts $fp "max_slew_violations=[sta::max_slew_violation_count]"
+puts $fp "max_capacitance_violations=[sta::max_capacitance_violation_count]"
+puts $fp "max_fanout_violations=[sta::max_fanout_violation_count]"
+close $fp
+
+# 3. Setup and hold: global metrics and bounded worst paths
+# Worst paths are unconditional: positive slack must not hide a critical path.
+# The report budget limits only exported detail, never the global timing checks.
+foreach {check delay_type} {setup max hold min} {
+  set report [file join $report_dir ${check}.rpt]
+  flexsoc_append_opensta $report report_worst_slack -$delay_type -digits 9
+  flexsoc_append_opensta $report report_wns -$delay_type -digits 9
+  flexsoc_append_opensta $report report_tns -$delay_type -digits 9
+  set fp [open $report a]
+  puts $fp "violating_endpoints=[sta::endpoint_violation_count $delay_type]"
+  close $fp
+  flexsoc_section $report {Worst paths (met or violated)}
+  set args [list -path_delay $delay_type -group_path_count $endpoint_group_limit -endpoint_path_count $endpoint_path_limit -unique_paths_to_endpoint -sort_by_slack]
+  flexsoc_append_opensta $report report_checks {*}$args -format full_clock_expanded -no_line_splits -fields {slew capacitance input_pin net fanout} -digits 6
+  # Native JSON retains cell/pin identity for downstream inspection.
+  flexsoc_append_opensta [file join $report_dir ${check}_paths.json] report_checks {*}$args -format json
+}

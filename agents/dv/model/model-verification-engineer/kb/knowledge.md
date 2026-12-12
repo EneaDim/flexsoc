@@ -46,9 +46,17 @@ functional model PASS does not establish RTL equivalence, timing, protocol
 correctness or qualification. Cocotb controls an RTL simulator; use a model
 as the independent oracle rather than treating the RTL as its own reference.
 
+## Portable verification vectors
+
+Export validated integer codes only after independent checks, with explicit
+width, signedness, scenario identity, seed and numerical configuration. A
+JSON export alone is not evidence; the real MTest case and sealed closure
+must pass. RTL and GLS may consume the exact same vector, with separate
+hardware-specific control and protocol checks. See [Model Tests](../../../../../docs/reference/03_model_and_model_tests.md).
+
 ## References
 
 - [OpenTitan DV methodology](https://opentitan.org/book/doc/contributing/dv/methodology/index.html): independent checking and coverage planning.
 - [pytest output](https://docs.pytest.org/en/latest/how-to/output.html): native testcase reports.
 - [MathWorks quantization](https://www.mathworks.com/help/fixedpoint/quantization.html): rounding and overflow considerations.
-- [FlexSoC Model guide](../../../../../docs/design/model/readme.md) and [plotting guidelines](../../../../../docs/dv/model/plotting_guidelines.md): actual runner and artifact contracts.
+- [FlexSoC Model guide](../../../../../docs/reference/03_model_and_model_tests.md) and [plotting guidelines](../../../../../docs/reference/03_model_and_model_tests.md#engineering-numerical-plots): actual runner and artifact contracts.

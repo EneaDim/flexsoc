@@ -8,11 +8,11 @@ from pathlib import Path
 
 import click
 
-from flexsoc.interfaces.cli.help import FlowHelpCommand
+from flexsoc.interfaces.cli.help import FlowHelpCommand, workflow_help
 
 from flexsoc.api.dv.rtl.functional.coverage import CoverageAPI
 from flexsoc.interfaces.cli.output import render_table, render_metric_table, format_bytes
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.context import Workspace, repository_root
 from flexsoc.tasks.dv.rtl.functional.coverage import CoverageRequest
 
 
@@ -20,13 +20,18 @@ class CoverageCLI:
     """Expose Verilator RTL coverage alongside fx tb and fx rtest."""
 
     @staticmethod
-    @click.command(cls=FlowHelpCommand, help='Aggregate Verilator coverage already produced by RTL simulations.', context_settings={"help_option_names": ["-h", "--help"]})
+    @click.command(cls=FlowHelpCommand, help=workflow_help(
+            'Aggregate Verilator coverage already produced by RTL simulations.',
+            'Run instrumented RTL tests; aggregate, validate and inspect measured coverage.',
+            'fx rtest --run --itf tlul --test smoke --coverage\nfx coverage --run --itf tlul\nfx coverage --validate --itf tlul\nfx coverage --show --itf tlul',
+            'Recorded instrumented RTL coverage and the interface-specific coverage aggregate.',
+            'Requires existing native coverage data. No implicit RTL simulation; no inferred coverage for missing results.'), context_settings={"help_option_names": ["-h", "--help"]})
     @click.option("--ws", type=click.Path(path_type=Path), help='Workspace to use (default: selected workspace).')
-    @click.option("--project-root", type=click.Path(path_type=Path), default=Path.cwd, help='FlexSoC repository root (default: current directory).')
+    @click.option("--project-root", type=click.Path(path_type=Path), default=repository_root, help='FlexSoC repository root (default: enclosing checkout or current directory).')
     @click.option("--run", is_flag=True, help='Merge recorded Verilator coverage databases; do not run simulations.')
     @click.option("--summary", is_flag=True, help='Show the recorded summary (default).')
     @click.option("--show", is_flag=True, help='Show saved details without rerunning the producer.')
-    @click.option("--validate", is_flag=True, help='Check saved Coverage Evidence without executing tools or writing files.')
+    @click.option("--validate", is_flag=True, help='Validate and renew current Coverage Evidence without executing tools.')
     @click.option("--debug", is_flag=True, help="Show file and point details.")
     @click.option("--type", "kind", help="Filter debug coverage points by measured Verilator type.")
     @click.option("--scope", type=click.Choice(("dut", "tb", "other", "all")), default="dut", help='Filter the displayed coverage metric scope.')

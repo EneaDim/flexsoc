@@ -1,8 +1,9 @@
-"""Attest L1 and L2 qualification from existing scoped evidence."""
+"""Attest L1–L4 qualification from existing scoped evidence."""
 from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +35,7 @@ class QualifyRequest:
     run_dir: Path | None = None
     level: str = "L1"
     interface: str = "all"
+    test: str = "smoke"
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,7 @@ class QualifyResult:
     checks: dict[str, str]
     issues: tuple[str, ...]
     interfaces: tuple[str, ...] = IP_INTERFACES
+    workload: str | None = None
 
 
 class L1Policy:
@@ -63,7 +66,8 @@ class L1Policy:
         checks = {}
         issues = []
         evidence = EvidenceStore(self.run_dir)
-        required_inputs = {"config": {".flexsoc/settings.json"},
+        config_path = (evidence.workspace.metadata / "settings.json").relative_to(self.run_dir)
+        required_inputs = {"config": {config_path.as_posix()},
                            "spec": {f"spec/{name}" for name in ("tds.md", "requirements.yaml", "testplan.yaml")}}
         for stage, label, expected in L1_STAGES:
             if stage == "trace":
@@ -134,6 +138,9 @@ class L1Policy:
         return files
 
 
+ASIC_POLICIES = {"L3": "flexsoc-l3-v2", "L4": "flexsoc-l4-v1"}
+
+
 class Qualification:
     """Read and verify a scoped attestation without publishing a decision."""
 
@@ -143,12 +150,17 @@ class Qualification:
         """Resolve the selected run and its qualification location."""
         self.request = request
         self.run_dir = Workspace(request.run_dir).root
-        if request.level not in ("L1", "L2") or request.interface not in (*IP_INTERFACES, "all"):
+        if request.level not in ("L1", "L2", "L3", "L4") or request.interface not in (*IP_INTERFACES, "all"):
             raise ValueError("unsupported qualification level or interface")
+        if request.level in ("L3", "L4") and (request.interface == "all" or not re.fullmatch(r"[A-Za-z_]\w*", request.test)):
+            raise ValueError(f"{request.level} requires one IP interface and a valid workload name")
+        self.workload = request.test if request.level in ("L3", "L4") else None
         self.interfaces = IP_INTERFACES if request.interface == "all" else (request.interface,)
-        folder = self.run_dir / ".flexsoc" / "qualification" / request.level
+        folder = Workspace(self.run_dir).metadata / "qualification" / request.level
         if request.interface != "all":
             folder /= request.interface
+        if self.workload is not None:
+            folder /= self.workload
         self.path = folder / "qualification.json"
         self.seal = self.path.with_suffix(".sha256")
         if any(path.is_symlink() for path in (self.path, self.seal, *self.path.parents)
@@ -163,12 +175,14 @@ class Qualification:
             raise ValueError(f"unsupported qualification action: {action}")
         if not self.path.exists() and not self.seal.exists():
             return QualifyResult("NOT_RUN", level, self.run_dir, self.path, {},
-                                 ("Qualification has not been evaluated",), self.interfaces)
+                                 ("Qualification has not been evaluated",), self.interfaces, self.workload)
         try:
             document = self.read_json(self.path)
             if (document.get("schema"), document.get("level"), document.get("interface"), document.get("interfaces")) != (
                     2, level, self.request.interface, list(self.interfaces)):
                 raise ValueError("qualification level or interface scope mismatch")
+            if level in ("L3", "L4") and document.get("workload") != self.workload:
+                raise ValueError("qualification workload scope mismatch")
             status = document.get("status")
             if status not in ("QUALIFIED", "FAILED") or not isinstance(document.get("checks"), dict) or not isinstance(document.get("issues"), list):
                 raise ValueError("invalid stored qualification decision")
@@ -177,7 +191,7 @@ class Qualification:
             if any(not isinstance(value, str) for value in (*checks.values(), *issues)):
                 raise ValueError("invalid qualification diagnostics")
         except (ValueError, OSError, TypeError, KeyError) as exc:
-            return QualifyResult("INVALID", level, self.run_dir, self.path, {}, (str(exc),), self.interfaces)
+            return QualifyResult("INVALID", level, self.run_dir, self.path, {}, (str(exc),), self.interfaces, self.workload)
         if status == "QUALIFIED":
             try:
                 self.verify(document)
@@ -185,7 +199,7 @@ class Qualification:
                 status = "STALE" if str(exc).startswith("qualified source snapshot is STALE") else "INVALID"
                 checks["Current snapshot"] = status
                 issues.append(str(exc))
-        return QualifyResult(status, level, self.run_dir, self.path, checks, tuple(issues), self.interfaces)
+        return QualifyResult(status, level, self.run_dir, self.path, checks, tuple(issues), self.interfaces, self.workload)
 
     def verify(self, document: dict) -> None:
         """Validate the attestation seal and current source snapshot."""
@@ -198,7 +212,7 @@ class Qualification:
             _, issues = policy.evaluate()
             if issues or document.get("files") != policy.snapshot():
                 raise ValueError("qualified source snapshot is STALE")
-        else:
+        elif self.request.level == "L2":
             if document.get("policy") != "flexsoc-l2-v4":
                 raise ValueError("qualified source snapshot is STALE: L2 policy changed; run fx qualify --run")
             # Workspace origin is execution provenance. Current qualification
@@ -206,6 +220,14 @@ class Qualification:
             from .l2 import L2Policy
             _, issues, files, external = L2Policy(self).evaluate()
             if issues or document.get("files") != files or document.get("external_files") != external:
+                raise ValueError("qualified source snapshot is STALE" + (": " + "; ".join(issues) if issues else ""))
+        else:
+            if document.get("workload") != self.workload or document.get("policy") != ASIC_POLICIES[self.request.level]:
+                raise ValueError("qualified source snapshot is STALE: ASIC scope or policy changed")
+            from .asic import AsicPolicy
+            checks, issues, files, external = AsicPolicy(self).evaluate()
+            if (issues or document.get("files") != files or document.get("external_files") != external
+                    or document.get("checks") != checks):
                 raise ValueError("qualified source snapshot is STALE" + (": " + "; ".join(issues) if issues else ""))
 
 
@@ -231,14 +253,19 @@ class QualifyTask(InternalTask[QualifyResult]):
                     except (OSError, ValueError, KeyError, TypeError) as exc:
                         checks["Snapshot"] = "FAIL"
                         issues.append(str(exc))
-            else:
+            elif level == "L2":
                 from .l2 import L2Policy
                 checks, issues, files, external = L2Policy(self.qualification).evaluate()
+            else:
+                from .asic import AsicPolicy
+                checks, issues, files, external = AsicPolicy(self.qualification).evaluate()
             status = "FAILED" if issues else "QUALIFIED"
-            document = {"schema": 2, "policy": "flexsoc-l1-v2" if level == "L1" else "flexsoc-l2-v4", "level": level,
+            document = {"schema": 2, "policy": {"L1": "flexsoc-l1-v2", "L2": "flexsoc-l2-v4", **ASIC_POLICIES}[level], "level": level,
                         "interface": self.qualification.request.interface, "interfaces": list(self.qualification.interfaces),
                         "status": status, "checks": checks, "issues": issues,
                         "files": files if not issues else {}, "external_files": external if not issues else {}}
+            if level in ("L3", "L4"):
+                document["workload"] = self.qualification.workload
             if level == "L2":
                 document["origin"] = str(self.qualification.run_dir)
             self.write(self.qualification.path, document)
@@ -246,7 +273,7 @@ class QualifyTask(InternalTask[QualifyResult]):
                 self.qualification.seal.unlink(missing_ok=True)
             else:
                 self.write_seal()
-            return QualifyResult(status, level, self.qualification.run_dir, self.qualification.path, checks, tuple(issues), self.qualification.interfaces)
+            return QualifyResult(status, level, self.qualification.run_dir, self.qualification.path, checks, tuple(issues), self.qualification.interfaces, self.qualification.workload)
         return self.qualification.inspect()
 
     def write(self, path: Path, data: dict) -> None:

@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+from flexsoc.tasks.config.context import Workspace
 from flexsoc.tasks.core.evidence.sources import model_files, model_inventory
 
 
@@ -18,7 +19,7 @@ class ReferenceModel:
 
     def name(self) -> str:
         """Use the configured run name for source filenames, if available."""
-        settings = self.run_dir / ".flexsoc" / "settings.json"
+        settings = Workspace(self.run_dir).metadata / "settings.json"
         name = self.run_dir.name
         if settings.is_file() and not settings.is_symlink():
             values = json.loads(settings.read_text(encoding="utf-8"))

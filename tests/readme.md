@@ -1,6 +1,6 @@
 # 🧪 FlexSoC regression suite
 
-Validate real behavior, not a mocked implementation. See [test architecture](../docs/architecture/testing.md).
+Validate real behavior, not a mocked implementation. See [test architecture](../docs/development/02_testing_and_regression.md).
 
 <a name="organization"></a>
 
@@ -102,5 +102,14 @@ responses. Vendor fetching is intentionally not an offline-safe success test.
 - Use temporary isolated workspaces, copy authored fixture inputs, and never
   overwrite checked-in release packages. No tool outcome is inferred from hashes.
 
-See [IP runner](../scripts/readme.md), [lifecycle](../docs/architecture/lifecycle.md),
-[reporting](../docs/architecture/reporting.md), and [formal](../docs/dv/rtl/formal/readme.md).
+See [IP runner](../scripts/readme.md), [lifecycle](../docs/reference/01_lifecycle_and_evidence.md),
+[reporting](../docs/development/04_reporting.md), and [formal](../docs/reference/07_formal_verification.md).
+
+## ASIC technical regression
+
+`unit/core/pdk`, `integration/core/pdk`, `unit/syn`, `unit/signoff` and
+`integration/syn` cover the contracts, portable view identity and native
+Yosys frontend smoke test.
+`e2e/ip/asic` runs native synthesis through post-implementation analysis on
+single, FSM, multi, UART and Ethernet profiles. Start with `-k single` before
+the full expensive suite. See the [ASIC workflow](../docs/development/02_testing_and_regression.md#asic-ip-workflow-through-post-implementation-analysis).

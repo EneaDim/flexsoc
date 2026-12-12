@@ -6,28 +6,29 @@
       "name": "main",
       "clock": "clk_i",
       "reset": "rst_ni",
-      "reset_polarity": "active_low"
+      "reset_polarity": "active_low",
+      "period_ns": 50
     },
     {
       "name": "phy_gtx",
       "clock": "phy_gtx_clk_i",
       "reset": "phy_rst_i",
       "reset_polarity": "active_high",
-      "period_ns": 8
+      "period_ns": 40
     },
     {
       "name": "phy_rx",
       "clock": "phy_gmii_rx_clk_i",
       "reset": "phy_rst_i",
       "reset_polarity": "active_high",
-      "period_ns": 8
+      "period_ns": 40
     },
     {
       "name": "phy_mii_tx",
       "clock": "phy_mii_tx_clk_i",
       "reset": "phy_rst_i",
       "reset_polarity": "active_high",
-      "period_ns": 40
+      "period_ns": 80
     }
   ],
   "csr_banks": {
@@ -42,7 +43,7 @@
   "verification_interfaces": {
     "packet_tx": {
       "clock": "tx_clk_o",
-      "period_ns": 8,
+      "period_ns": 40,
       "direction": "input",
       "valid": "tx_valid_i",
       "ready": "tx_ready_o",
@@ -54,7 +55,7 @@
     },
     "wire_tx": {
       "clock": "phy_gmii_tx_clk_o",
-      "period_ns": 8,
+      "period_ns": 40,
       "direction": "output",
       "valid": "phy_gmii_tx_en_o",
       "fields": {
@@ -73,7 +74,7 @@
     },
     "packet_rx": {
       "clock": "rx_clk_o",
-      "period_ns": 8,
+      "period_ns": 40,
       "direction": "output",
       "valid": "rx_valid_o",
       "fields": {

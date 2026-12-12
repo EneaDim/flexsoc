@@ -228,7 +228,7 @@ def add_source_trace(design: Design, result: dict, scope: str, crossings: list[t
                                          "Associated source positions, not an ordered dependency path" if refs else
                                          "No source position established; inspect the configuration or unresolved analysis context"}
             if check["id"] in {"CDC-002", "CDC-017", "CDC-018", "RDC-018", "RDC-014"} or item.get("reset_relationship") == "COORDINATED_EPOCH":
-                item["rtl_trace"]["configuration_reference"] = "dv/rtl/cdc/<interface>/intent.tcl" if check["id"] == "CDC-017" else ".flexsoc/settings.json"
+                item["rtl_trace"]["configuration_reference"] = "dv/rtl/cdc/<interface>/intent.tcl" if check["id"] == "CDC-017" else ".fx/settings.json"
     related_checks = defaultdict(set)
     for check in result["checks"]:
         for item in check["findings"]:

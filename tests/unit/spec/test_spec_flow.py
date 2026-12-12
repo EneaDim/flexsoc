@@ -21,7 +21,7 @@ def test_spec_setup_edit_validate_show_and_force(tmp_path):
     created = json.loads(invoke("spec", "--ws", run, "--setup", "--json"))
     assert created["status"] == "CREATED" and created["changed"]
     assert (created["freshness"], created["integrity"]) == ("UNKNOWN", "MISSING")
-    evidence = run / ".flexsoc/evidence/spec/evidence.json"
+    evidence = run / ".fx/evidence/spec/evidence.json"
     seal = evidence.with_suffix(".sha256")
     assert not evidence.exists() and not seal.exists()
     invoke("spec", "--validate", "--ws", run)
@@ -172,7 +172,7 @@ def test_documentary_spec_inventory_and_structured_validation(tmp_path):
     assert not (spec / "cds.md").exists()
     assert customer.read_bytes() == b"opaque customer workbook bytes\x00\xff"
     invoke("spec", "--validate", "--ws", run)
-    evidence = run / ".flexsoc/evidence/spec/evidence.json"
+    evidence = run / ".fx/evidence/spec/evidence.json"
     original = evidence.read_bytes()
     for content in ("requirements: []\nrequirements: []\n",
                     "requirements: [\n",
@@ -197,4 +197,4 @@ def test_empty_spec_reports_missing_without_writes(tmp_path):
     run = tmp_path / "empty"
     result = json.loads(invoke("spec", "--validate", "--ws", run, "--json"))
     assert result["status"] == "MISSING" and not result["files"] and result["issues"]
-    assert not (run / ".flexsoc/evidence/spec").exists()
+    assert not (run / ".fx/evidence/spec").exists()

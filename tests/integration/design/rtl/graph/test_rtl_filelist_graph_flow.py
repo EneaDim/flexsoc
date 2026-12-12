@@ -46,7 +46,7 @@ def test_real_filelist_graph_freshness_and_clock_intent(tmp_path, monkeypatch, c
     listing = outputs[0].read_text()
     assert "dv/rtl/formal" not in listing and "_assert_fpv.sv" not in listing
     before = {path: path.stat().st_mtime_ns for path in outputs}
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     config = json.loads(settings.read_text(encoding="utf-8"))
     config["clock_domains"] = [{"name": "main", "clock": "clk_i",
                                 "reset": "rst_ni", "reset_polarity": "active_low"}]
@@ -86,7 +86,7 @@ def test_custom_core_entry_survives_top_filelist_and_graph(tmp_path, monkeypatch
     cli = FlexSoCCLI()
     assert cli(["config", "--init", "--ws", str(run), "--name", "widget",
                 "--core-file", "frontend/entry.sv", "--core-module", "processing_engine"]) == 0
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     data = json.loads(settings.read_text())
     data.update(csr_banks={}, clock_domains=[{"name": "main", "clock": "clk_i",
                     "reset": "rst_ni", "reset_polarity": "active_low"}])

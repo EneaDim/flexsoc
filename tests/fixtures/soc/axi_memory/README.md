@@ -11,4 +11,4 @@ Authored reference inputs for the axi4 memory system with external masters profi
 ## Workflow
 
 Select `axi`; run the native AXI memory scenario. CDC/RDC CLI support for AXI Full is not yet available.
-See the [shared fixture contract](../README.md) and [SoC guide](../../../../docs/soc/README.md).
+See the [shared fixture contract](../README.md) and [SoC guide](../../../../docs/reference/13_soc_integration.md).

@@ -2,7 +2,7 @@
 from dataclasses import asdict
 
 from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation
-from ..common import CSR, EqualizerConfig, FixedAdaptiveEqualizer, configuration, program, check_snapshot
+from ..equalizer import CSR, EqualizerConfig, FixedAdaptiveEqualizer, configuration, program, check_snapshot
 
 
 def build(seed=1):

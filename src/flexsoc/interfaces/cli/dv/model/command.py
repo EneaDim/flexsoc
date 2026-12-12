@@ -7,7 +7,7 @@ from pathlib import Path
 import click
 
 from flexsoc.api.dv.model.api import ModelDVAPI
-from flexsoc.interfaces.cli.help import FlowHelpCommand
+from flexsoc.interfaces.cli.review import ReviewCommand
 from flexsoc.interfaces.cli.dv.model.rendering import ModelTestsRenderer
 from flexsoc.tasks.dv.model.tests import ModelTestsRequest
 
@@ -32,7 +32,7 @@ class ModelTestsCLI:
             return exc.exit_code
 
 
-@click.command(cls=FlowHelpCommand, context_settings={"help_option_names": ["-h", "--help"]}, help="""Manage authored mtest sources and their run-local evidence.
+@click.command(cls=ReviewCommand, review_stage="model", native_report=True, context_settings={"help_option_names": ["-h", "--help"]}, help="""Manage authored mtest sources and their run-local evidence.
 
 \b
 WORKFLOW
@@ -49,13 +49,13 @@ QUICK START
   fx mtest --validate
   fx mtest --run
   fx mtest --show --json
-  fx mtest --report --open
+  fx mtest --view
 
 \b
 FILES / RESULTS
   Authored: RUN/dv/model/; summary: RUN/dv/model/results/summary.json
   HTML: RUN/dv/model/reports/index.html (no model execution).
-  Evidence: RUN/.flexsoc/evidence/dv/model/
+  Evidence: RUN/.fx/evidence/dv/model/
 
 \b
 LIMITATIONS / PREREQUISITES
@@ -101,16 +101,8 @@ def command(ctx: click.Context, setup: bool, lang: str | None,
         result = ctx.obj.api.execute(request)
         click.echo(ctx.obj.renderer.render(result, "show" if show else "summary", as_json))
         if open_report:
-            # Browser launch belongs to the presentation layer, not the Task.
-            import shutil
-            from flexsoc.executors.process import ExecutionContext
-            import webbrowser
-            executable = shutil.which("wslview")
-            if executable:
-                ExecutionContext.current().processes.launch([executable, str(result.html_report)], start_new_session=True)
-                click.echo("Browser launch requested.")
-            elif not webbrowser.open(result.html_report.as_uri()):
-                click.echo(f"No browser available. Open: {result.html_report}", err=True)
+            from flexsoc.interfaces.cli.review import open_report as launch_report
+            launch_report(result.html_report)
         if action == "run" and result.status != "PASS":
             raise click.exceptions.Exit(2)
     except (ValueError, FileNotFoundError, FileExistsError, OSError, json.JSONDecodeError) as exc:

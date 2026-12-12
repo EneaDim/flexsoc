@@ -12,7 +12,7 @@ from flexsoc.tasks.core.evidence.store import EvidenceStore
 
 def sealed_record(run, payload):
     """Write deliberately invalid bytes with a matching seal for inspection."""
-    path = run / '.flexsoc/evidence/config/evidence.json'
+    path = run / '.fx/evidence/config/evidence.json'
     path.parent.mkdir(parents=True, exist_ok=True)
     content = json.dumps(payload).encode() if isinstance(payload, dict) else payload
     path.write_bytes(content)
@@ -119,7 +119,7 @@ def test_published_ip_evidence_is_unchanged(tmp_path):
 
 def test_invalid_soc_inventory_does_not_abort_inspection(tmp_path):
     """Malformed dependency metadata cannot abort the rest of the inventory."""
-    settings = tmp_path / '.flexsoc/settings.json'
+    settings = tmp_path / '.fx/settings.json'
     settings.parent.mkdir()
     settings.write_text('{}')
     source = tmp_path / 'design/model/model.py'
@@ -133,4 +133,88 @@ def test_invalid_soc_inventory_does_not_abort_inspection(tmp_path):
     model = next(entry for entry in entries if entry.stage == 'design/model')
     assert model.integrity == 'CORRUPT'
     assert 'invalid model dependency settings' in model.reason
-    assert any(entry.stage == 'spec' and entry.state == 'MISSING' for entry in entries)
+    assert {entry.stage for entry in entries} == {'design/model'}
+
+
+def test_renew_current_record_without_changing_hashes(tmp_path):
+    """Validation rewrites the seal, never the generated artifacts or their identities."""
+    import os
+
+    source = tmp_path / 'input.txt'
+    output = tmp_path / 'output.txt'
+    source.write_text('authored')
+    output.write_text('generated')
+    store = EvidenceStore(tmp_path)
+    entry = store.publish('record', 'probe', {source.name: source}, {output.name: output})
+    record, seal = entry.record, entry.record.with_suffix('.sha256')
+    contents = {path: path.read_bytes() for path in (source, output, record, seal)}
+    for path in (record, seal):
+        os.utime(path, ns=(1, 1))
+    result = store.revalidate_record('probe')
+    assert (result.state, result.freshness, result.integrity) == ('RECORDED', 'CLEAN', 'VERIFIED')
+    assert all(path.read_bytes() == value for path, value in contents.items())
+    assert all(path.stat().st_mtime_ns > 1 for path in (record, seal))
+
+
+@pytest.mark.parametrize('changed', ('source', 'output', 'seal', 'missing', 'accepted'))
+def test_renew_rejects_unproven_bytes(tmp_path, changed):
+    """No edited or unexecuted artifact can be turned into current production Evidence."""
+    source = tmp_path / 'input.txt'
+    output = tmp_path / 'output.txt'
+    source.write_text('authored')
+    output.write_text('generated')
+    store = EvidenceStore(tmp_path)
+    entry = (store.publish('accept', 'probe', {source.name: source}) if changed == 'accepted'
+             else store.publish('record', 'probe', {source.name: source}, {output.name: output}))
+    record, seal = entry.record, entry.record.with_suffix('.sha256')
+    if changed == 'source':
+        source.write_text('edited')
+    elif changed == 'output':
+        output.write_text('edited')
+    elif changed == 'seal':
+        seal.write_text('invalid')
+    elif changed == 'missing':
+        output.unlink()
+    before = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in (record, seal)}
+    with pytest.raises(ValueError, match='not current'):
+        store.revalidate_record('probe')
+    assert before == {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in (record, seal)}
+
+
+@pytest.mark.parametrize("removed", ("record", "seal", "both", "output"))
+def test_discovery_preserves_damaged_records_and_explicit_missing(tmp_path, removed):
+    """Discover either half of a record; explicit absence remains observable."""
+    source = tmp_path / "input.txt"
+    output = tmp_path / "output.txt"
+    source.write_text("authored")
+    output.write_text("generated")
+    store = EvidenceStore(tmp_path)
+    stage = "custom/producer"
+    entry = store.publish("record", stage, {source.name: source}, {output.name: output})
+    record, seal = entry.record, entry.record.with_suffix(".sha256")
+    store.publish("accept", "neighbor", {source.name: source})
+    if removed in {"record", "both"}:
+        record.unlink()
+    if removed in {"seal", "both"}:
+        seal.unlink()
+    if removed == "output":
+        output.unlink()
+    before = {p: (p.read_bytes(), p.stat().st_mtime_ns)
+              for p in tmp_path.rglob("*") if p.is_file()}
+    entries = {item.stage: item for item in store.inspect()}
+    assert entries["neighbor"].freshness == "CLEAN"
+    if removed == "both":
+        assert set(entries) == {"neighbor"}
+        missing = EvidenceTask(EvidenceRequest(tmp_path, stage=stage)).run().entries[0]
+        assert (missing.state, missing.integrity) == ("MISSING", "MISSING")
+    else:
+        assert set(entries) == {"neighbor", stage}
+        observed = entries[stage]
+        if removed == "output":
+            assert (observed.freshness, observed.integrity) == ("STALE", "VERIFIED")
+            assert observed.changes == {output.name: None}
+        else:
+            assert observed.integrity == "CORRUPT"
+            assert observed.reason
+    assert {p: (p.read_bytes(), p.stat().st_mtime_ns)
+            for p in tmp_path.rglob("*") if p.is_file()} == before

@@ -15,8 +15,11 @@ recorded passing Model Tests and current Trace with complete mandatory L1
 allocations. L2 adds current scoped L1 and the existing per-interface RTL,
 structural analysis, review, CSR formal, functional Trace and coverage gates.
 See the canonical qualification guide for the full gate list and exceptions.
-L3–L5 and full system-specific qualification are not provided by these policies.
-See the [qualification levels](../../../../docs/core/qualify/levels.md) for
+L3 and L4 use the shared scoped ASIC qualification policy for mapped and routed
+results, respectively, with one interface and workload. Absent EQY is optional;
+failed or invalid existing EQY is not waived. L4 requires current physical
+artifacts and passing post-route setup and hold. L5 and system-specific qualification are not provided.
+See the [qualification levels](../../../../docs/reference/12_trace_qualification_release_and_reporting.md#qualification-levels) for
 the engineering boundaries; never infer a higher-level signoff.
 A successful L2 is not STA or physical signoff. Unselected interfaces are out
 of scope. Never silently reinterpret scope or make a failed gate optional.
@@ -32,6 +35,6 @@ attestation even when the original release is intact.
 
 ## References
 
-- [FlexSoC Qualification](../../../../docs/core/qualify/readme.md): normative L1/L2 scope and gates.
+- [FlexSoC Qualification](../../../../docs/reference/12_trace_qualification_release_and_reporting.md#qualification): normative L1–L4 scope and gates.
 - [OpenTitan Hardware Development Stages](https://opentitan.org/book/doc/project_governance/development_stages.html): explicit maturity criteria and regression after changes.
 - [OpenTitan Signoff Checklist](https://opentitan.org/book/doc/project_governance/checklist/index.html): engineering review and signoff criteria. FlexSoC L1/L2 are not OpenTitan signoff stages.

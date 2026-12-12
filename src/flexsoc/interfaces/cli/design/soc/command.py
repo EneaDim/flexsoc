@@ -64,10 +64,10 @@ FILES / RESULTS
   Authored: RUN/design/soc/{soc.hjson,xbar.hjson}
   Imported: RUN/design/soc/imports.json and RUN/design/rtl/dependencies/
   RTL: RUN/design/rtl/interfaces/<itf>/{<name>.sv,xbar/*.sv}
-  Native input and provenance: RUN/.flexsoc/soc/<itf>/
-  Native attempts: RUN/.flexsoc/soc/logs/
-  Ordered RTL inputs: RUN/.flexsoc/rtl/<itf>/inputs.f
-  Evidence: RUN/.flexsoc/evidence/design/soc/{import/,generation/,}evidence.json
+  Native input and provenance: RUN/.fx/soc/<itf>/
+  Native attempts: RUN/.fx/soc/logs/
+  Ordered RTL inputs: RUN/.fx/rtl/<itf>/inputs.f
+  Evidence: RUN/.fx/evidence/design/soc/{import/,generation/,}evidence.json
 
 \b
 LIMITATIONS / PREREQUISITES
@@ -81,7 +81,7 @@ LIMITATIONS / PREREQUISITES
   Use the AXI interface without --ip or --host. No CPU on AXI4 Full yet.
   Optional --ip/--host selects the UART demonstration scaffold.
   Saved interface selection is workspace-local; --isolated requires explicit options.
-  Author the pinned Ibex TL-UL profile with ROM/RAM; see docs/tutorials/SOC_IBEX.md.
+  Author the pinned Ibex TL-UL profile with ROM/RAM; see docs/tutorials/05_processor_soc.md.
   TL-UL FIFO passthrough has no equivalent in the other fabrics. No asynchronous crossing support or system qualification yet.
   Unsupported configurations fail; views never import, accept or repair files.
 """)
@@ -96,7 +96,7 @@ LIMITATIONS / PREREQUISITES
 @click.option("--ip", "ips", multiple=True, help="Optional UART example: INSTANCE=IP/VERSION (repeat with --setup).")
 @click.option("--host", help="Select the UART instance acting as host (with --setup).")
 @click.option("--library", type=click.Path(path_type=Path), help="Explicit release library (with --import).")
-@click.option("--project-root", type=click.Path(path_type=Path), help="Repository root for shared dependencies (with --import or --run; default: current directory).")
+@click.option("--project-root", type=click.Path(path_type=Path), help="Repository root for shared dependencies (with --import or --run; default: enclosing checkout or current directory).")
 @click.option("--ws", type=click.Path(path_type=Path), help="Override the selected run.")
 @click.option("--json", "as_json", is_flag=True, help="Emit one uncolored JSON document.")
 @click.pass_context

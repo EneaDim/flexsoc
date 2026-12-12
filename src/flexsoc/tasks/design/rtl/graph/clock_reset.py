@@ -21,6 +21,27 @@ class BoundaryIssue:
         return f"{self.code}: {self.signal}: {self.detail}"
 
 
+def discovered_domains(ports: tuple[dict, ...] | list[dict],
+                       events: tuple[dict, ...] | list[dict]) -> tuple[dict, ...]:
+    """Suggest primary input clocks and only uniquely observed async reset bindings."""
+    candidates = []
+    for port in ports:
+        if port.get("direction") != "input" or port.get("role") != "clock-candidate":
+            continue
+        clock = port["name"]
+        domain = {"name": clock, "clock": clock}
+        resets = [p["name"] for p in ports if p.get("direction") == "input"
+                  and p.get("role") == "reset-candidate" and clock in p.get("reset_sources", ())]
+        if len(resets) == 1:
+            edges = {e["edge"] for e in events if e.get("port") == resets[0]
+                     and e.get("role") == "reset-candidate"}
+            if edges == {"negedge"} or edges == {"posedge"}:
+                domain.update(reset=resets[0], reset_polarity=("active_low" if edges == {"negedge"}
+                                                              else "active_high"))
+        candidates.append(domain)
+    return tuple(candidates)
+
+
 def reconcile_domains(domains: list[dict], ports: tuple[dict, ...] | list[dict],
                       events: tuple[dict, ...] | list[dict] = ()) -> tuple[BoundaryIssue, ...]:
     """Return deterministic, non-mutating diagnostics for Config vs Slang Graph.
@@ -61,6 +82,13 @@ def reconcile_domains(domains: list[dict], ports: tuple[dict, ...] | list[dict],
                                   f"Config expects {expected}; Graph observes {', '.join(sorted(edges))}")
             if issue not in issues:
                 issues.append(issue)
+    for domain in domains:
+        clock, reset = domain["clock"], domain.get("reset")
+        observed = {p["name"] for p in ports if p.get("direction") == "input"
+                    and p.get("role") == "reset-candidate" and clock in p.get("reset_sources", ())}
+        if observed and reset not in observed:
+            issues.append(BoundaryIssue("RESET_ASSOCIATION_CONFLICT", clock,
+                                        f"Config reset {reset or 'unspecified'}; Graph observes {', '.join(sorted(observed))}"))
     for name, port in sorted(boundary.items()):
         if port.get("direction") != "input":
             continue

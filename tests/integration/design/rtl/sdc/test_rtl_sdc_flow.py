@@ -20,7 +20,7 @@ def test_config_clock_contract_and_evidence(tmp_path, monkeypatch, capsys):
     cli = FlexSoCCLI()
     assert cli(["config", "--init", "--ws", str(run), "--name", "demo"]) == 0
     assert cli(["config", "--validate"]) == 0
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     assert "clock_domains" not in values
     values["clock_domains"] = [{"name": "main", "clock": "clk_i", "reset": "rst_ni",
@@ -63,7 +63,7 @@ def test_real_sdc_per_interface(tmp_path, monkeypatch, capsys, interface, profil
     monkeypatch.setenv("FLEXSOC_WS", str(run))
     cli = FlexSoCCLI()
     assert cli(["config", "--init", "--ws", str(run), "--name", "demo"]) == 0
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     values["clock_domains"] = fixture_settings(profile)["clock_domains"]
     values["csr_banks"] = fixture_settings(profile)["csr_banks"]
@@ -122,7 +122,7 @@ def test_sdc_requires_graph_without_silent_elaboration(tmp_path, monkeypatch, ca
     monkeypatch.setenv("FLEXSOC_WS", str(run))
     cli = FlexSoCCLI()
     assert cli(["config", "--init", "--ws", str(run), "--name", "example"]) == 0
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     config = json.loads(settings.read_text())
     config["clock_domains"] = [{"name": "main", "clock": "clk_i", "reset": "rst_ni",
                                 "reset_polarity": "active_low"}]

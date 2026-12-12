@@ -11,4 +11,4 @@ Authored reference inputs for the multiple native uart hosts on tl-ul profile.
 ## Workflow
 
 Select `tlul`; run `tests/e2e/test_soc_tlul_multi.py` for the multi-host scenarios.
-See the [shared fixture contract](../README.md) and [SoC guide](../../../../docs/soc/README.md).
+See the [shared fixture contract](../README.md) and [SoC guide](../../../../docs/reference/13_soc_integration.md).

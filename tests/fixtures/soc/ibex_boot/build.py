@@ -58,7 +58,7 @@ def main() -> None:
     args = parser.parse_args()
     run = args.ws.resolve()
     directory = run / "design/soc"
-    settings = read_hjson(run / ".flexsoc/settings.json")
+    settings = read_hjson(run / ".fx/settings.json")
     composition = Composition.parse(read_hjson(directory / "soc.hjson"), settings)
     topology = Topology.parse(read_hjson(directory / "xbar.hjson"), composition, settings)
     build = run / "sw/build"

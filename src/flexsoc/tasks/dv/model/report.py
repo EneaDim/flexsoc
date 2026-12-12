@@ -16,6 +16,7 @@ from urllib.parse import quote
 
 from flexsoc.tasks.core.evidence.store import EvidenceEntry, EvidenceStore
 from flexsoc.tasks.core.evidence.sources import spec_files
+from flexsoc.reporting.core import embedded_json
 from flexsoc.templates.engine import templates
 
 if TYPE_CHECKING:
@@ -167,7 +168,7 @@ def write_model_report(result: ModelTestsResult, entry: EvidenceEntry, top: str,
         data["sources"].append({"name": key, "url": link(path), "text": content, "truncated": truncated,
                                 "matches_execution": valid_execution and key in entry.inputs and key not in entry.changes})
     # Embedded data must remain inert even when authored strings contain HTML.
-    payload = json.dumps(data, ensure_ascii=True, allow_nan=False).replace("<", "\\u003c")
+    payload = embedded_json(data)
     document = templates.render("dv/model/report/index.html.j2", payload=payload)
     destination.parent.mkdir(parents=True, exist_ok=True)
     evidence.write(destination, document.encode("utf-8"))

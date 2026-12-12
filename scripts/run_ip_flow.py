@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import shlex
+import shutil
 import time
 import subprocess
 import sys
@@ -127,6 +128,8 @@ class IPFlowRunner:
         from flexsoc.executors.process import ProcessRunner
         self.processes = ProcessRunner()
         self.steps: list[dict] = []
+        self.deferred_analyses: list[str] = []
+        self.jobs: int | None = None
 
     def run_cli(self, run: Path, *args: object, check: bool = True, capture: bool = False):
         """Execute a real fx process and measure its workspace changes and elapsed time."""
@@ -139,6 +142,8 @@ class IPFlowRunner:
         try:
             env = os.environ.copy()
             env["FLEXSOC_WS"] = str(run.resolve())
+            if self.jobs is not None:
+                env["FLEXSOC_JOBS"] = str(self.jobs)
             result = self.processes.run(command, check=False, capture_output=capture, text=True, env=env)
             code = result.returncode
             if check:
@@ -159,7 +164,9 @@ class IPFlowRunner:
         """Publish a measured summary even when a real workflow stops early."""
         from flexsoc.interfaces.cli.output import render_table, format_bytes, render_completion
         from flexsoc.executors.process import snapshot_files
-        data = {"profile": profile, "flow": flow, "status": "COMPLETED" if success else "FAILED",
+        status = "FAILED" if not success else "PARTIAL" if self.deferred_analyses else "COMPLETED"
+        data = {"profile": profile, "flow": flow, "status": status,
+                "deferred_analyses": self.deferred_analyses,
                 "elapsed_seconds": time.monotonic() - started, "steps": self.steps,
                 "workspace_bytes": sum(item[0] for item in snapshot_files(run).values())}
         groups = {}
@@ -177,8 +184,8 @@ class IPFlowRunner:
              f"{value['seconds']:.3f} s", format_bytes(value["bytes"]), format_bytes(value["build"]))
             for key, value in groups.items()]))
         paths = [("Workspace", run)]
-        if (run / ".flexsoc/settings.json").is_file():
-            path = run / ".flexsoc/workflow_summary.json"
+        if (run / ".fx/settings.json").is_file():
+            path = run / ".fx/workflow_summary.json"
             if path.is_symlink():
                 raise ValueError(f"unsafe workflow summary: {path}")
             path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -187,11 +194,17 @@ class IPFlowRunner:
                 ("Workspace size", format_bytes(data["workspace_bytes"])),
                 ("CLI calls", len(self.steps)),
                 ("Successful calls", sum(step["exit_code"] == 0 for step in self.steps))]
+        if self.deferred_analyses:
+            rows.append(("Coverage", "PARTIAL — selected stages deferred; not L3/L4 qualification"))
+            rows.append(("Deferred analyses", ", ".join(self.deferred_analyses)))
         simulations = [step for step in self.steps if step["command"][1:3] == ["rtest", "--run"]]
         if simulations:
             passed = sum(step["exit_code"] == 0 for step in simulations)
             rows.append(("RTL calls succeeded", f"{passed}/{len(simulations)} attempted"))
-        print(render_completion(f"{flow}/{profile}", success, rows, paths=paths))
+        title = f"{flow}/{profile}"
+        if self.deferred_analyses:
+            title += " (selected stages only)"
+        print(render_completion(title, success, rows, paths=paths))
 
     def author_fixture(self, run: Path, profile: str, section: str, stage: str,
                        languages: tuple[str, ...] = ("python",)) -> None:
@@ -217,7 +230,7 @@ class IPFlowRunner:
         for domain in config["clock_domains"]:
             if period_ns is not None:
                 domain.setdefault("period_ns", period_ns)
-        settings = run / ".flexsoc/settings.json"
+        settings = run / ".fx/settings.json"
         settings.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
         self.execute(run, "config", "--validate")
 
@@ -298,6 +311,122 @@ class IPFlowRunner:
                 self.execute(run, "coverage", "--run", "--itf", interface)
                 self.execute(run, "coverage", "--validate", "--itf", interface)
 
+
+    def run_asic(self, run: Path, profile: str, interface: str, test: str,
+                 period_ns: float | None = None, pdk: str = "nangate45", *,
+                 skip_eqy: bool = False, physical: dict | None = None,
+                 syn_profile: str | None = None, syn_strategy: str | None = None,
+                 stop_after: str = "post_impl") -> None:
+        """Run selected ASIC stages, reusing current results; deferred proofs remain unqualified."""
+        if stop_after not in ("post_syn", "post_impl"):
+            raise ValueError("unsupported ASIC stop point")
+        self.deferred_analyses = []
+        abstractions = (("syn", "post_syn"), ("impl", "post_impl"))
+        analyses = ("sta", "power_estimate", "gls", "power_analysis", "fusion", "eqy")
+        if skip_eqy:
+            self.deferred_analyses = [f"signoff/{stage}/{interface}/eqy"
+                                      for _, stage in abstractions if stage == "post_syn" or stop_after == "post_impl"]
+            print("EQY explicitly deferred in the selected abstraction(s); partial technical flow.", flush=True)
+        if stop_after == "post_syn":
+            self.deferred_analyses.extend([f"impl/{interface}",
+                *(f"signoff/post_impl/{interface}/{name}" for name in analyses)])
+            abstractions = abstractions[:1]
+            print("Stopping after post-synthesis analyses; IMPL and post-implementation analyses deferred.", flush=True)
+        from flexsoc.tasks.core.evidence.store import EvidenceStore
+        from flexsoc.tasks.dv.rtl.functional.scenario import load_scenario
+        from flexsoc.tasks.core.pdk.views import accepted_technology
+        from flexsoc.tasks.core.asic import write_json
+
+        if not run.exists():
+            self.configure(run, profile, period_ns)
+            self.run_l1(run, profile, ("python",), interface=interface)
+            if profile == "fsm":
+                for section in ("design/rtl/fsm", "dv/rtl/functional"):
+                    shutil.copytree(FIXTURES / profile / section, run / section, dirs_exist_ok=True)
+                self.execute(run, "fsm", "--validate", "--name", "controller")
+                self.execute(run, "fsm", "--run", "--name", "controller", "--publish-rtl", "--publish-dv")
+                self.execute(run, "rtl", "--validate")
+                for command, action in (("rtl", "--top"), ("flist", "--run"),
+                                        ("graph", "--run"), ("graph", "--validate"),
+                                        ("sdc", "--run"), ("sdc", "--validate")):
+                    self.execute(run, command, action, "--itf", interface)
+                self.execute(run, "tb", "--setup", "--itf", interface)
+                self.execute(run, "tb", "--validate", "--itf", interface)
+                self.execute(run, "rtest", "--validate")
+            else:
+                self.run_rtl(run, profile, interfaces=(interface,))
+                self.run_dv(run, profile, simulate=False, interfaces=(interface,))
+            self.execute(run, "rtest", "--run", "--itf", interface, "--test", test, "--waves")
+        else:
+            self.require_identity(run, profile)
+        store = EvidenceStore(run)
+        scenario_dir = run / "dv/rtl/functional/scenarios"
+        scenario = load_scenario(scenario_dir, test, seed=1)
+        for key in ("dv/rtl/functional", f"dv/rtl/functional/scenario/{test}",
+                    f"dv/rtl/tb/{interface}/cocotb"):
+            entry = store.inspect_one(key)
+            if (entry.state, entry.freshness, entry.integrity) != ("ACCEPTED", "CLEAN", "VERIFIED"):
+                raise ValueError(f"{key} not accepted; complete the explicit RTL/DV prerequisites before resuming")
+        pdk_settings = run / "pdk/settings.json"
+        if not pdk_settings.exists():
+            self.execute(run, "pdk", "--setup", "--name", pdk)
+            self.execute(run, "pdk", "--validate")
+        elif store.read_json(pdk_settings).get("pdk") != pdk:
+            raise ValueError("existing PDK differs from --pdk; edit and validate explicitly")
+        accepted_technology(store)
+        # Old native records seal their paths and producer hashes. Do not relabel them.
+        for old, new in (("synthesis", "syn"), ("implementation", "impl")):
+            if (run / old / interface / "settings.json").exists() and not (run / new / interface / "settings.json").exists():
+                raise ValueError(f"Copy authored {old}/{interface}/settings.json to {new}/{interface}/settings.json and validate; see the ASIC guide")
+        failed_signoff = []
+        # The runner owns ordering; no analysis invokes another analysis or a hidden producer.
+        operations = []
+        for producer, abstraction in abstractions:
+            operations.append((producer, f"{producer}/{interface}", ()))
+            for name in analyses:
+                if skip_eqy and name == "eqy":
+                    continue
+                path = f"signoff/{abstraction}/{interface}/{name}"
+                scope = ("--stage", abstraction)
+                if name in ("gls", "power_analysis", "fusion"):
+                    path += f"/{test}"
+                    scope += ("--test", test)
+                operations.append((name, path, scope))
+        for command, stage, scope in operations:
+            settings = run / stage / "settings.json"
+            if not settings.exists():
+                self.execute(run, command, "--setup", "--itf", interface, *scope)
+                if command == "syn":
+                    authored = store.read_json(settings)
+                    authored["parameters"] = scenario.rtl_parameters
+                    if syn_profile is not None:
+                        authored["profile"] = syn_profile
+                    if syn_strategy is not None:
+                        authored["strategy"] = syn_strategy
+                    if self.jobs is not None:
+                        from flexsoc.executors.resources import limit_workers
+                        authored["repair_jobs"] = limit_workers(self.jobs)
+                    write_json(settings, authored)
+                if command == "impl" and physical:
+                    write_json(settings, {**store.read_json(settings), **physical})
+                self.execute(run, command, "--validate", "--itf", interface, *scope)
+            elif command == "syn" and store.read_json(settings)["parameters"] != scenario.rtl_parameters:
+                raise ValueError("existing synthesis specialization differs from selected workload")
+            elif command == "syn" and syn_profile is not None and store.read_json(settings).get("profile") != syn_profile:
+                raise ValueError("existing synthesis profile differs; edit and validate explicitly")
+            elif command == "syn" and syn_strategy is not None and store.read_json(settings).get("strategy", "electrical") != syn_strategy:
+                raise ValueError("existing synthesis strategy differs; edit and validate explicitly")
+            elif command == "impl" and physical and any(store.read_json(settings).get(key) != value
+                                                         for key, value in physical.items()):
+                raise ValueError("existing physical settings differ; edit and validate explicitly")
+            if command in analyses:
+                result = self.run_cli(run, command, "--run", "--reuse", "--itf", interface, *scope, check=False)
+                if result.returncode:
+                    failed_signoff.append(stage)
+            else:
+                self.execute(run, command, "--run", "--reuse", "--itf", interface, *scope)
+        if failed_signoff:
+            raise ValueError("ASIC flow completed with unsuccessful analyses: " + ", ".join(failed_signoff))
 
     def inspect_json(self, run: Path, *args: object) -> dict:
         """Read an actual CLI Result, preserving diagnostics on command failure."""
@@ -402,7 +531,7 @@ class IPFlowRunner:
         if force:
             command.append("--force")
         self.execute(run, *command)
-        if (candidate / ".flexsoc/manifest.json").read_bytes() != (release / ".flexsoc/manifest.json").read_bytes():
+        if (candidate / ".fx/manifest.json").read_bytes() != (release / ".fx/manifest.json").read_bytes():
             raise ValueError("published release differs from the verified candidate")
         self.load_qualified(release, restored, "L2", interface)
         self.execute(restored, "evidence", "--summary")
@@ -420,6 +549,9 @@ class IPFlowRunner:
         # A check deliberately changes only the restored working copy, not the library.
         self.execute(run, "mtest", "--run")
         self.execute(run, "mtest", "--show")
+        if (profile, test) in {("single", "impulse_response"), ("multi", "interpolation")}:
+            # A new Model execution has a new seal, even for deterministic data.
+            self.execute(run, "rtest", "--validate")
         for selected in interfaces:
             self.execute(run, "lint", "--run", "--tool", "slang", "--itf", selected)
             self.execute(run, "lint", "--show", "--tool", "slang", "--itf", selected)
@@ -442,40 +574,59 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
   both     L1 and RTL groundwork in one development workspace.
   publish  Review closure, L2 qualification, candidate Save/Load, publish and Load.
   check    Load a published L2 release and rerun native verification.
+  asic     Native ASIC technical flow; --stop-after post_syn defers physical stages;
+           --skip-eqy explicitly defers equivalence proof.
 
 Examples (from repository root, with .venv activated):
   python scripts/run_ip_flow.py --profile gpio --formal
   python scripts/run_ip_flow.py --profile uart --itf tlul --formal
   python scripts/run_ip_flow.py --profile multi --flow rtl --cdc --rdc
   python scripts/run_ip_flow.py --profile ethernet --flow l1
+  python scripts/run_ip_flow.py --profile single --flow asic --itf tlul --run /path/to/run
 
 Full does not automatically accept CDC/RDC reviews or publish L2.
 Use --formal for CSR proof/cover; then --flow publish on the restored run.
 Use --publish --release-library PATH with full for the complete lifecycle.
 Provide --review-reason only for an explicitly reviewed scope; --force
 is needed to replace an existing release. Check always uses a fresh run.
-Each fx command is isolated; errors stop the flow. See scripts/readme.md.""")
+Each fx command is isolated; ASIC continues independent analyses after failures.
+See scripts/readme.md.""")
     selection = parser.add_argument_group("Flow and fixture")
-    selection.add_argument("--flow", choices=("full", "l1", "l2", "rtl", "both", "publish", "check"), default="full",
+    selection.add_argument("--flow", choices=("full", "l1", "l2", "rtl", "both", "publish", "check", "asic"), default="full",
                            help="Execution scope (default: full)")
-    selection.add_argument("--profile", choices=("single", "multi", "ethernet", "gpio", "rv_timer", "uart"),
+    selection.add_argument("--profile", choices=("single", "multi", "ethernet", "gpio", "rv_timer", "uart", "fsm"),
                            default="single", help="Authored IP fixture (default: single)")
     selection.add_argument("--itf", choices=("all", *INTERFACES), default="all",
                            help="Qualification scope and RTL interfaces (default: all)")
     selection.add_argument("--languages", nargs="+", choices=("python", "c", "octave"),
                            help="Model test languages (default: all authored pairs; DV needs Python)")
     paths = parser.add_argument_group("Workspace and L1 checkpoint")
-    paths.add_argument("--run", type=Path, help="Workspace (existing for l2/publish; otherwise new)")
+    paths.add_argument("--run", type=Path, help="Workspace (existing for l2/publish; ASIC can resume; otherwise new)")
     paths.add_argument("--library", type=Path, help="L1 checkpoint library; L2 library for publish/check")
     publication = parser.add_argument_group("L2 publication and restoration")
     publication.add_argument("--publish", action="store_true", help="Complete full with L2 publish and native check")
     publication.add_argument("--release-library", type=Path, help="L2 destination for full --publish")
     publication.add_argument("--review-reason", help="Explicit engineering justification for eligible open reviews")
     publication.add_argument("--force", action="store_true", help="Authorize replacing a verified same-scope release")
-    publication.add_argument("--test", help="Restored smoke scenario override (check or full --publish)")
+    selection.add_argument("--pdk", choices=("nangate45", "sky130", "ihp-sg13g2"),
+                           help="ASIC technology (default: nangate45)")
+    publication.add_argument("--test", help="Scenario override (check, full --publish or asic)")
+    selection.add_argument("--stop-after", choices=("post_syn", "post_impl"),
+                           help="ASIC stop point (default: post_impl); post_syn never runs IMPL")
+    selection.add_argument("--skip-eqy", action="store_true",
+                           help="ASIC bring-up only: defer both EQY proofs; report partial coverage")
+    resources = parser.add_argument_group("Native execution and ASIC exploration")
+    resources.add_argument("--jobs", type=int, help="CPU worker budget for new native builds (default: FLEXSOC_JOBS or 2)")
+    resources.add_argument("--core-utilization", type=float, help="Initial core utilization percent for a new ASIC workspace")
+    resources.add_argument("--place-density", type=float, help="Explicit placement density for a new ASIC workspace")
+    resources.add_argument("--routing-layer-adjustment", type=float, help="Explicit routing capacity reduction; omit for platform policy")
+    resources.add_argument("--routing-iterations", type=int, help="Global routing congestion iteration budget")
+    from flexsoc.tasks.syn.algorithms import SYNTHESIS_PROFILES
+    resources.add_argument("--syn-profile", choices=SYNTHESIS_PROFILES, help="ABC optimization profile for new synthesis settings")
+    resources.add_argument("--syn-strategy", choices=("logical", "electrical"), help="Explicit synthesis strategy for new settings")
     structural = parser.add_argument_group("RTL and structural analysis")
     structural.add_argument("--period-ns", type=float,
-                            help="Missing clock period fallback (default: 10 ns for RTL flows)")
+                            help="Missing clock period fallback (20 ns for ASIC; 10 ns for other RTL flows)")
     structural.add_argument("--lint", action="store_true", help="Slang lint (included in full)")
     structural.add_argument("--cdc", action="store_true", help="CDC (included in full; implies lint)")
     structural.add_argument("--rdc", action="store_true", help="RDC (included in full; implies lint)")
@@ -488,6 +639,15 @@ Each fx command is isolated; errors stop the flow. See scripts/readme.md.""")
     coverage_group.add_argument("--no-coverage", action="store_true", help="Disable default coverage in full")
     verification.add_argument("--formal", action="store_true", help="Run pinned CSR proof/cover and eligibility gate")
     args = parser.parse_args(argv)
+    if args.jobs is not None and not 1 <= args.jobs <= 128:
+        parser.error("--jobs must be in 1..128")
+    for key, minimum, maximum in (("core_utilization", 1, 99), ("place_density", 0.01, 1),
+                                  ("routing_layer_adjustment", 0, 0.95), ("routing_iterations", 1, 1000)):
+        value = getattr(args, key)
+        if value is not None and (args.flow != "asic" or not minimum <= value <= maximum):
+            parser.error(f"--{key.replace('_', '-')} requires ASIC and a value in {minimum}..{maximum}")
+    if (args.syn_profile is not None or args.syn_strategy is not None) and args.flow != "asic":
+        parser.error("--syn-profile/--syn-strategy requires --flow asic")
     if args.languages and len(args.languages) != len(set(args.languages)):
         parser.error("--languages must not contain duplicates")
     publishing = args.flow == "publish" or args.publish
@@ -499,8 +659,26 @@ Each fx command is isolated; errors stop the flow. See scripts/readme.md.""")
         parser.error("--review-reason/--force requires publication")
     if args.review_reason is not None and not args.review_reason.strip():
         parser.error("--review-reason must be nonempty")
-    if args.test and args.flow != "check" and not args.publish:
-        parser.error("--test requires --flow check or full --publish")
+    if args.test and args.flow not in ("check", "asic") and not args.publish:
+        parser.error("--test requires --flow check, asic or full --publish")
+    if args.profile == "fsm" and args.flow != "asic":
+        parser.error("FSM is supported by this runner only with --flow asic")
+    if args.stop_after is not None and args.flow != "asic":
+        parser.error("--stop-after requires --flow asic")
+    if args.stop_after == "post_syn" and any(getattr(args, key) is not None for key in (
+            "core_utilization", "place_density", "routing_layer_adjustment", "routing_iterations")):
+        parser.error("physical options require --stop-after post_impl")
+    if args.skip_eqy and args.flow != "asic":
+        parser.error("--skip-eqy requires --flow asic")
+    if args.pdk and args.flow != "asic":
+        parser.error("--pdk requires --flow asic")
+    if args.flow == "asic":
+        if args.itf == "all" or (args.profile == "fsm" and args.itf != "reg_iface"):
+            parser.error("ASIC requires one --itf (reg_iface for FSM)")
+        if any((args.languages, args.lint, args.cdc, args.rdc, args.formal, args.dv, args.dv_setup,
+                args.coverage, args.no_coverage, args.library, args.publish)):
+            parser.error("ASIC uses the selected Python model and one workload; structural/qualification flows are independent")
+        args.test = args.test or "smoke"
     if args.flow in ("l2", "publish") and args.run is None:
         parser.error("--flow l2/publish requires an explicit existing --run")
     if args.flow in ("publish", "check") and args.library is None:
@@ -525,8 +703,8 @@ Each fx command is isolated; errors stop the flow. See scripts/readme.md.""")
     args.coverage = args.coverage or (full and args.dv and not args.no_coverage)
     if args.coverage and not args.dv:
         parser.error("--coverage requires --dv")
-    if args.flow in ("l1", "rtl", "both", "full") and args.period_ns is None:
-        args.period_ns = 10.0
+    if args.flow in ("l1", "rtl", "both", "full", "asic") and args.period_ns is None:
+        args.period_ns = 20.0 if args.flow == "asic" else 10.0
     if args.period_ns is not None and not 0 < args.period_ns < float("inf"):
         parser.error("--period-ns must be finite and positive")
     if args.run is None:
@@ -535,9 +713,9 @@ Each fx command is isolated; errors stop the flow. See scripts/readme.md.""")
     args.run = args.run.expanduser().resolve()
     run = args.run
     if args.flow in ("l2", "publish"):
-        if not (run / ".flexsoc/settings.json").is_file():
+        if not (run / ".fx/settings.json").is_file():
             parser.error(f"existing configured workspace required: {run}")
-    elif run.exists():
+    elif run.exists() and args.flow != "asic":
         parser.error(f"run already exists; refusing to overwrite: {run}")
     languages = ()
     if args.flow in ("l1", "both", "full"):
@@ -580,9 +758,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Lint: {args.lint}; CDC: {args.cdc}; RDC: {args.rdc}; "
               f"DV setup: {args.dv or args.dv_setup}; simulations: {args.dv}; coverage: {args.coverage}", flush=True)
     runner = IPFlowRunner()
+    runner.jobs = args.jobs
+    physical = {key: getattr(args, key) for key in ("core_utilization", "place_density",
+                "routing_layer_adjustment", "routing_iterations") if getattr(args, key) is not None}
     started = time.monotonic()
     success = False
     try:
+        if args.flow == "asic":
+            runner.run_asic(run, args.profile, args.itf, args.test, args.period_ns,
+                            args.pdk or "nangate45", skip_eqy=args.skip_eqy,
+                            physical=physical, syn_profile=args.syn_profile, syn_strategy=args.syn_strategy,
+                            stop_after=args.stop_after or "post_impl")
         if args.flow in ("l1", "rtl", "both", "full"):
             runner.configure(run, args.profile, args.period_ns)
         if args.flow in ("l1", "both", "full"):

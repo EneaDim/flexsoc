@@ -53,7 +53,7 @@ QUICK START
 \b
 FILES / RESULTS
   Authored: RUN/design/model/
-  Evidence: RUN/.flexsoc/evidence/design/model/
+  Evidence: RUN/.fx/evidence/design/model/
 
 \b
 LIMITATIONS / PREREQUISITES

@@ -51,7 +51,7 @@ def test_report_unrun_is_not_pass_and_readers_do_not_write(tmp_path, capsys, mon
     assert 'class="PASS"' not in text
     assert not (functional / "interfaces/axi_lite/results").exists()
     assert "JUnit test cases" not in capsys.readouterr().out
-    evidence = run / ".flexsoc/evidence/dv/rtl/reports/axi_lite/scenario-smoke/evidence.json"
+    evidence = run / ".fx/evidence/dv/rtl/reports/axi_lite/scenario-smoke/evidence.json"
     assert report.relative_to(run).as_posix() in json.loads(evidence.read_text())["outputs"]
     old = report.read_bytes()
     assert cli(["rtest", "--show", "--itf", "axi_lite", "--test", "smoke"]) == 0
@@ -121,8 +121,9 @@ def test_progress_on_real_pseudoterminal(tmp_path):
     environment.pop("NO_COLOR", None)
     code = ("import sys; from flexsoc.executors.process import ExecutionContext\n"
             "from flexsoc.interfaces.cli.output import progress_mode\n"
-            "with progress_mode('rich'):\n"
-            "    ExecutionContext.current().processes.run([sys.executable, '-c', 'import time; time.sleep(0.35)'])\n"
+            "with progress_mode('rich', 'syn / tlul'):\n"
+            f"    with open({str(tmp_path / 'native.log')!r}, 'w') as stream:\n"
+            "        ExecutionContext.current().processes.run([sys.executable, '-c', \"import time; print('native-only-marker', flush=True); time.sleep(0.35)\"], stdout=stream, phase='RTL elaboration')\n"
             "    with ExecutionContext.current().processes.batch('batch', 2) as batch:\n"
             "        ExecutionContext.current().processes.run([sys.executable, '-c', 'import time; time.sleep(0.35)'])\n"
             "        ExecutionContext.current().processes.run([sys.executable, '-c', 'raise SystemExit(1)'])\n"
@@ -146,10 +147,14 @@ def test_progress_on_real_pseudoterminal(tmp_path):
         os.close(master)
         child.wait(timeout=10)
     output = b"".join(chunks).decode(errors="replace")
-    assert child.returncode == 0 and "running" in output and "elapsed=" in output
-    assert "\x1b[" in output and "exit=0" in output
-    assert "batch: PASS; calls=2/2; findings=1" in output
+    assert child.returncode == 0 and "RTL elaboration" in output and " s" in output
+    assert "\x1b[" in output and "✓" in output and "exit=0" not in output
+    assert "PASS · 2/2 calls; findings=1" in output
     assert "exit=1" not in output and "✗" not in output
+    assert "FLEXSOC" in output and "RTL elaboration" in output
+    assert str(tmp_path / "native.log") in output.replace("\r", "").replace("\n", "")
+    assert "native-only-marker" not in output
+    assert (tmp_path / "native.log").read_text().strip() == "native-only-marker"
 
 
 def test_command_completion_real_execution_and_json(tmp_path, capsys, monkeypatch):
@@ -168,7 +173,7 @@ def test_command_completion_real_execution_and_json(tmp_path, capsys, monkeypatc
     output = capsys.readouterr()
     assert "mtest · COMPLETED" in output.err and "Artifacts written" in output.err
     assert "Exit code: 0" in output.err and "\x1b[" not in output.err
-    metrics = list((run / ".flexsoc/logs").glob("mtest-*-metrics.json"))
+    metrics = list((run / ".fx/logs").glob("mtest-*-metrics.json"))
     assert len(metrics) == 1
     data = json.loads(metrics[0].read_text())
     assert data["exit_code"] == 0 and data["elapsed_seconds"] > 0
@@ -182,7 +187,7 @@ def test_command_completion_real_execution_and_json(tmp_path, capsys, monkeypatc
     assert cli(["mtest", "--run", "--json"]) == 2
     output = capsys.readouterr()
     assert json.loads(output.out)["status"] == "FAILED" and not output.err
-    metrics = list((run / ".flexsoc/logs").glob("mtest-*-metrics.json"))
+    metrics = list((run / ".fx/logs").glob("mtest-*-metrics.json"))
     assert len(metrics) == 3
     assert sorted(json.loads(path.read_text())["exit_code"] for path in metrics) == [0, 2, 2]
 
@@ -242,9 +247,12 @@ assert not any(name == 'rich' or name.startswith(('rich.', 'flexsoc.interfaces.c
 
 def test_coverage_activity_labels_and_measured_bars():
     """Separate the two tool operations and render measured counts without closure claims."""
-    from flexsoc.interfaces.cli.output import process_label, render_metric_table, output_mode
-    assert process_label(("verilator_coverage", "--write", "merged.dat")) == "Coverage / Merge databases"
-    assert process_label(("verilator_coverage", "--annotate", "annotated")) == "Coverage / Annotate sources"
+    from flexsoc.interfaces.cli.activity import native_activity
+    from flexsoc.interfaces.cli.output import render_metric_table, output_mode
+    assert native_activity(("verilator_coverage", "--write", "merged.dat"), None, "coverage", "run") == (
+        "Merge coverage databases", "Verilator Coverage")
+    assert native_activity(("verilator_coverage", "--annotate", "annotated"), None, "coverage", "run") == (
+        "Annotate source coverage", "Verilator Coverage")
     with output_mode("plain"):
         result = render_metric_table("Coverage", [("branch", 1, 4, 25.0), ("line", 0, 0, None)])
     assert "25.00%" in result and "—" in result and "PASS" not in result and "\x1b" not in result
@@ -316,3 +324,111 @@ def test_process_batch_retains_native_codes_and_task_outcome(capsys):
             assert result.returncode == 0
             batch.status = "PASS"
     assert events[0]["returncode"] == 0 and not capsys.readouterr().err
+
+
+def test_shared_log_inspection(tmp_path, capsys, monkeypatch):
+    """Inspect an actual native command transcript without rerunning or writing files."""
+    from flexsoc.executors.command_log import log_invocation
+
+    run = tmp_path / "run"
+    monkeypatch.setenv("FLEXSOC_WS", str(run))
+    cli = FlexSoCCLI()
+    assert cli(["config", "--init", "--name", "demo", "--isolated"]) == 0
+    native = run / "native.log"
+    with log_invocation(["syn", "--run", "--itf", "tlul"]) as transcript:
+        with progress_mode("plain") as events:
+            with native.open("w") as stream:
+                result = ExecutionContext.current().processes.run(
+                    [sys.executable, "-c", "print('real native output')"], stdout=stream)
+            assert result.returncode == 0 and events[0]["logs"] == [str(native)]
+            ExecutionContext.current().processes.run(
+                [sys.executable, "-c", "print('captured native output')"], capture_output=True)
+    capsys.readouterr()
+    before = {p: p.read_bytes() for p in run.rglob("*") if p.is_file()}
+    assert cli(["syn", "--show", "--itf", "tlul", "--log"]) == 0
+    output = capsys.readouterr().out
+    assert str(native) in output and "captured native output" in output
+    assert native.read_text().strip() == "real native output"
+    assert cli(["syn", "--run", "--log"]) == 2
+    assert cli(["syn", "--itf", "reg_iface", "--log"]) == 1
+    assert transcript in before
+    assert {p: p.read_bytes() for p in run.rglob("*") if p.is_file()} == before
+
+
+def test_native_phase_and_no_automatic_log_tail(tmp_path, capsys):
+    """Expose measured phase metadata without printing native log contents."""
+    log = tmp_path / "native.log"
+    with progress_mode("plain", "syn / tlul") as events:
+        with log.open("w") as stream:
+            ExecutionContext.current().processes.run(
+                [sys.executable, "-c", "print('private native diagnostic')"], stdout=stream,
+                phase="RTL elaboration")
+    captured = capsys.readouterr()
+    assert "RTL elaboration" in captured.err and "exit=0" in captured.err
+    assert "private native diagnostic" not in captured.err
+    assert log.read_text().strip() == "private native diagnostic"
+    assert events[0]["phase"] == "RTL elaboration"
+
+
+def test_python_task_activity_on_real_terminal():
+    """Observe real Python execution through LocalExecutor with no EDA invocation."""
+    import errno
+    import os
+    import pty
+
+    master, slave = pty.openpty()
+    environment = dict(os.environ, TERM="xterm-256color")
+    environment.pop("NO_COLOR", None)
+    code = ("import time\n"
+            "from flexsoc.tasks.base import InternalTask\n"
+            "from flexsoc.executors.local import LocalExecutor\n"
+            "from flexsoc.interfaces.cli.output import progress_mode\n"
+            "class StructuralTask(InternalTask):\n"
+            "    def run(self):\n"
+            "        time.sleep(0.35)\n"
+            "        return sum(range(1000))\n"
+            "with progress_mode('rich', 'graph / tlul', 'run') as events:\n"
+            "    assert LocalExecutor().execute(StructuralTask()) == 499500\n"
+            "    assert not events\n")
+    child = subprocess.Popen([sys.executable, "-c", code], stdout=slave, stderr=slave, env=environment)
+    os.close(slave)
+    chunks = []
+    try:
+        while True:
+            try:
+                chunk = os.read(master, 8192)
+            except OSError as exc:
+                if exc.errno == errno.EIO:
+                    break
+                raise
+            if not chunk:
+                break
+            chunks.append(chunk)
+    finally:
+        os.close(master)
+        child.wait(timeout=10)
+    output = b"".join(chunks).decode(errors="replace")
+    assert child.returncode == 0 and "Run Structural" in output and "Python" in output
+    assert "FLEXSOC" in output and "exit=0" not in output
+
+
+def test_compact_completion_retains_partial_coverage(monkeypatch):
+    """Compact human completion never hides deferred proof or technical failures."""
+    from flexsoc.interfaces.cli import output
+
+    monkeypatch.setattr(output, "terminal_color", lambda *args: True)
+    text = output.render_completion("asic/single", False,
+        [("Elapsed", "2.0 s"), ("Exit code", 1), ("Coverage", "PARTIAL — EQY deferred"),
+         ("Deferred analyses", "post_syn/eqy"), ("Tool status (raw exit)", "sta: exit=-9")])
+    assert "PARTIAL" in text and "post_syn/eqy" in text and "exit=-9" in text
+    assert "FAILED" in text and "╭" not in text
+
+
+def test_plain_progress_prints_full_native_log(tmp_path, capsys, monkeypatch):
+    """The observer prints the actual caller-owned log even from another CWD."""
+    monkeypatch.chdir(tmp_path)
+    log = tmp_path / "native.log"
+    with progress_mode("plain"), log.open("w") as stream:
+        ExecutionContext.current().processes.run([sys.executable, "-c", "print('hello')"], stdout=stream)
+    assert f"Log: {log}" in capsys.readouterr().err
+    assert log.read_text().strip() == "hello"

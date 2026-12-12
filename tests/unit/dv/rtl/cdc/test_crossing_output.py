@@ -78,7 +78,7 @@ def test_crossing_filter_original_ranges_and_related_checks(capsys):
             "rtl_trace": trace}
     related = {"check": "CDC-002", "status": "REVIEW", "message": "Missing relationship",
                "crossing_ids": ["CDC-X001"], "rtl_trace": {"kind": "UNAVAILABLE", "path": [], "locations": [],
-                     "note": "No position", "configuration_reference": ".flexsoc/settings.json"}}
+                     "note": "No position", "configuration_reference": ".fx/settings.json"}}
     data = {"scope": "cdc", "top": "top", "interface": "reg_iface", "technical_status": "REVIEW",
             "freshness": "CLEAN", "integrity": "VERIFIED", "upstream": "CLEAN", "report": "cdc.rpt",
             "details": {"checks": [{"id": f["check"], "name": f["message"], "status": "REVIEW", "coverage": "PARTIAL",
@@ -89,7 +89,7 @@ def test_crossing_filter_original_ranges_and_related_checks(capsys):
     assert "CDC-X001 · PASS · DIRECT_CHAIN" in text
     assert "RTL design/rtl/core/probe.sv" in text and "12-14 [register_assignment] top.b" in text
     assert "top.a -> top.b" in text
-    assert "CDC-002" in text and ".flexsoc/settings.json" in text
+    assert "CDC-002" in text and ".fx/settings.json" in text
     assert data == before
     with pytest.raises(click.ClickException, match="Unknown recorded crossing"):
         render_screening(data, "debug", "CDC-X999")

@@ -1,12 +1,13 @@
 # pre-synthesis structural snapshot; no optimization
 read_liberty -overwrite -setattr liberty_cell -lib <<: liberty :>>
-read_slang -I <<: pkgs :>> \
-           -I ../hw/ips/prim \
-           -I ../hw/ips/prim_opentitan \
+read_slang -I <<: ips :>>/pkgs \
+           -I <<: ips :>>/prim \
+           -I <<: ips :>>/prim_opentitan \
            -D SYNTHESIS \
            --ignore-assertions \
 <<% if clock_gate_map %>>           --blackboxed-module fx_prim_clk_gate \
 <<% endif %>><<% for filelist in filelists %>>           -f <<: filelist :>> \
+<<% endfor %>><<% for name, value in parameters.items() %>>           -G <<: name :>>=<<: value :>> \
 <<% endfor %>>           --top <<: top :>>
 
 hierarchy -check -top <<: top :>>

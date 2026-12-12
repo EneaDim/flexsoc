@@ -58,7 +58,7 @@ python scripts/run_ip_flow.py --profile gpio --flow l1
 python scripts/run_ip_flow.py --profile single --flow l1 --languages python
 ```
 
-The FSM uses its own [workflow](../../docs/e2e/ip/fsm.md), not a profile of
+The FSM uses its own [workflow](../../docs/reference/04_rtl_design.md#worked-project-generated-fsm-controller), not a profile of
 the CSR-based runner.
 
 Language selection limits which conventional native test entry points are
@@ -68,8 +68,8 @@ explicit validation, execution, Trace and Qualification through the public CLI.
 It saves a qualified L1 release and loads it into a separate workspace. See the
 [workflow guide](../../scripts/readme.md) for RTL flows and prerequisites.
 
-The runtime workspace stores accepted Config in `.flexsoc/settings.json` and
-Evidence and Qualification under `.flexsoc/`; it does not have a fixture-only
+The runtime workspace stores accepted Config in `.fx/settings.json` and
+Evidence and Qualification under `.fx/`; it does not have a fixture-only
 `config/` directory. The source layout of a qualified IP under `hw/ips/<name>/<version>/`
 follows the same stage ownership, subject to the actual qualified closure.
 Published releases and their manifests must never be edited in place to match

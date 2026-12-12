@@ -92,7 +92,7 @@ class SpecTask(InternalTask[SpecResult]):
         if any(path.exists() and not path.is_file() for path in self.files):
             raise ValueError("unsafe specification destination")
         name = self.run_dir.name
-        settings = self.run_dir / ".flexsoc" / "settings.json"
+        settings = Workspace(self.run_dir).metadata / "settings.json"
         if settings.is_file() and not settings.is_symlink():
             data = json.loads(settings.read_text(encoding="utf-8"))
             if isinstance(data, dict) and isinstance(data.get("name"), str):

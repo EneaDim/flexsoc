@@ -32,7 +32,7 @@ model to match incorrect generated RTL.
 
 ## Workflow
 
-Follow the [SoC guide](../../../docs/soc/README.md) in a new workspace. Select
+Follow the [SoC guide](../../../docs/reference/13_soc_integration.md) in a new workspace. Select
 one interface through `fx config --itf <interface>` after initialization,
 create generic scaffolds, and seed the selected authored fixture as the
 explicit authoring step. Import, validate and generate separately. Run

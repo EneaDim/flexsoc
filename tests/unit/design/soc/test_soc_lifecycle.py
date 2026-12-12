@@ -20,16 +20,17 @@ def invoke(capsys, *args, expected=0):
     return captured.out
 
 
-def snapshot(run):
-    """Capture actual bytes and mtimes, including preferences and Evidence."""
+def snapshot(run, *, command_logs=True):
+    """Capture bytes and mtimes; optionally exclude operational command transcripts only."""
     return {path.relative_to(run).as_posix(): (path.read_bytes(), path.stat().st_mtime_ns)
-            for path in run.rglob("*") if path.is_file()}
+            for path in run.rglob("*") if path.is_file()
+            and (command_logs or not path.is_relative_to(run / ".fx/logs"))}
 
 
 def prepare(capsys, run):
     """Create and accept a SoC Config before the composition lifecycle."""
     invoke(capsys, "config", "--init", "--kind", "soc", "--name", "demo_soc", "--ws", run, "--isolated")
-    shutil.copyfile(FIXTURE / "settings.json", run / ".flexsoc/settings.json")
+    shutil.copyfile(FIXTURE / "settings.json", run / ".fx/settings.json")
     invoke(capsys, "config", "--validate", "--ws", run, "--isolated")
 
 
@@ -58,10 +59,12 @@ def test_setup_views_and_conflicting_options(tmp_path, capsys, monkeypatch, inte
     assert json.loads(invoke(capsys, "soc", "--show", "--ws", run, "--json"))["status"] == "READ"
     assert "FlexSoC SoC" in invoke(capsys, "soc", "--summary", "--ws", run, "--plain", "--isolated")
     assert snapshot(run) == before
+    technical_before = snapshot(run, command_logs=False)
     for args in (("--setup", "--show"), ("--import",), ("--show", "--library", ROOT / "hw/ips"),
                  ("--show", "--itf", "tlul"), ("--run", "--show"), ("--force",)):
         invoke(capsys, "soc", "--ws", run, *args, expected=2)
-    assert snapshot(run) == before
+    # Invalid execution requests may retain a diagnostic transcript.
+    assert snapshot(run, command_logs=False) == technical_before
     help_text = invoke(capsys, "soc", "-h")
     for section in ("WORKFLOW", "QUICK START", "FILES / RESULTS", "LIMITATIONS / PREREQUISITES"):
         assert section in help_text
@@ -102,11 +105,11 @@ def test_real_import_and_acceptance(tmp_path, capsys, interface):
     assert not (variant / "flist").exists()
     assert {path.name for path in (variant / "xbar").iterdir()} == {"xbar_main.sv", {"tlul": "tl_main_pkg.sv", "reg_iface": "reg_main_pkg.sv", "axi_lite": "axi_lite_main_pkg.sv"}[interface]}
     assert not (variant / "sources.f").exists() and not (run / "design/soc/logs").exists()
-    meta = run / ".flexsoc/soc" / interface
+    meta = run / ".fx/soc" / interface
     assert {path.name for path in meta.iterdir()} == ({"tlgen.hjson", "provenance.json"} if interface == "tlul" else {"provenance.json"})
-    assert (run / ".flexsoc/rtl" / interface / "inputs.f").is_file()
+    assert (run / ".fx/rtl" / interface / "inputs.f").is_file()
     log = run / json.loads((meta / "provenance.json").read_text())["log"]
-    assert log.parent == run / ".flexsoc/soc/logs"
+    assert log.parent == run / ".fx/soc/logs"
     expected_log = "exit=0" if interface == "tlul" else f"Rendered {interface} RTL"
     assert expected_log in log.read_text()
     assert log.relative_to(run).as_posix() in generated["generation_evidence"]["outputs"]
@@ -156,8 +159,10 @@ def test_real_import_and_acceptance(tmp_path, capsys, interface):
     shown = json.loads(invoke(capsys, *command, "--show", "--json"))
     assert shown["import_evidence"]["integrity"] == "CORRUPT"
     assert shown["composition_evidence"]["freshness"] == "STALE"
-    invoke(capsys, *command, "--validate", expected=1)
     assert snapshot(run) == before
+    technical_before = snapshot(run, command_logs=False)
+    invoke(capsys, *command, "--validate", expected=1)
+    assert snapshot(run, command_logs=False) == technical_before
 
 
 @pytest.mark.parametrize("interface", ("tlul", "reg_iface", "axi_lite", "axi"))
@@ -185,7 +190,7 @@ def test_generic_setup_remembered_interface_and_partial_recovery(tmp_path, capsy
     invoke(capsys, "soc", "--setup")
     invoke(capsys, "soc", "--summary")
     assert snapshot(run) == before
-    preferences = json.loads((run / ".flexsoc/cli_settings.json").read_text())
+    preferences = json.loads((run / ".fx/cli_settings.json").read_text())
     assert preferences["shared"]["itf"] == interface
     invoke(capsys, "soc", "--setup", "--isolated", expected=2)
 
@@ -200,7 +205,7 @@ def test_model_setup_before_complete_soc_topology(tmp_path, capsys):
     assert (run / "design/model/demo_soc_model.py").is_file()
     assert (run / "dv/model/demo_soc_model_tests.py").is_file()
     assert not (run / "design/rtl").exists()
-    assert not (run / ".flexsoc/evidence/design/soc").exists()
+    assert not (run / ".fx/evidence/design/soc").exists()
 
 
 @pytest.mark.parametrize("kind", ("ip", "soc"))

@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+from flexsoc.tasks.config.context import Workspace
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.core.evidence.sources import csr_files
 
@@ -19,7 +20,7 @@ class RegisterBanks:
 
     def name(self) -> str:
         """Read the validated design name from the current run's Config."""
-        path = self.run_dir / ".flexsoc" / "settings.json"
+        path = Workspace(self.run_dir).metadata / "settings.json"
         if path.is_symlink() or not path.is_file():
             raise FileNotFoundError(f"run configuration not found: {path}")
         name = json.loads(path.read_text(encoding="utf-8")).get("name")
@@ -29,7 +30,7 @@ class RegisterBanks:
 
     def expected(self) -> tuple[Path, ...]:
         """Use configured bank names, or one default bank for authoring."""
-        settings = EvidenceStore.read_json(self.run_dir / ".flexsoc/settings.json")
+        settings = EvidenceStore.read_json(Workspace(self.run_dir).metadata / "settings.json")
         banks = settings.get("csr_banks")
         names = [item["block"] for item in banks.values()] if banks is not None else [self.name()]
         if any(not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) for name in names):
@@ -38,7 +39,7 @@ class RegisterBanks:
 
     def check_banks(self) -> None:
         """Reject an explicit binding that disagrees with authored register maps."""
-        settings = EvidenceStore.read_json(self.run_dir / ".flexsoc/settings.json")
+        settings = EvidenceStore.read_json(Workspace(self.run_dir).metadata / "settings.json")
         if "csr_banks" in settings and set(self.sources()) != set(self.expected()):
             raise ValueError("configured CSR banks disagree with authored HJSON")
 

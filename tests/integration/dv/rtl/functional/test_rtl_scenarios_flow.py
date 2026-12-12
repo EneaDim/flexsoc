@@ -28,18 +28,19 @@ def _scaffold(tmp_path, monkeypatch, profile):
     cli = FlexSoCCLI()
     assert cli(['config', '--init', '--ws', str(run), '--name', 'demo']) == 0
     from scripts.run_ip_flow import verification_interfaces
-    settings = run / '.flexsoc/settings.json'
+    settings = run / '.fx/settings.json'
     doc = json.loads(settings.read_text())
     doc['verification_interfaces'] = verification_interfaces(profile)
     doc["clock_domains"] = fixture_settings(profile)["clock_domains"]
     doc["csr_banks"] = fixture_settings(profile)["csr_banks"]
     if not doc.get("clock_domains"):
         doc["clock_domains"] = fixture_settings(profile)["clock_domains"]
-    seed_fixture(run, profile, 'design/rtl/csr', 'design/model', 'dv/rtl/functional')
+    seed_fixture(run, profile, 'design/rtl/csr', 'design/model', 'dv/model', 'dv/rtl/functional')
     settings.write_text(json.dumps(doc))
     assert cli(['config', '--validate']) == 0
     for args in (('csr', '--validate'), ('csr', '--py'),
                  ('model', '--validate'),
+                 ('mtest', '--run'),
                  ('rtest', '--validate')):
         assert cli(list(args)) == 0, args
     return cli, run
@@ -94,7 +95,7 @@ def test_authored_contract_through_cli_without_eda(tmp_path, monkeypatch, capsys
     monkeypatch.setenv("FLEXSOC_WS", str(run))
     cli = FlexSoCCLI()
     assert cli(['config', '--init', '--ws', str(run), '--name', 'demo']) == 0
-    config = run / '.flexsoc/settings.json'
+    config = run / '.fx/settings.json'
     values = json.loads(config.read_text())
     if explicit_clock:
         values['clock_domains'] = [{'name': 'main', 'clock': 'clk_i', 'reset': 'rst_ni',
@@ -146,7 +147,7 @@ def test_show_interfaces_describes_configured_payloads_without_imports(tmp_path,
     run = tmp_path / "run"
     monkeypatch.setenv("FLEXSOC_WS", str(run))
     assert cli(["config", "--init", "--ws", str(run), "--name", "demo"]) == 0
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     values["clock_domains"] = [{"name": "sys", "clock": "clk_i"}]
     values["verification_interfaces"] = {

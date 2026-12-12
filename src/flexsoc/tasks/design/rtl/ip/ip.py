@@ -176,7 +176,7 @@ class RTLTask(InternalTask[RTLResult]):
         sources = self.files()
         project = Path(__file__).resolve().parents[6]
         roots, extra = rtl_libraries(project)
-        seed = self.run_dir / ".flexsoc/rtl" / interface / "inputs.f"
+        seed = Workspace(self.run_dir).metadata / "rtl" / interface / "inputs.f"
         seed_sources, seed_includes = read_source_seed(self.run_dir, seed)
         target = self.run_dir / "design/rtl/interfaces" / interface
         # Never consume the previous generated variant when regenerating it.
@@ -322,7 +322,7 @@ class RTLTask(InternalTask[RTLResult]):
             if file.exists() and (not self.request.force or file not in owned):
                 raise FileExistsError(f"RTL top exists or is unrecorded: {file}")
         input_paths = (*sources, *packages, *bank_sources, *positions, *local_deps,
-                       self.run_dir / ".flexsoc/settings.json", *((seed,) if seed.exists() else ()))
+                       Workspace(self.run_dir).metadata / "settings.json", *((seed,) if seed.exists() else ()))
         inputs = {source.relative_to(self.run_dir).as_posix(): source for source in input_paths}
         outputs = {file.relative_to(self.run_dir).as_posix(): file for file in contents}
         if inputs.keys() & outputs.keys():
@@ -345,7 +345,7 @@ class RTLTask(InternalTask[RTLResult]):
 
     def settings(self) -> dict:
         """Read the configured public module identity and authored core selection."""
-        path = self.run_dir / ".flexsoc" / "settings.json"
+        path = Workspace(self.run_dir).metadata / "settings.json"
         if path.is_symlink() or not path.is_file():
             raise FileNotFoundError(f"run Config not available: {path}")
         settings = json.loads(path.read_text(encoding="utf-8"))

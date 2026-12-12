@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from copy import deepcopy
 from pathlib import Path
 
+from flexsoc.tasks.config.context import Workspace
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.config.configuration import Configuration
 from flexsoc.tasks.core.evidence.store import EvidenceStore
@@ -100,7 +101,7 @@ class FormalVerification:
         self.workspace = request.workspace.resolve()
         self.folder = self.workspace / STAGE
         self.config = self.folder / "formal.json"
-        self.settings_path = self.workspace / ".flexsoc/settings.json"
+        self.settings_path = Workspace(self.workspace).metadata / "settings.json"
         self.settings = Configuration(self.workspace).read()
         if request.target is not None and not IDENT.fullmatch(request.target):
             raise ValueError("invalid formal target")

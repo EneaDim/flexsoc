@@ -1,6 +1,6 @@
 """Reset the accepted-sample state between two identical independent epochs."""
 from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation
-from ..common import FixedAdaptiveEqualizer, configuration, program, check_snapshot
+from ..equalizer import FixedAdaptiveEqualizer, configuration, program, check_snapshot
 
 
 def build(seed=1):

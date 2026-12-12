@@ -21,7 +21,7 @@ def test_ethernet_trace_reports_new_scenarios_not_run(tmp_path, capsys):
     settings = fixture_settings("ethernet")
     for domain in settings["clock_domains"]:
         domain.setdefault("period_ns", 10)
-    (run / ".flexsoc/settings.json").write_text(json.dumps(settings))
+    (run / ".fx/settings.json").write_text(json.dumps(settings))
     invoke("config", "--validate")
     seed_fixture(run, "ethernet", "spec", "design/model", "dv/model", "dv/rtl/functional")
     for stage in ("spec", "model", "mtest"):
@@ -33,7 +33,7 @@ def test_ethernet_trace_reports_new_scenarios_not_run(tmp_path, capsys):
     assert invoke("qualify", "--run", "--level", "L1", "--itf", "all", "--json")["status"] == "QUALIFIED"
     for interface in ("reg_iface", "tlul", "axi_lite"):
         result = invoke("trace", "--run", "--level", "L2", "--itf", interface, "--json")
-        assert len(result["scenarios"]) == 20
+        assert len(result["scenarios"]) == 21
         assert set(result["scenarios"].values()) == {"NOT_RUN"}
         assert not result["unmapped"] and result["issues"]
         assert result["rtl_covered"] == 0 < result["rtl_required"] == 21
@@ -81,7 +81,7 @@ def test_ethernet_rtest_acceptance_and_stale_sources(tmp_path, capsys):
     settings = fixture_settings("ethernet")
     for domain in settings["clock_domains"]:
         domain.setdefault("period_ns", 10)
-    (run / ".flexsoc/settings.json").write_text(json.dumps(settings))
+    (run / ".fx/settings.json").write_text(json.dumps(settings))
     invoke("config", "--validate")
     seed_fixture(run, "ethernet", "design/rtl/csr", "dv/rtl/functional")
     invoke("csr", "--validate")
@@ -89,7 +89,7 @@ def test_ethernet_rtest_acceptance_and_stale_sources(tmp_path, capsys):
     invoke("rtest", "--validate")
     before = snapshot_files(run)
     result = invoke("rtest", "--show", "--json")
-    assert len(result["tests"]) == 20
+    assert len(result["tests"]) == 21
     assert set(result["scenarios"].values()) == {"CLEAN"}
     assert snapshot_files(run) == before
     common = run / "dv/rtl/functional/scenarios/common.py"

@@ -54,7 +54,7 @@ QUICK START
 \b
 FILES / RESULTS
   Authored: RUN/spec/ (cds.md or cds/, tds.md, requirements.yaml, testplan.yaml, attachments)
-  Evidence: RUN/.flexsoc/evidence/spec/evidence.json and evidence.sha256
+  Evidence: RUN/.fx/evidence/spec/evidence.json and evidence.sha256
 
 \b
 LIMITATIONS / PREREQUISITES

@@ -9,12 +9,16 @@ SCENARIO = "frequency_response"
 
 def verify():
     """Check three normalized moving-average coefficients and spectral null."""
+    # Freeze adaptation; the three taps define a symmetric low-pass FIR.
     taps = (16384, 32768, 16384, 0, 0, 0, 0, 0)
     model = FixedAdaptiveEqualizer(EqualizerConfig(adapt=False), taps)
-    impulse = np.array([model.compute(x) for x in (16384, *([0]*7))])/16384
+    samples = (16384, *([0] * 7))
+    impulse = np.array([model.compute(x) for x in samples]) / 16384
+
+    # Independent analytic magnitude for [1/4, 1/2, 1/4].
     w, h = freqz(impulse, worN=512, include_nyquist=True)
-    expected = (1+np.cos(w))/2
-    assert np.max(np.abs(np.abs(h)-expected)) < 1e-12
+    expected = (1 + np.cos(w)) / 2
+    assert np.max(np.abs(np.abs(h) - expected)) < 1e-12
     # Phase and group delay are undefined at the spectral null; exclude that bin.
     mask = np.abs(h) > 1e-12
     _, delay = group_delay((impulse, 1), w=w[mask])

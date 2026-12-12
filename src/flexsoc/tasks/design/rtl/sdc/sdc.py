@@ -257,13 +257,13 @@ class SdcTask(InternalTask[SdcResult]):
                 reset_notes.append(f"{reset}: {domain.get('reset_polarity', 'unspecified')}, domain {domain['name']}; EXEMPT from data I/O delay")
                 reset_seen.add(reset)
 
-        # Unknown clock relationships use a documented provisional asynchronous policy.
+        # Unknown relationships remain timed pending explicit engineering review.
         uncertainty_ratio = defaults["clock_uncertainty_ratio"]
         for clock in clock_rows:
             clock["uncertainty_text"] = f"{float(clock['period_text']) * uncertainty_ratio:g}"
             clock["uncertainty_percent"] = f"{uncertainty_ratio * 100:g}"
 
-        # Explicit clock relations override the provisional asynchronous default.
+        # Apply only explicit clock relationships.
         live_clocks = {clock["port"] for clock in clocks}
         specified: set[frozenset[str]] = set()
         for relation in config.get("clock_relationships", []):
@@ -282,8 +282,9 @@ class SdcTask(InternalTask[SdcResult]):
         for index, first in enumerate(ordered_clocks):
             for second in ordered_clocks[index + 1:]:
                 if frozenset((first, second)) not in specified:
-                    relationships.append({"first": first, "second": second,
-                                          "kind": "asynchronous", "origin": "provisional default"})
+                    issues.append({"severity": "WARNING", "code": "UNKNOWN_CLOCK_RELATIONSHIP",
+                                   "message": f"{first}/{second}: declare timing relationship; paths remain timed"})
+                    unresolved_notes.append(f"Clock relationship {first} / {second} is unknown; no exception applied")
 
         # One proven source from Graph is necessary for data I/O constraints.
         mapped = exempt = unresolved = 0

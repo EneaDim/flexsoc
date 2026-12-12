@@ -1,6 +1,6 @@
 """Reject live switching; switch cleanly only after coordinated reset."""
 from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation
-from ..common import ADC, FixedTiming, TimingConfig, configuration, program, check_snapshot, encode
+from ..timing import ADC, FixedTiming, TimingConfig, configuration, program, check_snapshot, encode
 
 
 def build(seed=1):

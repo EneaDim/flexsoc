@@ -15,7 +15,7 @@ def test_empty_run_and_standalone_model_are_not_failures(tmp_path):
     """An absent Spec and independent producer evidence never block reading."""
     run = tmp_path / "runs" / "dev"
     empty = json.loads(invoke("evidence", "--ws", run, "--json"))
-    assert all(row["state"] == "MISSING" for row in empty["stages"])
+    assert empty["stages"] == []
     assert not run.exists()
 
     model = run / "design/model/model.py"
@@ -36,19 +36,18 @@ def test_empty_run_and_standalone_model_are_not_failures(tmp_path):
     model_row = next(row for row in changed["stages"] if row["stage"] == "design/model")
     assert model_row["freshness"] == "STALE"
     assert model_row["integrity"] == "VERIFIED"
-    assert rows["spec"]["state"] == "MISSING"
-    assert rows["design/rtl"]["state"] == "MISSING"
+    assert set(rows) == {"design/model"}
 
 
 def test_config_acceptance_stale_corrupt_and_read_only(tmp_path):
     """Only Config validate accepts; Evidence reads observe state and preserve mtimes."""
     run = tmp_path / "runs/dev"
     invoke("config", "--init", "--ws", run, "--name", "uart")
-    assert not (run / ".flexsoc/evidence").exists()
+    assert not (run / ".fx/evidence").exists()
     invoke("config", "--validate", "--ws", run)
-    evidence = run / ".flexsoc/evidence/config/evidence.json"
+    evidence = run / ".fx/evidence/config/evidence.json"
     seal = evidence.with_suffix(".sha256")
-    config = run / ".flexsoc/settings.json"
+    config = run / ".fx/settings.json"
     original = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in (config, evidence, seal)}
     first = json.loads(invoke("evidence", "--show", "--json", "--ws", run))
     assert next(row for row in first["stages"] if row["stage"] == "config")["freshness"] == "CLEAN"
@@ -76,7 +75,8 @@ def test_two_runs_have_independent_evidence(tmp_path):
     first_rows = invoke("evidence", "--ws", first, "--summary").splitlines()
     second_rows = invoke("evidence", "--ws", second, "--summary").splitlines()
     assert ["config", "1", "1", "CLEAN"] in [row.split() for row in first_rows]
-    assert ["config", "1", "1", "MISSING"] in [row.split() for row in second_rows]
+    assert "No evidence records" in second_rows
+    assert "MISSING" not in "\n".join(second_rows)
 
 
 def test_record_rejects_outside_run_and_preserves_data(tmp_path):
@@ -87,7 +87,7 @@ def test_record_rejects_outside_run_and_preserves_data(tmp_path):
     outside.write_text("external\n", encoding="utf-8")
     with pytest.raises(ValueError):
         EvidenceTask(EvidenceRequest(run, "record", "design/model", {"../external.py": outside})).run()
-    assert not (run / ".flexsoc/evidence").exists()
+    assert not (run / ".fx/evidence").exists()
 
 
 def test_nested_stage_records_and_read_only_inventory(tmp_path):
@@ -99,14 +99,14 @@ def test_nested_stage_records_and_read_only_inventory(tmp_path):
     stage = "design/rtl/csr"
     result = EvidenceTask(EvidenceRequest(run, "record", stage,
                           {"design/rtl/csr/regs.sv": source})).run()
-    record = run / ".flexsoc/evidence/design/rtl/csr/evidence.json"
+    record = run / ".fx/evidence/design/rtl/csr/evidence.json"
     assert result.entries[0].record == record
     seal = record.with_suffix(".sha256")
     before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in (record, seal)}
     summary = json.loads(invoke("evidence", "--summary", "--json", "--ws", run))
     entries = {entry["stage"]: entry for entry in summary["stages"]}
     assert entries[stage]["freshness"] == "CLEAN"
-    assert entries["spec"]["state"] == "MISSING"
+    assert set(entries) == {stage}
     assert {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in before} == before
 
 
@@ -120,4 +120,42 @@ def test_nested_stage_rejects_unsafe_stage_name(tmp_path):
     for stage in ("../escape", "/etc", "design//model", "design/./model"):
         with pytest.raises(ValueError):
             EvidenceTask(EvidenceRequest(run, "record", stage, {"model.py": source})).run()
-    assert not (run / ".flexsoc").exists()
+    assert not (run / ".fx").exists()
+
+
+def test_independent_producer_lifecycles(tmp_path):
+    """Real Model and authored RTL acceptance do not invent neighboring records."""
+    model = tmp_path / "model_only"
+    invoke("model", "--setup", "--lang", "python", "--ws", model)
+    invoke("model", "--validate", "--ws", model)
+    rows = json.loads(invoke("evidence", "--summary", "--json", "--ws", model))["stages"]
+    assert {row["stage"]: row["evidence_state"] for row in rows} == {"design/model": "CLEAN"}
+    assert not (model / "spec").exists() and not (model / "design/rtl").exists()
+
+    rtl = tmp_path / "rtl_only"
+    invoke("config", "--init", "--name", "demo", "--version", "1.0.0", "--ws", rtl)
+    invoke("config", "--validate", "--ws", rtl)
+    invoke("rtl", "--setup", "--ws", rtl)
+    invoke("rtl", "--validate", "--ws", rtl)
+    rows = json.loads(invoke("evidence", "--show", "--json", "--ws", rtl))["stages"]
+    assert {row["stage"]: row["evidence_state"] for row in rows} == {
+        "config": "CLEAN", "design/rtl": "CLEAN"}
+    assert not (rtl / "spec").exists() and not (rtl / "design/model").exists()
+
+
+def test_qualification_checks_missing_required_record(tmp_path):
+    """A clean observed inventory cannot override absent required policy gates."""
+    run = tmp_path / "ip"
+    invoke("config", "--init", "--name", "demo", "--version", "1.0.0", "--ws", run)
+    invoke("config", "--validate", "--ws", run)
+    rows = json.loads(invoke("evidence", "--summary", "--json", "--ws", run))["stages"]
+    assert {row["stage"]: row["evidence_state"] for row in rows} == {"config": "CLEAN"}
+    result = CLIClient().execute("qualify", "--run", "--level", "L1", "--itf", "tlul",
+                                 "--ws", run, "--json")
+    assert result.exit_code != 0
+    decision = result.json()
+    assert decision["status"] == "FAILED"
+    assert decision["checks"]["Config"] == "PASS"
+    assert decision["checks"]["Specification"] == "FAIL"
+    assert decision["checks"]["Reference model"] == "FAIL"
+    assert not (run / "spec").exists() and not (run / "design").exists()

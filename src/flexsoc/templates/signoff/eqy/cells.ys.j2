@@ -1,0 +1,3 @@
+<<% if cell_models %>>read_verilog -formal -sv -DFUNCTIONAL <<: cell_models | join(" ") :>>
+<<% else %>>read_liberty -ignore_miss_func <<: liberty :>>
+<<% endif %>>

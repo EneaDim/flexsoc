@@ -18,9 +18,11 @@ def moving_mse(error, window=256):
 def verify():
     """Measure steady-state MSE and fixed-point/floating-point deviation."""
     for seed in (1, 7, 23):
+        # Generate the independent BPSK symbols and a fixed causal ISI channel.
         symbols = np.random.default_rng(seed).choice([-.5, .5], 16384)
         received = np.convolve(symbols, [1, .35, -.15])[:len(symbols)]
         fixed, floating = FixedAdaptiveEqualizer(), FloatAdaptiveEqualizer()
+        # Record the fixed-point trajectory, using the authored Q-format scales.
         output, taps, power, gradients, errors = [], [], [], [], []
         for sample in received:
             output.append(fixed.compute(int(round(sample*32768)))/32768)
@@ -31,13 +33,16 @@ def verify():
         actual = np.asarray(output)
         taps = np.asarray(taps)/2**16
         gradients = np.asarray(gradients)/2**30
+        # Run the floating reference independently on the same received samples.
         ideal = np.asarray([floating.compute(v) for v in received])
+        # Acceptance is evaluated over the final 1024 samples, not the initial transient.
         before = float(np.mean((received[-1024:]-symbols[-1024:])**2))
         after = float(np.mean((actual[-1024:]-symbols[-1024:])**2))
         deviation = float(np.sqrt(np.mean((actual[-1024:]-ideal[-1024:])**2)))
         assert after < 0.0002 and after < before / 100
         assert deviation < 0.001
         assert fixed.updates > 16000
+        # Publish characterization only after the numerical acceptance checks pass.
         columns = {"sample": np.arange(len(symbols)), "input": received, "output": actual,
                    "floating": ideal, "oracle_symbol": symbols, "fixed_float_error": actual-ideal,
                    "mse_before": moving_mse(received-symbols), "mse_after": moving_mse(actual-symbols),

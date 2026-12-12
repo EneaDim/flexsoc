@@ -8,9 +8,9 @@ from pathlib import Path
 import click
 
 from flexsoc.api.dv.rtl.formal.api import FormalAPI
-from flexsoc.interfaces.cli.help import FlowHelpCommand
+from flexsoc.interfaces.cli.review import ReviewCommand
 from flexsoc.interfaces.cli.output import render_table
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.context import Workspace, repository_root
 from flexsoc.tasks.dv.rtl.formal.formal import FormalRequest, MODES
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 
@@ -19,7 +19,7 @@ class FormalCLI:
     """Expose the independent FORMAL lifecycle using the existing CLI conventions."""
 
     @staticmethod
-    @click.command(cls=FlowHelpCommand, help="""Verify the CSR integration contract and optional authored IP properties.
+    @click.command(cls=ReviewCommand, review_stage="formal", help="""Verify the CSR integration contract and optional authored IP properties.
 
 \b
 CHECKS
@@ -65,7 +65,7 @@ LIMITATIONS / PREREQUISITES
 """,
                    context_settings={"help_option_names": ["-h", "--help"]})
     @click.option("--ws", type=click.Path(path_type=Path), help="Workspace (default: selected).")
-    @click.option("--project-root", type=click.Path(path_type=Path), default=Path.cwd)
+    @click.option("--project-root", type=click.Path(path_type=Path), default=repository_root)
     @click.option("--setup", is_flag=True, help="Create formal configuration and source folders.")
     @click.option("--validate", is_flag=True, help="Accept authored formal sources, without proving them.")
     @click.option("--run", "run_flag", is_flag=True, help="Execute selected formal obligations.")
@@ -80,7 +80,7 @@ LIMITATIONS / PREREQUISITES
     @click.option("--timeout", type=click.IntRange(min=1), help="Seconds per proof job.")
     @click.option("--force", is_flag=True, help="Replace formal.json on setup only.")
     @click.option("--allow-unpinned", is_flag=True, help="Run non-pinned tools for diagnostics only (not eligible).")
-    @click.option("--require-eligible", is_flag=True, help="Fail a read-only view unless every selected target is eligible.")
+    @click.option("--require-eligible/--no-require-eligible", default=False, help="Fail a read-only view unless every selected target is eligible.")
     @click.option("--plain", is_flag=True, help="Plain text rendering.")
     @click.option("--json", "as_json", is_flag=True)
     def command(ws, project_root, setup, validate, run_flag, summary, show, itf, scope, target,

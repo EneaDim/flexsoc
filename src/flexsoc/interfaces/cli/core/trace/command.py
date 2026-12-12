@@ -43,21 +43,24 @@ WORKFLOW
 \b
 QUICK START
   fx trace --run --level L1
-  fx trace --show
+  fx trace --show --level L1
   # After RTL tests:
   fx trace --run --level L2 --itf reg_iface
-  fx trace --show
+  fx trace --show --level L2 --itf reg_iface
 
 \b
 FILES / RESULTS
-  Report: RUN/.flexsoc/trace/summary.json
-  L2 report: RUN/.flexsoc/trace/L2/<interface>/summary.json
-  Evidence: RUN/.flexsoc/evidence/trace/ or trace_l2/<interface>/
+  Report: RUN/.fx/trace/summary.json
+  L2 report: RUN/.fx/trace/L2/<interface>/summary.json
+  Evidence: RUN/.fx/evidence/trace/ or trace_l2/<interface>/
 
 \b
 LIMITATIONS / PREREQUISITES
   L1 links available Spec and Model Tests. L2 observes RTL independently and
   needs one physical interface (explicit or remembered); L1 ignores remembered interfaces.
+  L1 displays only L1 model allocations; RTL references are optional.
+  L2 displays L2 allocations and L1 items with RTL allocations.
+  Global Spec and allocation diagnostics remain visible.
   Missing documents, invalid links and unavailable executions are reported as gaps.
   CLEAN means the snapshot is current, not that coverage is complete.
   Explicit L2 qualification_gates allocations are deferred to existing native gates.
@@ -65,7 +68,7 @@ LIMITATIONS / PREREQUISITES
 """)
 @click.option("--run", "produce", is_flag=True, help="Build and record current trace links.")
 @click.option("--summary", is_flag=True, help="Read the compact recorded trace state (default).")
-@click.option("--show", is_flag=True, help="Show every recorded requirement link.")
+@click.option("--show", is_flag=True, help="Show requirement links in the selected scope.")
 @click.option("--level", type=click.Choice(("L1", "L2"), case_sensitive=False), default="L1", help="Trace scope (L1 is common).")
 @click.option("--itf", type=click.Choice(("reg_iface", "tlul", "axi_lite")), help="Required for L2; one interface.")
 @click.option("--ws", type=click.Path(path_type=Path), help="Run directory (overrides selection).")

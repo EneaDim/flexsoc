@@ -359,7 +359,7 @@ def test_coordinated_reset_contract_never_waives_data_crossing():
     item, = next(c for c in result["checks"] if c["id"] == "RDC-009")["findings"]
     assert item["assessment"] == "REVIEW" and item["reset_relationship"] == "COORDINATED_EPOCH"
     assert item["obligation_status"] == "OPEN" and item["review_reason"] == "COORDINATED_RESET_CONTRACT"
-    assert item["rtl_trace"]["configuration_reference"] == ".flexsoc/settings.json"
+    assert item["rtl_trace"]["configuration_reference"] == ".fx/settings.json"
 
 
 def test_generated_reset_identity_does_not_merge_independent_release_chains():

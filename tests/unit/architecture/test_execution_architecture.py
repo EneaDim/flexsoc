@@ -41,14 +41,14 @@ def test_workspace_and_metrics_are_independent(tmp_path):
     assert Workspace(run).root == run
     assert not run.exists()
     assert RuntimeSettings(run).read() == {}
-    (run / ".flexsoc").mkdir(parents=True)
+    (run / ".fx").mkdir(parents=True)
     metrics = ExecutionMetrics(run)
     with ExecutionContext().activate() as context:
         result = context.processes.run([sys.executable, "-c", "from pathlib import Path; Path('artifact').write_text('abc')"], cwd=run)
         record, path = metrics.publish("test", result.returncode, metrics.elapsed, context.processes.observed)
     assert record["written_bytes"] == 3 and path.is_file()
-    assert not (run / ".flexsoc/settings.json").exists()
-    assert not (run / ".flexsoc/cli_settings.json").exists()
+    assert not (run / ".fx/settings.json").exists()
+    assert not (run / ".fx/cli_settings.json").exists()
     alias = tmp_path / "alias"
     alias.symlink_to(run, target_is_directory=True)
     with pytest.raises(ValueError, match="unsafe run directory"):
@@ -91,7 +91,7 @@ def test_api_delegates_once_to_injected_executor(tmp_path):
     result = ConfigAPI(executor).execute(ConfigRequest("init", run, {"name": "probe"}))
     assert result.run_dir == run and result.saved_values["name"] == "probe"
     assert len(executor.tasks) == 1
-    assert (run / ".flexsoc/settings.json").is_file()
+    assert (run / ".fx/settings.json").is_file()
 
 
 def test_model_report_uses_shared_offline_palette(tmp_path, monkeypatch, capsys):

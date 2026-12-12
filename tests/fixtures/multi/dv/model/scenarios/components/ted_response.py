@@ -11,11 +11,16 @@ SCENARIO = "ted_response"
 
 def verify():
     """Positive midpoint times a negative symbol difference must yield negative error."""
-    m=FixedTiming(TimingConfig(enable=True))
-    for value in [(-8192,-8192),(0,0),(4096,4096),(0,0),(8192,8192),(0,0)]:
-        m.compute(value)
-    assert m.error == -134217728
-    assert m.integral < 0 and m.next_symbol < 8*(1<<20)
+    config = TimingConfig(enable=True)
+    samples = [(-8192, -8192), (0, 0), (4096, 4096), (0, 0), (8192, 8192), (0, 0)]
+    model = FixedTiming(config)
+    for sample in samples:
+        model.compute(sample)
+    # Negative detector error advances the next symbol relative to nominal.
+    assert model.error == -134217728
+    assert model.integral < 0 and model.next_symbol < 8 * (1 << 20)
+
+    # Verify the detector and PI update separately, including disabled tracking.
     assert gardner_error((4, -2), (-4, 2), (3, 5)) == 4
     assert loop_step(1 << 19, 0, TimingConfig()) == (1, 129)
     assert loop_step(1 << 19, 7, TimingConfig(enable=False)) == (7, 0)
@@ -23,9 +28,10 @@ def verify():
     # Open-loop S-curve: independent pulse-shaped waveform and known phase offsets.
     _, samples, _ = qpsk(1, 0, 0, count=1024)
     index = np.arange(len(samples))
-    positions = np.arange(8, 1000)*4
+    positions = np.arange(8, 1000) * 4
     offsets = np.linspace(-2, 2, 41)
     errors = []
+    # Sweep the offset in ADC sample intervals, not clock cycles.
     for offset in offsets:
         def at(pos):
             """Interpolate the independent waveform, then quantize I/Q."""

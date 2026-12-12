@@ -24,7 +24,7 @@ def test_real_graph_consumers(tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("FLEXSOC_WS", str(run))
     cli = FlexSoCCLI()
     assert cli(["config", "--init", "--ws", str(run), "--name", "demo"]) == 0
-    (run / ".flexsoc/settings.json").write_text(json.dumps(fixture_settings("single")))
+    (run / ".fx/settings.json").write_text(json.dumps(fixture_settings("single")))
     seed_fixture(run, "single", "design/rtl/csr", "design/rtl/core", name="demo")
     for args in (("config", "--validate"), ("csr", "--validate"), ("csr", "--rtl"),
                  ("rtl", "--validate"), ("rtl", "--top", "--itf", "reg_iface"),

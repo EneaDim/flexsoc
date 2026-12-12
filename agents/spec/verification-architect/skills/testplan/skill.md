@@ -4,7 +4,7 @@ description: Allocate reviewed FlexSoC hardware requirements to independent func
 ---
 
 Read the [profile](../../profile.md), [knowledge](../../kb/knowledge.md),
-[Spec](../../../../../docs/spec/readme.md) and [Trace](../../../../../docs/core/trace/readme.md) guides.
+[Spec](../../../../../docs/reference/02_specification.md) and [Trace](../../../../../docs/reference/12_trace_qualification_release_and_reporting.md#trace) guides.
 
 1. Inspect the active workspace with `fx spec --show`. Read reviewed TDS and
    requirements, identify missing information and confirm verification scope.

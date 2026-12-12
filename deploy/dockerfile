@@ -112,12 +112,17 @@ FROM scratch AS rtl-checkpoint
 COPY --from=rtl-builder /opt/flexsoc/toolchain /opt/flexsoc/toolchain
 
 FROM native-base AS formal-builder
+# SBY and EQY use Click with the system Python during the native build.
+RUN apt-get update && apt-get install -y --no-install-recommends python3-click \
+ && rm -rf /var/lib/apt/lists/*
 RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain formal
 
 FROM scratch AS formal-checkpoint
 COPY --from=formal-builder /opt/flexsoc/toolchain /opt/flexsoc/toolchain
 
 FROM native-base AS analysis-builder
+RUN apt-get update && apt-get install -y --no-install-recommends tk-dev \
+ && rm -rf /var/lib/apt/lists/*
 RUN bash /opt/build/install-toolchain.sh /opt/locks/toolchain.lock /opt/flexsoc/toolchain analysis
 
 FROM scratch AS analysis-checkpoint
@@ -143,9 +148,9 @@ RUN set -eux; \
     . /opt/locks/toolchain.lock; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-      ca-certificates curl git build-essential cmake ninja-build pkg-config \
+      ca-certificates curl git build-essential cmake ninja-build pkg-config ccache \
       python3 python3-venv python3-pip octave graphviz \
-      libffi8 libreadline8t64 tcl zlib1g libgmp10 libmpfr6 libgtk-3-0t64 \
+      libffi8 libreadline8t64 tcl libtk8.6 zlib1g libgmp10 libmpfr6 libgtk-3-0t64 \
       libbz2-1.0 liblzma5 libjudydebian1 liblz4-1 libzstd1 libxml2 \
       libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-xfixes0 libxcb-shape0 \
       libxcb-render0 libxcb-randr0 libxcb-xkb1 libx11-xcb1 libasound2t64 \
@@ -160,6 +165,12 @@ RUN set -eux; \
     /opt/uv/bin/pip install --no-cache-dir "uv==$UV_VERSION"; \
     /opt/uv/bin/uv python install "$PYTHON_VERSION"; \
     rm -rf /var/lib/apt/lists/* /root/.cache
+# Keep the locked KLayout/Python runtime layer reusable across verifier changes.
+RUN apt-get update && apt-get install -y --no-install-recommends xvfb xauth \
+ && rm -rf /var/lib/apt/lists/*
+# Verilator compiles trace support in the runtime image, not just in the builder.
+RUN apt-get update && apt-get install -y --no-install-recommends liblz4-dev zlib1g-dev \
+ && rm -rf /var/lib/apt/lists/*
 COPY --from=rtl-checkpoint /opt/flexsoc/toolchain /opt/flexsoc/toolchain
 COPY --from=formal-checkpoint /opt/flexsoc/toolchain /opt/flexsoc/toolchain
 COPY --from=analysis-checkpoint /opt/flexsoc/toolchain /opt/flexsoc/toolchain

@@ -1,0 +1,35 @@
+
+# Create one compact workload-driven power report after GLS activity has been annotated.
+set report [file join $report_dir power.rpt]
+set fp [open $report w]
+puts $fp "analysis=power_analysis corner=<<: corner :>> stage=<<: stage :>>"
+puts $fp "workload=<<: workload :>>"
+puts $fp "gls_report=<<: gls_report :>>"
+puts $fp "activity_file=<<: activity_file :>>"
+puts $fp "activity_scope=<<: activity_scope :>>"
+puts $fp "liberty=$liberty"
+puts $fp "netlist=$netlist"
+puts $fp "sdc=$sdc"
+puts $fp "spef=$spef"
+close $fp
+flexsoc_section $report Units
+# Record the unit system used by the power and activity values below.
+flexsoc_append_opensta $report report_units
+flexsoc_section $report {Constraint validation}
+# Append timing-setup diagnostics because power must use the same correctly linked and constrained design.
+flexsoc_append_opensta $report check_setup -verbose
+flexsoc_section $report {Activity annotation}
+# Report native annotation counts and coverage.
+flexsoc_append_activity_coverage $report
+flexsoc_section $report {Power summary}
+# Report average internal, switching, leakage, and total cell power for the complete design.
+flexsoc_append_opensta $report report_power -digits 12
+puts "report=$report"
+# Preserve exact instance identities for read-only timing/power correlation.
+# Only leaf instances are reported; batching bounds temporary report sorting.
+set instance_report [file join $report_dir instance_power.rpt]
+file delete -force $instance_report
+set leaf_instances [sta::network_leaf_instances]
+for {set i 0} {$i < [llength $leaf_instances]} {incr i 1000} {
+  flexsoc_append_opensta $instance_report report_power -instances [lrange $leaf_instances $i [expr {$i + 999}]] -digits 12
+}

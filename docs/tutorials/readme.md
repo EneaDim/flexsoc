@@ -1,33 +1,30 @@
 # Tutorials
 
-Start with [installation](../quickstart/installation.md). Then choose one of two
-complete projects. Run each in a fresh workspace, from the repository root.
+Start with [installation](../01_installation.md). Follow the numbered
+projects in order, or choose the one relevant to your design. Use a fresh
+workspace for each exercise and stop on unexpected failures.
 
 | Tutorial | What you will build |
 | --- | --- |
-| [1. Develop and release an IP](ip.md) | GPIO: specification, model, CSR, RTL, DV, coverage, formal, qualification and package round-trip |
-| [2. Build and verify a SoC](soc.md) | UART-controlled GPIO and Timer: composition, model, interconnect, RTL and system DV |
+| [01. Ethernet MAC](01_ethernet.md) | Packet oracle, MII/GMII, CSR, CDC/RDC, formal and scoped release |
+| [02. Single-clock DSP](02_single_clock_dsp.md) | Fixed-point adaptive filtering and portable Model/RTL vectors |
+| [03. Multi-clock DSP](03_multi_clock_dsp.md) | Receiver timing recovery and clock-domain verification |
+| [04. Processorless SoC](04_processorless_soc.md) | UART-controlled GPIO and Timer, composition and system DV |
+| [05. Processor-based SoC](05_processor_soc.md) | Ibex, RV32 firmware and observed system execution |
 
-Use the [IP manual lifecycle](../e2e/ip/lifecycle.md) for individual authoring
-steps, the [FSM lab](../e2e/ip/fsm.md) for a generated controller, or the
-[other worked projects](../e2e/readme.md) for DSP, AXI memory and Ibex.
+Each tutorial includes its own executable lifecycle. The Single Clock DSP includes the mapped and physical ASIC continuation; the processorless tutorial includes the AXI4 Full memory variant.
 
 ## Engineering reference
 
-These chapters explain particular decisions in the two projects; they are not
-additional mandatory tutorials.
+Read the [numbered engineering reference](../reference/readme.md) for concepts
+and practical labs. Stage guides own exact options and artifact semantics.
+Missing tools, skipped scenarios and open engineering reviews are not acceptance.
 
-| Topic | Reference |
-| --- | --- |
-| Requirements and test planning | [Specification](specification/readme.md) |
-| Independent reference behavior | [Model](model/readme.md) |
-| Register contract and hardware | [CSR and RTL](rtl/readme.md) |
-| Clocks, resets and reviews | [Structural verification](verification/structural.md) |
-| Drivers, monitors and scoreboard | [Functional verification](verification/functional.md) |
-| Measured exercise | [Coverage](verification/coverage.md) |
-| Assumptions and proof | [Formal](verification/formal.md) |
-| Scoped handover | [Qualification](qualification/readme.md) |
-| Composition and firmware | [SoC](soc/readme.md) |
+## Guided engineering sessions
 
-Use the [stage reference](../readme.md) for exact command semantics. Missing
-tools, skipped scenarios and open engineering reviews are not acceptance.
+Run one public operation at a time in the selected workspace. Record its
+actual exit status, native results, Evidence and scope before proceeding.
+Treat UX observations separately from technical failures. After a verified
+correction, update the authoritative reference or tutorial, and the affected
+agent knowledge or skill following the [shared CLI skill](../../agents/shared/skills/flexsoc-cli/skill.md#learning-from-guided-e2e-sessions).
+Do not convert a single passing run into a universal guarantee.

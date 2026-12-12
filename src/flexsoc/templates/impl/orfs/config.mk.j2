@@ -15,22 +15,39 @@ export <<: corner | upper :>>_LIB_FILES := <<: liberty :>>
 <<% endif %>>
 # Platform-owned physical views (LEF/GDS/CDL/LVS decks) stay with ORFS.
 # Physical defaults; synthesis strategy does not alter these.
-export CORE_UTILIZATION ?= 50
-export PLACE_DENSITY ?= 0.58
-export PLACE_DENSITY_LB_ADDON = 0.20
+export CORE_UTILIZATION := <<: core_utilization :>>
+export PLACE_DENSITY := <<: place_density :>>
+# Explicit density and automatic lower-bound mode are mutually exclusive.
+<<% if density_addon is not none %>>
+export PLACE_DENSITY_LB_ADDON := <<: density_addon :>>
+<<% else %>>
+export PLACE_DENSITY_LB_ADDON :=
+<<% endif %>>
 export TNS_END_PERCENT = 100
 
 export DETAILED_METRICS := 1
 export REPORT_CLOCK_SKEW := 1
 export GUI_TIMING := 1
-export SETUP_SLACK_MARGIN := 0
+export SETUP_SLACK_MARGIN := <<: setup_slack_margin :>>
 export HOLD_SLACK_MARGIN  := <<: hold_slack_margin :>>
 export SLEW_MARGIN        := <<: slew_margin :>>
 export CAP_MARGIN         := <<: cap_margin :>>
-export CELL_PAD_IN_SITES_GLOBAL_PLACEMENT := 0
-export CELL_PAD_IN_SITES_DETAIL_PLACEMENT := 0
+export CELL_PAD_IN_SITES_GLOBAL_PLACEMENT := <<: global_padding :>>
+export CELL_PAD_IN_SITES_DETAIL_PLACEMENT := <<: detail_padding :>>
 export DETAILED_ROUTE_END_ITERATION := 64
 export USE_FILL := 0
 export GPL_TIMING_DRIVEN := 1
 export GPL_ROUTABILITY_DRIVEN := 1
-export CTS_CLUSTER_SIZE := 8
+<<% if cts_cluster_size is not none %>>
+export CTS_CLUSTER_SIZE := <<: cts_cluster_size :>>
+<<% endif %>>
+# A failed router may publish diagnostics, never a successful checkpoint.
+export GENERATE_ARTIFACTS_ON_FAILURE := 0
+<<% if routing_hook %>>
+export PRE_GLOBAL_ROUTE_TCL := <<: routing_hook :>>
+<<% endif %>>
+<<% if routing_iterations is not none %>>
+export GLOBAL_ROUTE_ARGS := -congestion_iterations <<: routing_iterations :>> -congestion_report_iter_step 5 -verbose
+<<% endif %>>
+
+export LIB_FILES := <<: liberty :>>

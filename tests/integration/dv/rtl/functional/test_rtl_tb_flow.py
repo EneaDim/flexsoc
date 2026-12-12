@@ -50,7 +50,7 @@ def test_real_rtl_testbench_and_python_csr_master(tmp_path, monkeypatch, capsys,
         capsys.readouterr()
 
     execute("config", "--init", "--ws", run, "--name", "demo")
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     config = json.loads(settings.read_text())
     from scripts.run_ip_flow import verification_interfaces
     config["verification_interfaces"] = verification_interfaces(profile)
@@ -67,6 +67,7 @@ def test_real_rtl_testbench_and_python_csr_master(tmp_path, monkeypatch, capsys,
     execute("csr", "--py")
     execute("model", "--validate")
     execute("mtest", "--validate")
+    execute("mtest", "--run")
     execute("rtest", "--validate")
 
     execute("rtest", "--validate")
@@ -87,12 +88,12 @@ def test_real_rtl_testbench_and_python_csr_master(tmp_path, monkeypatch, capsys,
     assert result["inputs_applied"] > 0
     assert result["checks_executed"] > 0
     assert result["checks_failed"] == 0
-    assert (run / ".flexsoc/evidence/dv/rtl/functional/execution" / interface /
+    assert (run / ".fx/evidence/dv/rtl/functional/execution" / interface /
             "smoke/evidence.json").is_file()
 
     # Prepare the actual Verilator FST via the public CLI without a display.
     artifacts = run / "dv/rtl/functional/interfaces" / interface / "results/smoke"
-    evidence = run / ".flexsoc/evidence/dv/rtl/functional/execution" / interface / "smoke/evidence.json"
+    evidence = run / ".fx/evidence/dv/rtl/functional/execution" / interface / "smoke/evidence.json"
     recorded = {p: p.read_bytes() for p in (artifacts / "wave.fst", artifacts / "run.json", evidence)}
     env = dict(os.environ, FLEXSOC_ISOLATED="0")
     def fx(*args):
@@ -150,12 +151,12 @@ def test_real_rtl_testbench_and_python_csr_master(tmp_path, monkeypatch, capsys,
 
     if profile == "single":
         # Deliberately corrupt one authored expectation and prove real Cocotb FAIL.
-        case = run / "dv/rtl/functional/scenarios/common.py"
+        case = run / "dv/rtl/functional/scenarios/smoke.py"
         original = case.read_text(encoding="utf-8")
         # Mutate only the expected record, not the input, RTL or runtime.
-        marker = 'StreamExpectation(results)'
+        marker = 'StreamExpectation(expected)'
         assert original.count(marker) == 1
-        mutated = original.replace(marker, 'StreamExpectation(({"result": results[0]["result"] ^ 1}, *results[1:]))', 1)
+        mutated = original.replace(marker, 'StreamExpectation(({"result": expected[0]["result"] ^ 1}, *expected[1:]))', 1)
         case.write_text(mutated, encoding="utf-8")
         execute("rtest", "--validate")
         code = cli(["rtest", "--run", "--itf", interface, "--test", "smoke"])

@@ -54,4 +54,4 @@ current bytes. Model acceptance is not execution or numerical validation.
 - [OpenTitan OTBN DV](https://opentitan.org/book/hw/ip/otbn/dv/index.html): a separate ISS is used as the primary reference model.
 - [OpenTitan OTBNSim](https://opentitan.org/book/hw/ip/otbn/dv/otbnsim/index.html): example of a Python model for architectural state and instruction semantics.
 - [MathWorks fixed-point scaling, range and precision](https://www.mathworks.com/help/fixedpoint/ug/scaling.html): representation and precision/overflow trade-offs.
-- [FlexSoC Model guide](../../../../../docs/design/model/readme.md): actual source, lifecycle and execution contracts.
+- [FlexSoC Model guide](../../../../../docs/reference/03_model_and_model_tests.md): actual source, lifecycle and execution contracts.

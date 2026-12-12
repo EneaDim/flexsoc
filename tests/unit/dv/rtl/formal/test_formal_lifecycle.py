@@ -46,7 +46,7 @@ def test_real_bound_obligation(case, tmp_path, capsys, monkeypatch):
     cli, run = FlexSoCCLI(), tmp_path / "run"
     monkeypatch.setenv("FLEXSOC_WS", str(run))
     assert cli(["config", "--init", "--ws", str(run), "--name", "tiny"]) == 0
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     data = json.loads(settings.read_text())
     data["clock_domains"] = [{"name": "main", "clock": "clk_i", "reset": "rst_ni", "reset_polarity": "active_low"}]
     data["csr_banks"] = {}

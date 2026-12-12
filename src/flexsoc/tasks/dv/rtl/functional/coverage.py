@@ -184,7 +184,10 @@ class CoverageTask(InternalTask[CoverageResult]):
             raise ValueError("unsupported coverage scope")
         if req.action == "run":
             return self.measure()
-        return self.coverage.summary()
+        result = self.coverage.summary()
+        if req.action == "validate" and result.status == "VERIFIED":
+            self.coverage.evidence.revalidate_record(self.coverage.stage)
+        return result
 
     def measure(self) -> CoverageResult:
         """Merge and annotate real Verilator databases, then seal the report and log."""

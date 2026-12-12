@@ -5,15 +5,17 @@ import json
 from flexsoc.interfaces.cli.main import FlexSoCCLI
 
 
-def test_summary_show_json_render_actual_missing_records(tmp_path, capsys):
-    """Render missing Evidence from the real Task without creating files."""
+def test_summary_show_json_render_empty_inventory(tmp_path, capsys):
+    """Render an empty Evidence inventory without creating files."""
     cli = FlexSoCCLI()
     for options in (("--summary",), ("--show",)):
         assert cli(["evidence", "--ws", str(tmp_path), *options]) == 0
-    assert "FlexSoC Evidence" in capsys.readouterr().out
+        output = capsys.readouterr().out
+        assert "FlexSoC Evidence" in output and "No evidence records" in output
+        assert "MISSING" not in output
     assert cli(["evidence", "--ws", str(tmp_path), "--show", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
-    assert result["stages"] and all(item["state"] == "MISSING" for item in result["stages"])
+    assert result["stages"] == []
     assert not list(tmp_path.iterdir())
 
 
@@ -38,7 +40,7 @@ def test_grouped_summary_preserves_every_nonclean_record(tmp_path, capsys):
         EvidenceTask(EvidenceRequest(tmp_path, "accept", prefix + path.stem,
                                      {path.name: path})).run()
     (tmp_path / "scenario_1.txt").write_text("modified\n")
-    seal = tmp_path / ".flexsoc/evidence" / (prefix + "scenario_2/evidence.sha256")
+    seal = tmp_path / ".fx/evidence" / (prefix + "scenario_2/evidence.sha256")
     seal.write_text("bad hash\n")
     cli = FlexSoCCLI()
     before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
@@ -53,6 +55,7 @@ def test_grouped_summary_preserves_every_nonclean_record(tmp_path, capsys):
     assert cli(["evidence", "--ws", str(tmp_path), "--summary", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     observed = {r["stage"]: r["evidence_state"] for r in result["stages"]}
+    assert len(observed) == 8
     assert observed[prefix + "scenario_1"] == "STALE"
     assert observed[prefix + "scenario_2"] == "INVALID"
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
