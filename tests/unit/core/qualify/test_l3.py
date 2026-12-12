@@ -166,8 +166,8 @@ def test_l3_requires_explicit_single_interface_and_safe_workload(tmp_path):
 
 
 @pytest.mark.component
-def test_l3_cli_remembers_scope(candidate, monkeypatch, capsys):
-    """Exercise the real CLI and read-only reinspection with saved selections."""
+def test_l3_cli_explicit_level_and_saved_selectors(candidate, monkeypatch, capsys):
+    """Reinspect L3 explicitly; the implicit level remains L1."""
     from flexsoc.interfaces.cli.main import FlexSoCCLI
     monkeypatch.delenv("FLEXSOC_ISOLATED", raising=False)
     monkeypatch.setenv("FLEXSOC_WS", str(candidate.run))
@@ -175,14 +175,19 @@ def test_l3_cli_remembers_scope(candidate, monkeypatch, capsys):
     assert cli(["qualify", "--run", "--level", "L3", "--itf", BUS, "--test", "smoke", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "QUALIFIED"
     assert cli(["qualify", "--show"]) == 0
+    default = json.loads(capsys.readouterr().out)
+    assert (default["level"], default["status"]) == ("L1", "NOT_RUN")
+    assert default["interfaces"] == [BUS]
+    assert cli(["qualify", "--show", "--level", "L3"]) == 0
     observed = json.loads(capsys.readouterr().out)
-    assert observed["level"] == "L3" and observed["workload"] == "smoke"
+    assert (observed["level"], observed["workload"], observed["status"]) == (
+        "L3", "smoke", "QUALIFIED")
     assert observed["interfaces"] == [BUS]
 
 
 @pytest.mark.component
-def test_failed_l3_cli_remembers_scope(candidate, monkeypatch, capsys):
-    """A completed negative decision keeps its selectors and nonzero exit status."""
+def test_failed_l3_cli_preserves_decision_and_selectors(candidate, monkeypatch, capsys):
+    """A negative L3 decision is inspectable without persisting its level."""
     from flexsoc.interfaces.cli.main import FlexSoCCLI
 
     monkeypatch.delenv("FLEXSOC_ISOLATED", raising=False)
@@ -194,13 +199,18 @@ def test_failed_l3_cli_remembers_scope(candidate, monkeypatch, capsys):
     assert json.loads(captured.out)["status"] == "FAILED"
     assert "qualification gates failed" in captured.err
     assert cli(["qualify", "--show"]) == 0
+    default = json.loads(capsys.readouterr().out)
+    assert (default["level"], default["status"]) == ("L1", "NOT_RUN")
+    assert default["interfaces"] == [BUS]
+    assert cli(["qualify", "--show", "--level", "L3"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert (result["level"], result["workload"], result["status"]) == ("L3", "smoke", "FAILED")
-    # Invalid selections must not replace the valid saved scope.
-    assert cli(["qualify", "--show", "--itf", "all"]) == 1
+    assert result["interfaces"] == [BUS]
+    # Invalid selections must not replace the valid saved interface/workload.
+    assert cli(["qualify", "--show", "--level", "L3", "--itf", "all"]) == 1
     capsys.readouterr()
-    assert cli(["qualify", "--show"]) == 0
-    assert json.loads(capsys.readouterr().out)["interfaces"] == [BUS]
+    assert cli(["qualify", "--show", "--level", "L3"]) == 0
+    assert json.loads(capsys.readouterr().out) == result
 
 
 @pytest.mark.component
@@ -310,7 +320,14 @@ def test_l4_scoped_routed_qualification(candidate, monkeypatch, capsys):
     assert cli(["qualify", "--run", "--level", "L4", "--itf", BUS, "--test", "smoke", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["level"] == "L4"
     assert cli(["qualify", "--show"]) == 0
-    assert json.loads(capsys.readouterr().out)["level"] == "L4"
+    default = json.loads(capsys.readouterr().out)
+    assert (default["level"], default["status"]) == ("L1", "NOT_RUN")
+    assert default["interfaces"] == [BUS]
+    assert cli(["qualify", "--show", "--level", "L4"]) == 0
+    observed = json.loads(capsys.readouterr().out)
+    assert (observed["level"], observed["workload"], observed["status"]) == (
+        "L4", "smoke", "QUALIFIED")
+    assert observed["interfaces"] == [BUS]
     # Altering the physical GDS invalidates the previously issued decision.
     (candidate.run / artifacts["gds"]).write_text("changed layout")
     assert l4_decide(candidate, "show").status == "STALE"

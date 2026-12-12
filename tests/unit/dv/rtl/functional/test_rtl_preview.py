@@ -43,3 +43,23 @@ def build():
     (root / 'smoke.py').symlink_to(tmp_path / 'absent.py')
     with pytest.raises((FileNotFoundError, ValueError)):
         load_scenario(root, 'smoke')
+
+
+def test_standalone_scenario_does_not_import_unrelated_ancestor(tmp_path):
+    """A noncanonical package must not inherit another project's import roots."""
+    root = tmp_path / "unrelated/rtl/functional/scenarios"
+    root.parent.mkdir(parents=True)
+    for directory in (tmp_path / "design/model", tmp_path / "design/rtl/csr/py"):
+        directory.mkdir(parents=True)
+        (directory / "unrelated_flexsoc_source.py").write_text("VALUE = 42\n")
+    _authored(root, '''from importlib.util import find_spec
+from flexsoc.tasks.dv.rtl.functional.tests import Scenario
+
+async def sequence(ctx):
+    pass
+
+def build():
+    assert find_spec("unrelated_flexsoc_source") is None
+    return Scenario("smoke", sequence)
+''')
+    assert load_scenario(root, "smoke").name == "smoke"
