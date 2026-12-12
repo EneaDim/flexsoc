@@ -1,4 +1,41 @@
-# 02 — Single-clock DSP — fixed-point adaptive FIR equalization
+<a name="02--single-clock-dsp--fixed-point-adaptive-fir-equalization"></a>
+
+# 📐 02 — Single-clock DSP — fixed-point adaptive FIR equalization
+
+[📚 Documentation](../readme.md) · [🎓 Tutorials](readme.md) · [📖 Engineering reference](../reference/readme.md)
+
+*Fixed-point DSP · RTL · ASIC exploration*
+
+## 🎯 Laboratory overview
+
+| Learning profile | Details |
+| --- | --- |
+| Difficulty | Intermediate / advanced |
+| Engineering focus | Constant-modulus adaptive FIR equalization, numerical verification and implementation trade-offs. |
+| Preparation | [Installation](../01_installation.md) · [Workspace and Config](../03_workspace.md) |
+| Evidence to retain | Authored inputs, native observations, reports and scoped decisions where applicable. |
+
+**🎓 Learning objectives**
+
+- Derive the fixed-point arithmetic and distinguish rounding, saturation and adaptation.
+- Compare Python, C, Octave and RTL under an independent oracle.
+- Replay a verified workload on a mapped/implemented netlist; compare PPA candidates under compatible constraints.
+
+> [!IMPORTANT]
+> Use a fresh workspace and follow the selected variant only. Keep the fixture read-only and stop on unexpected results. The lab describes an engineering exercise, not a guarantee of qualification.
+
+> [!TIP]
+> The command blocks are written for an activated Bash environment. In Docker, follow [Installation](../01_installation.md) to synchronize and activate the container-specific environment first; omit native `source .venv/bin/activate` lines if that environment is already active. For GUI actions in a headless container, use the generated report or waveform on the host. Do not treat a viewer launch failure as a passing or failing technical check.
+
+## 🧭 Laboratory checkpoints
+
+| Boundary | Review before continuing |
+| --- | --- |
+| **1–4 · Algorithm** | Independent models, numeric checks, Trace and L1 decision. |
+| **5–8 · RTL** | CSR, elaboration, verification and scoped L2 decision. |
+| **9–10 · Reuse** | Save/restore and review a qualified IP snapshot. |
+| **ASIC continuation · L3/L4** | Selected netlist, matching workload, native timing/power and physical outputs; assess the explicit policy. |
+| **PPA experiment** | Compare only compatible, complete candidates; retain unsuccessful attempts too. |
 
 Use the [Single fixture](../../tests/fixtures/single/README.md) and
 [TDS](../../tests/fixtures/single/spec/tds.md). Use TL-UL for the initial experiment and ASIC continuation; verify each additional transport before claiming an aggregate release. The configured IP identity is
@@ -9,7 +46,9 @@ used inside the algorithm.
 
 
 
-## Contents
+<a name="contents"></a>
+
+## 🧭 Contents
 
 1. [Environment and Config](#1-environment-and-config)
 2. [Establish the specification and allocations](#2-establish-the-specification-and-allocations)
@@ -24,11 +63,17 @@ used inside the algorithm.
 
 [ASIC continuation through L4](#asic-continuation-from-one-verified-vector-to-l4) · [PPA exploration](#ppa-exploration-as-a-separate-experiment)
 
-## Mathematical contract
+<a name="mathematical-contract"></a>
+
+## 🧠 Mathematical contract
+
+> **🔎 Engineering checkpoint.** Work the unity-tap impulse case by hand before inspecting the model. Record the expected integer output and why adaptation order matters.
 
 The FIR operates on a delay line and a tap vector. For accepted sample n,
 compute the output with the **old** coefficients before calculating the
-adaptation gradient. The ideal real-valued criterion is `y*(R-y*y)`; the TDS
+adaptation gradient.
+
+The ideal real-valued criterion is `y*(R-y*y)`; the TDS
 defines the exact integer shifts, ties-to-even rounding and saturation for
 every step. The power estimator gates adaptation, the gradient IIR filters
 updates and the coefficient bank is committed for the next accepted sample.
@@ -65,7 +110,9 @@ not an input to blind adaptation.
 
 An exact product is accumulated before rounding. Saturation is different from
 wrap; ties-to-even applies to both signs. The fixture compares 1,024 authored
-sample/output/tap vectors across Python, C and Octave. The blind acquisition
+sample/output/tap vectors across Python, C and Octave.
+
+The blind acquisition
 experiment uses seeds 1, 7 and 23 with 16,384 samples each and evaluates the
 last 1,024: MSE below 0.0002, improvement ratio above 100 and fixed/float RMS
 deviation below 0.001; completed updates must exceed 16,000 across each run.
@@ -73,7 +120,9 @@ These are specified acceptance thresholds, not newly measured results.
 
 
 
-## 1. Environment and Config
+<a name="1-environment-and-config"></a>
+
+## ⚙️ 1. Environment and Config
 
 Start at the repository root in an activated Bash shell. Choose a new private lab if the proposed directory exists. Configure project identity only; hardware intent is introduced in section 5.
 
@@ -106,7 +155,9 @@ and explicit overrides where scope changes, not `--isolated`. Use Vim if
 manual editing is needed. Stop on any unexpected status. At L1 there is no
 need to declare clock periods, resets or RTL ports.
 
-## 2. Establish the specification and allocations
+<a name="2-establish-the-specification-and-allocations"></a>
+
+## 📐 2. Establish the specification and allocations
 
 ```bash
 fx spec --setup
@@ -119,12 +170,16 @@ fx spec --show
 Read CDS, TDS, requirements and testplan in that order. Draw a block diagram,
 identify interfaces and exceptions, select numerical representation and define
 observable acceptance criteria. A Testplan item allocates a requirement to a
-model or RTL case or an existing L2 gate; it is not an observed result. Select
+model or RTL case or an existing L2 gate; it is not an observed result.
+
+Select
 one requirement from this tutorial and follow it into a test source.
 Do not confuse an implementation detail with a measurable requirement. See
 [Specification tutorial](../reference/02_specification.md#specification).
 
-## 3. Implement an independent functional model and its tests
+<a name="3-implement-an-independent-functional-model-and-its-tests"></a>
+
+## 🧠 3. Implement an independent functional model and its tests
 
 **Setup → Edit → Validate → Show — Model**
 
@@ -155,7 +210,9 @@ The Model defines logical state transitions or numerical transformations;
 verify it using independent known-answer vectors, boundary conditions and
 stateful sequences. Keep algorithm controls separate from CSR encodings and
 RTL timing. The model may specify sample-count semantics where required, but
-it is not a bus transaction model. For C and Octave compare the quantization,
+it is not a bus transaction model.
+
+For C and Octave compare the quantization,
 reset and arithmetic conventions against Python, not floating-point agreement
 alone. The native runners must all produce the intended case outcomes.
 Inspect `dv/model/results/` and the recorded result. Report generation never
@@ -187,7 +244,11 @@ observed valid/ready transfers.
 
 
 
-## 4. Trace, qualify and checkpoint L1
+<a name="4-trace-qualify-and-checkpoint-l1"></a>
+
+## 🛡️ 4. Trace, qualify and checkpoint L1
+
+> **🔎 Engineering checkpoint.** Keep numeric observations and the scoped L1 decision together; inspect any failing runner before proceeding.
 
 Evidence lists only discovered records and seals, not future RTL or ASIC
 stages. Qualification checks the required records for the selected level.
@@ -216,7 +277,9 @@ libraries separate, since both use the same name/version path. **All remaining
 steps operate on the L1-restored workspace.** This is an actual continuation,
 not a second L1 workspace initialization. See [Qualification and reuse](../reference/12_trace_qualification_release_and_reporting.md#qualification).
 
-## 5. Design the register contract and RTL microarchitecture
+<a name="5-design-the-register-contract-and-rtl-microarchitecture"></a>
+
+## 🏗️ 5. Design the register contract and RTL microarchitecture
 
 **Hardware intent — Edit → Validate → Show.** In this fixture-based lab copy
 only the authored hardware configuration now. In a real project declare
@@ -248,7 +311,9 @@ fx config --itf "$SCOPE"
 
 20 ns is the authored DSP target, not a measured limit. Config Evidence currently covers
 all settings bytes; accepting the hardware settings requires a new L1
-attestation for the restored workspace. Spec/Model/Model Tests do not need
+attestation for the restored workspace.
+
+Spec/Model/Model Tests do not need
 reruns merely because hardware settings were added when their Evidence is
 still CLEAN/VERIFIED. If any gate is stale, investigate and repeat only the
 necessary stage operations. The sealed L1 checkpoint remains unchanged.
@@ -275,13 +340,17 @@ HJSON fixes the software-visible register map and field access; RegGen produces
 register RTL and collateral. Inspect offsets, widths, access modes, reset values,
 write strobes, status updates and software drivers. The core connects local
 register structures to state machines and datapaths; it does not depend on a
-specific CSR transport. Separate combinational next-state, sequential updates,
+specific CSR transport.
+
+Separate combinational next-state, sequential updates,
 clock/reset ownership and handshake semantics. Evaluate widths, overflow,
 latency, storage and backpressure before accepting the source. Generated tops
 bind actual core ports to transport wrappers; never hand-copy generated
 register RTL to a second source of truth. See [CSR and RTL tutorial](../reference/04_rtl_design.md#rtl-design).
 
-## 6. Elaborate, constrain and inspect every selected interface
+<a name="6-elaborate-constrain-and-inspect-every-selected-interface"></a>
+
+## 📐 6. Elaborate, constrain and inspect every selected interface
 
 ```bash
 itf="${INTERFACES[0]}"
@@ -342,7 +411,9 @@ source trace. Record a justified decision only for a reviewed target; see
 review procedure. Do not use a generic acceptance to hide unresolved design
 errors. A current closure is required on every selected interface before L2.
 
-## 7. Build the verification boundary and run authored scenarios
+<a name="7-build-the-verification-boundary-and-run-authored-scenarios"></a>
+
+## 🔬 7. Build the verification boundary and run authored scenarios
 
 ```bash
 fx config --itf "${INTERFACES[0]}"
@@ -363,7 +434,9 @@ interface before running the catalogue.
 The generated harness is based on the observed Graph, not guessed clock or
 port names. Model predictions and accepted scenario inputs are independent
 of the generated wrapper. Inspect the profile scenario factory, reset and
-configuration sequence, stimulus, expected transactions and timeout. Logical
+configuration sequence, stimulus, expected transactions and timeout.
+
+Logical
 fields map to real pins and the generated CSR map; accepted transfers obey the
 configured handshake. Each scenario must perform real checks, not just wait
 for simulation completion.
@@ -442,7 +515,9 @@ coverage. Trace must record current results for every selected interface.
 See [Functional verification](../reference/06_functional_verification.md#rtest) and
 [Coverage](../reference/06_functional_verification.md#coverage).
 
-## 8. Formal verification and L2 decision
+<a name="8-formal-verification-and-l2-decision"></a>
+
+## 🛡️ 8. Formal verification and L2 decision
 
 ```bash
 fx formal --setup
@@ -495,6 +570,7 @@ The tap index uses the minimum elaboration-dependent width (at least one
 bit) for the legal 1..8 tap count. The existing full-width formal observation
 is preserved. Bounded right shifts use guard/sticky rounding with a signed
 arithmetic quotient; ties-to-even and all integer-code results are unchanged.
+
 The controller schedule, sample handshake, fixed-point formats and specified
 cycle latencies are unchanged. Physical timing improvement is an engineering
 objective, not an accepted timing result until native STA has been rerun.
@@ -502,7 +578,9 @@ objective, not an accepted timing result until native STA has been rerun.
 
 
 
-## 9. Publish a private release and prove it is reusable
+<a name="9-publish-a-private-release-and-prove-it-is-reusable"></a>
+
+## 📦 9. Publish a private release and prove it is reusable
 
 ```bash
 fx package --save --level L2 --itf "$SCOPE" --library "$L2_LIB"
@@ -544,19 +622,27 @@ To requalify a changed design, reaccept the affected inputs, rerun the
 required producers and Trace, then evaluate the exact scope again. Never
 replace a shared release merely because a smoke test passes.
 
-## 10. Engineering handover
+<a name="10-engineering-handover"></a>
+
+## 📦 10. Engineering handover
 
 Deliver reviewed specifications, model and RTL source, the register contract,
 interface/clock/reset requirements, measured scenario results, structural and
 formal limitations, and the scoped package manifest. Explain which checks are
 functional, which are structural, and which establish a specific proof
-objective. A qualified IP is not a qualified SoC or silicon signoff. Keep the
+objective.
+
+A qualified IP is not a qualified SoC or silicon signoff. Keep the
 private checkpoint and release until reviewed; delete only known disposable
 lab workspaces when they are no longer needed. For automated reproduction use
 the [single IP runner](../../scripts/readme.md), not a second hand-written
 orchestrator.
 
-## ASIC continuation: from one verified vector to L4
+<a name="asic-continuation-from-one-verified-vector-to-l4"></a>
+
+## 📐 ASIC continuation: from one verified vector to L4
+
+> **🔎 Engineering checkpoint.** Keep the verified workload, accepted constraints and chosen netlist identity aligned. Passing one gate workload is not universal equivalence.
 
 Use a current TL-UL workspace from sections 1–7 (before L2 restore,
 or explicitly select its restored copy). An L2 attestation is not a technical
@@ -592,7 +678,9 @@ to compare profiles before editing RTL. Preserve the authored design requirement
 Pre-CTS hold is advisory for L3; constraint coverage and electrical warnings
 are distinct from setup slack. An existing mapped netlist is not a timing pass.
 
-## Replay the verified workload on a mapped netlist
+<a name="replay-the-verified-workload-on-a-mapped-netlist"></a>
+
+## 📐 Replay the verified workload on a mapped netlist
 
 Use `TEST=impulse_response`, or `interpolation` for the Multi tutorial. Ensure
 the exact accepted case/seed and portable Model vector exist before running
@@ -646,7 +734,9 @@ qualified scope:
 fx package --save --level L3 --itf tlul --test "$TEST" --library "$LAB/l3_library"
 ```
 
-## Physical implementation and L4
+<a name="physical-implementation-and-l4"></a>
+
+## 🏗️ Physical implementation and L4
 
 Use the selected current mapped netlist, not a copied report. Inspect and
 accept physical settings before executing.
@@ -686,17 +776,25 @@ Foundry DRC/LVS, antenna and silicon signoff are outside this claim. Retain the
 actual package and report, including limitations. If the EDA tools are missing,
 record NOT_RUN, not an illustrative timing pass.
 
-## PPA exploration as a separate experiment
+<a name="ppa-exploration-as-a-separate-experiment"></a>
+
+## 🏭 PPA exploration as a separate experiment
+
+> **🔎 Engineering checkpoint.** Record the independent variables, constraints and comparison metrics before inspecting the Pareto set.
 
 Use [PPA exploration](../reference/08_technology_and_synthesis.md#ppa) to compare the 18 ABC recipes on
 the same accepted inputs. Use an independent source workspace; do not mutate
 the already qualified baseline. Select a setup-feasible candidate only after
-reviewing area, slack, power and hold. Area, power and timing objectives can
+reviewing area, slack, power and hold.
+
+Area, power and timing objectives can
 conflict. A vectorless PPA point is not measured workload power. The explicit
 candidate handoff in the guide prepares Model/DV evidence for replay without
 resynthesizing. Continue with the same L3/L4 steps on the selected candidate.
 
-## References
+<a name="references"></a>
+
+## 🔗 References
 
 - [Engineering reference](../reference/readme.md) for numerical and DV concepts.
 - [Synthesis and ABC](../reference/08_technology_and_synthesis.md#syn) and [PPA](../reference/08_technology_and_synthesis.md#ppa).
@@ -709,7 +807,9 @@ resynthesizing. Continue with the same L3/L4 steps on the selected candidate.
 These are executable lab instructions, not a recorded successful native run.
 Use the actual reports and never copy illustrative values into Evidence.
 
-## Automated regression
+<a name="automated-regression"></a>
+
+## 🔬 Automated regression
 
 After the manual review, run the actual fixture and native regression separately.
 
@@ -720,3 +820,15 @@ python -m pytest -v -rs --require-eda tests/e2e/ip/asic -k "single and sky130"
 ```
 
 Retain native logs and record the selected workload, tool versions and scope.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. Why must the FIR output use the old coefficient bank?
+2. Explain a rounding or saturation boundary that a floating-point convergence plot could miss.
+3. How would you compare two mapping candidates without changing the stimulus or clock target?
+
+[↑ Return to the tutorial index](readme.md)

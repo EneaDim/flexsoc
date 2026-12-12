@@ -1,4 +1,14 @@
-# 03. Reference model and model verification
+<a name="03-reference-model-and-model-verification"></a>
+
+# 🧮 03. Reference model and model verification
+
+[📚 Documentation](../readme.md) · [📖 Reference index](readme.md)
+
+*Functional design · L1*
+
+**🎯 At a glance.** Develop an independent numerical oracle and test its behavior before relying on an RTL implementation.
+
+**🎓 Learning objectives.** Distinguish an authored model, an executable scenario and its recorded observations. Understand numerical bounds, reproducible vectors and report interpretation.
 
 A reference model defines observable functional and numerical behavior without
 copying the implementation under test. Model and Model Tests have independent
@@ -7,14 +17,47 @@ independent tests and latest native execution. Neither runs RTL or Trace.
 
 <a name="reference-model"></a>
 
-## 1. Numerical contract and independent oracle
+## 🧭 In this chapter
+
+- [📘 1. Numerical contract and independent oracle](#1-numerical-contract-and-independent-oracle)
+- [🧮 2. Model: authored source lifecycle](#2-model-authored-source-lifecycle)
+- [🧮 3. Model Tests: authored scenarios and options](#3-model-tests-authored-scenarios-and-options)
+- [⚙️ 4. Native execution and acceptance rules](#4-native-execution-and-acceptance-rules)
+- [📦 5. Artifacts and provenance](#5-artifacts-and-provenance)
+- [🧪 6. Worked example: signed saturation](#6-worked-example-signed-saturation)
+- [📘 7. Portable numerical vectors](#7-portable-numerical-vectors)
+- [📘 8. Independent checks for other project types](#8-independent-checks-for-other-project-types)
+- [🩺 9. Interpret reports and diagnose failures](#9-interpret-reports-and-diagnose-failures)
+- [🔗 Source contract and references](#source-contract-and-references)
+- [📘 Engineering numerical plots](#engineering-numerical-plots)
+- [🧮 Model Verification Explorer](#model-verification-explorer)
+
+---
+
+## 🧭 Model verification at a glance
+
+| Engineering question | Where to investigate |
+| --- | --- |
+| What should the algorithm compute? | Numerical contract and independent oracle |
+| Which inputs, seeds and expected results are exercised? | Authored scenarios and Model Tests |
+| What actually executed? | Runner observations, execution summary and Evidence |
+| How can the same numerical cases reach RTL verification? | Portable vectors and the RTL replay contract |
+
+A reference model is valuable because it defines expected behavior independently of the RTL implementation.
+
+<a name="1-numerical-contract-and-independent-oracle"></a>
+
+## 📘 1. Numerical contract and independent oracle
 
 For a signed fixed-point code x with F fractional bits, the represented value
 is x / 2^F. An N-bit signed code has integer bounds -2^(N-1) and 2^(N-1)-1.
 Define the rounding mode, intermediate widths, sign extension, overflow,
-saturation and state-update order at each relevant boundary. A model may use
+saturation and state-update order at each relevant boundary.
+
+A model may use
 logical sample counts or accepted events, but should not inherit the RTL bus
 schedule unless that timing is an explicit part of the functional contract.
+
 Python integers do not overflow at fixed widths; C arithmetic and Octave
 floating-point operations need deliberate quantization and range treatment.
 
@@ -40,12 +83,16 @@ flowchart LR
     V --> E
 ```
 
-## 2. Model: authored source lifecycle
+<a name="2-model-authored-source-lifecycle"></a>
+
+## 🧮 2. Model: authored source lifecycle
 
 The model lives under `WORKSPACE/design/model/`. The project name determines
 scaffold filenames; it must be a Python/C-compatible identifier beginning
 with a letter or underscore, then letters, digits or underscores. If Config
-is absent, the workspace name is used. This is stricter than the generic
+is absent, the workspace name is used.
+
+This is stricter than the generic
 Config name syntax. The accepted inventory recursively includes visible model
 sources and data, plus applicable imported SoC model dependencies. Hidden
 entries, caches, results, build/dist/sim_build and reports are excluded;
@@ -71,7 +118,9 @@ signatures are not prescribed by the native runner. Model validation checks
 inventory safety and accepts file hashes; it does not compile, import or
 numerically verify the model. There is no Model `--run` action.
 
-## 3. Model Tests: authored scenarios and options
+<a name="3-model-tests-authored-scenarios-and-options"></a>
+
+## 🧮 3. Model Tests: authored scenarios and options
 
 Model Tests needs a usable model and test entry point, but can execute
 independently of accepted Spec, Config or Model Evidence. Qualification has
@@ -122,7 +171,9 @@ flowchart TD
     E --> H[Explicit HTML report]
 ```
 
-## 4. Native execution and acceptance rules
+<a name="4-native-execution-and-acceptance-rules"></a>
+
+## ⚙️ 4. Native execution and acceptance rules
 
 | Backend | Native contract | Default timeout per call |
 |---|---|---|
@@ -146,13 +197,17 @@ The Task checks availability of the selected native runner. With no model,
 no entry point or no available runner it returns NOT_RUN. When at least one
 runner is usable, it executes the discovered groups and records failures or
 unavailability. Overall status is FAILED for tool/test failures; otherwise
-NOT_RUN if a runner or case was unavailable/unexecuted; otherwise PASS. It
+NOT_RUN if a runner or case was unavailable/unexecuted; otherwise PASS.
+
+It
 checks that the authored source inventory and hashes have not changed during
 the run before sealing the outputs. A timeout is a failed execution, not a
 verified result. A new execution replaces the latest per-language results,
 not a numbered history of attempts.
 
-## 5. Artifacts and provenance
+<a name="5-artifacts-and-provenance"></a>
+
+## 📦 5. Artifacts and provenance
 
 ```text
 WORKSPACE/
@@ -197,7 +252,9 @@ or test source can leave a historical PASS with STALE freshness. `--validate`
 updates the acceptance snapshot, not the old execution. Re-run the tests to
 establish a current result.
 
-## 6. Worked example: signed saturation
+<a name="6-worked-example-signed-saturation"></a>
+
+## 🧪 6. Worked example: signed saturation
 
 This standalone Python example is small enough to calculate all expected
 values independently. Begin in a new workspace and generate the editable
@@ -252,14 +309,18 @@ A successful execution should show one passing case, a zero Python runner
 exit and current verified execution Evidence. The case name here is the
 native pytest name `test_saturation` because there is no declared scenario
 catalogue mapping it to `saturation`. Allocate the actual observed name if
-adding a testplan. An HTML report is an observation of the recorded result,
+adding a testplan.
+
+An HTML report is an observation of the recorded result,
 not another test. Introduce a wrong expected constant in a separate lab to
 observe a real FAILED result; restore the source and rerun before relying on
 its verification. This example does not qualify an IP or verify RTL.
 
 <a name="portable-functional-vectors-schema-1"></a>
 
-## 7. Portable numerical vectors
+<a name="7-portable-numerical-vectors"></a>
+
+## 📘 7. Portable numerical vectors
 
 Portable vectors let a Model Test export independently checked transactions
 for replay at RTL and gate level. They are numerical codes, not a waveform,
@@ -335,7 +396,9 @@ and [Multi tutorial](../tutorials/03_multi_clock_dsp.md) for the corresponding
 project intent. A passing test with the same name is not enough: the dashboard
 must confirm that its recorded dependencies bind to the same vector.
 
-## 8. Independent checks for other project types
+<a name="8-independent-checks-for-other-project-types"></a>
+
+## 📘 8. Independent checks for other project types
 
 For the four-bit GPIO interrupt model, derive the expected result from
 previous accepted pins `p`, current pins `c` and the four enable masks:
@@ -363,20 +426,26 @@ For Multi, linear interpolation between signed I/Q codes (-100, 200) and
 arithmetic, then test negative halfway cases, extreme values and saturation.
 Multi uses Q20 interpolation positions, complex Gardner error and bounded
 PI correction; output count depends on the interpolated positions, rather
-than a fixed one-output-per-input rule. FIFO order, independent reset
+than a fixed one-output-per-input rule.
+
+FIFO order, independent reset
 sequencing, lost ADC samples and ready/valid stability require actual RTL
 observations. For adaptive filtering or timing recovery, distinguish a known-answer test
 from convergence measurements: specify stimulus, initial state, transient
 window, seed and measurement definition. Transmitted truth symbols belong
 only to the independent test oracle, not to the blind algorithm.
 
-## 9. Interpret reports and diagnose failures
+<a name="9-interpret-reports-and-diagnose-failures"></a>
+
+## 🩺 9. Interpret reports and diagnose failures
 
 Use `fx mtest --show` to identify failed or unexecuted cases and the native
 runner exit, then inspect the per-runner stdout/stderr and the Python JUnit
 where available. A missing executable, empty case list, invalid JUnit or
 incorrect expectation is not repaired by accepting source hashes. A stale
-result indicates a changed input/output or newly discovered source. Re-run
+result indicates a changed input/output or newly discovered source.
+
+Re-run
 only after the authored change has been reviewed. The offline explorer
 provides testcase filtering, dataset plots and source/Evidence views; see
 [report controls](#model-verification-explorer) and
@@ -385,7 +454,9 @@ metadata and supported plots. Native C and `.m` logs do not imply that they
 produced the Python plots. Characterization data and independent verification
 results must remain distinct.
 
-## Source contract and references
+<a name="source-contract-and-references"></a>
+
+## 🔗 Source contract and references
 
 `tasks/design/model/model.py` and `reference.py` own model acceptance and
 source discovery. `tasks/dv/model/tests.py`, `scenarios.py`, `backends.py`
@@ -399,7 +470,9 @@ are relative to `src/flexsoc/`.
 - [Multi numerical contract](../../tests/fixtures/multi/spec/tds.md)
 
 
-## Engineering numerical plots
+<a name="engineering-numerical-plots"></a>
+
+## 📘 Engineering numerical plots
 
 Plots answer a specific engineering question. Do not select columns by ordinal
 position, derive acceptance from rendered pixels, or infer physical units from a
@@ -437,7 +510,9 @@ This is an illustrative schema, not a result. The actual metadata refers to
 columns that were recorded. `kind` is `line` or `scatter`; `scale` is the y-axis
 scale (`linear` or `log`). `equal_axes` requests equal physical axis scaling
 (e.g. I/Q constellation, not a time-versus-amplitude eye diagram). `image` is
-optional and must refer to an actual recorded SVG in the same folder. Threshold
+optional and must refer to an actual recorded SVG in the same folder.
+
+Threshold
 lines are references: define separately whether they apply to each point, a
 window, a tail statistic, or the complete dataset. Keep characterization
 separate from acceptance. Every acceptance assertion uses full numerical data,
@@ -484,7 +559,9 @@ fixed-minus-floating position and representative phase-folded ADC eye samples.
 The latter uses known stimulus timing, not a measured RTL clock. All these
 plots describe Model Tests; RTL internal state must come from actual RTL traces.
 
-## Model Verification Explorer
+<a name="model-verification-explorer"></a>
+
+## 🧮 Model Verification Explorer
 
 The Explorer is a standalone offline HTML snapshot, built from existing Model
 Tests results. It requires JavaScript in a local browser, but no HTTP server,
@@ -547,3 +624,12 @@ estimated frequency, applied offset, timing residual, TED and recovered I/Q.
 Inspect `gardner_scurve` independently. Read `timing_recovery/recovery.py`, the
 interpolator, detector, loop filter and NCO. The numerical model has no RTL clock
 or CDC simulation; use the [RTL explorer](06_functional_verification.md#result-reports) for hardware data.
+
+---
+
+## 🎓 Check your understanding
+
+1. Why must the oracle be independent of the implementation under test?
+2. How do boundary values and quantization influence the choice of test vectors?
+
+**➡️ Continue:** [Next reference chapter](04_rtl_design.md).

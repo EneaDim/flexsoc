@@ -1,11 +1,39 @@
-# RTL design, register integration and structural elaboration
+<a name="rtl-design-register-integration-and-structural-elaboration"></a>
+
+# 🏗️ RTL design, register integration and structural elaboration
+
+[📚 Documentation](../readme.md) · [📖 Reference index](readme.md)
+
+*Digital hardware design · L2*
+
+**🎯 At a glance.** Move from functional behavior to a concrete RTL structure, source closure and timing intent.
+
+**🎓 Learning objectives.** Connect register descriptions, authored RTL, generated interface collateral, Filelist, Graph and SDC without confusing generation with verification.
 
 This chapter owns the public `csr`, `fsm`, `rtl`, `flist`, `graph` and `sdc`
 commands. Start with a configured [workspace](../03_workspace.md). Read the
 [Specification](02_specification.md) and [Model](03_model_and_model_tests.md)
 chapters to establish the behavioral contract before selecting hardware.
 
-## 1. From numerical behavior to hardware
+## 🧭 In this chapter
+
+- [📘 1. From numerical behavior to hardware](#1-from-numerical-behavior-to-hardware)
+- [📋 2. CSR: one hardware/software register contract](#2-csr-one-hardwaresoftware-register-contract)
+- [🔁 3. FSM: explicit transition specification](#3-fsm-explicit-transition-specification)
+- [🏗️ 4. RTL core and bus-specific top](#4-rtl-core-and-bus-specific-top)
+- [✍️ 5. Filelist: authoritative source closure](#5-filelist-authoritative-source-closure)
+- [🕸️ 6. Graph: reusable elaborated structure](#6-graph-reusable-elaborated-structure)
+- [⏱️ 7. SDC: editable timing intent](#7-sdc-editable-timing-intent)
+- [🩺 8. Shared CLI behavior and diagnosis](#8-shared-cli-behavior-and-diagnosis)
+- [🔗 9. Technical references](#9-technical-references)
+- [✍️ Authored IP structure: Single, Multi and Ethernet](#authored-ip-structure-single-multi-and-ethernet)
+- [🧪 Worked project: generated FSM controller](#worked-project-generated-fsm-controller)
+
+---
+
+<a name="1-from-numerical-behavior-to-hardware"></a>
+
+## 📘 1. From numerical behavior to hardware
 
 A mathematical operation does not determine its implementation. Decide the
 word widths, storage, clock boundaries, pipeline latency, initiation interval,
@@ -13,6 +41,7 @@ reset values and resource sharing. A folded N-tap FIR can use one multiplier
 and accumulator over N successive cycles rather than N parallel multipliers;
 this reduces arithmetic concurrency, not necessarily total silicon area. Its
 control must prevent accepting a new sample before the resources are available.
+
 The model may operate atomically, while the RTL must preserve ordering and
 observable state under backpressure. Area and maximum frequency require mapped
 and physical measurements, not estimates from the RTL structure alone.
@@ -36,12 +65,27 @@ Separate combinational next-state logic from sequential updates; use explicit
 signed extension before multiplication or addition, sized constants and
 intentional truncation at the fixed-point boundary. Reset registers and
 control state according to the specification, not merely to silence a linter.
+
 For synchronous ready/valid transfers, data is accepted on an active edge
 with both signals asserted; a stalled producer must preserve its offered
 transaction until it is accepted when the protocol requires that behavior.
 Distinguish acceptance, internal completion and delivery.
 
-## 2. CSR: one hardware/software register contract
+<a name="2-csr-one-hardwaresoftware-register-contract"></a>
+
+## 📋 2. CSR: one hardware/software register contract
+
+## 🧭 Design artifact map
+
+| Artifact | Question it answers |
+| --- | --- |
+| CSR / FSM | What is the authored register or state-transition contract? |
+| RTL and interface top | What hardware implements the contract? |
+| Filelist | Which sources and ordering define the design closure? |
+| Graph | What structure is observed after elaboration? |
+| SDC | What timing intent is declared for downstream analysis? |
+
+Generate and inspect each artifact through its owning operation; none is a substitute for verification.
 
 <a name="csr"></a>
 
@@ -169,7 +213,9 @@ also records Config. A source change invalidates affected collateral; accepting
 the edited HJSON does not regenerate outputs. A clean register RTL result is
 required by top generation for CSR-enabled IPs.
 
-## 3. FSM: explicit transition specification
+<a name="3-fsm-explicit-transition-specification"></a>
+
+## 🔁 3. FSM: explicit transition specification
 
 <a name="fsm"></a>
 
@@ -209,6 +255,7 @@ specifies the asynchronous active-low reset state and row order determines
 binary encoding. Functional input names are derived from guards. Guards support
 single-bit identifiers, `0`, `1`, parentheses and NOT (`~`, `!`, `not`), AND
 (`&`, `and`), XOR (`^`, `xor`) and OR (`|`, `or`) with bitwise precedence.
+
 First true guard wins; a constant `1` must be the sole outgoing transition.
 Unselectable/shadowed edges and invalid identifiers are rejected. The generated
 module uses `clk_i`, `rst_ni`, `state_o`; outputs are registered according to
@@ -255,7 +302,9 @@ generate an interface top or simulate the scenario. Read both the authored and
 recorded FSM Evidence; a pattern file is planned stimulus, not observed coverage.
 The [FSM project example](#worked-project-generated-fsm-controller) shows the direct-pin integration.
 
-## 4. RTL core and bus-specific top
+<a name="4-rtl-core-and-bus-specific-top"></a>
+
+## 🏗️ 4. RTL core and bus-specific top
 
 <a name="rtl-design"></a>
 
@@ -323,7 +372,9 @@ may invalidate the top. Regenerate only the selected variant when needed;
 `--force` on top generation does not edit the authored core. A successful top
 publication does not establish full source closure, bus correctness or L2.
 
-## 5. Filelist: authoritative source closure
+<a name="5-filelist-authoritative-source-closure"></a>
+
+## ✍️ 5. Filelist: authoritative source closure
 
 <a name="filelist"></a>
 
@@ -369,7 +420,9 @@ a changed seed or newly discovered authored units can invalidate closure;
 corrupt output or manifest is not repaired by inspection. Inspect `slang.log`
 for missing modules/includes and invalid compilation order; fix inputs first.
 
-## 6. Graph: reusable elaborated structure
+<a name="6-graph-reusable-elaborated-structure"></a>
+
+## 🕸️ 6. Graph: reusable elaborated structure
 
 <a name="graph"></a>
 
@@ -478,7 +531,9 @@ The raw AST/index are not rewritten by report generation. Inspect unresolved
 events, incomplete cones and symbolic boundary errors; Graph is not a CDC,
 RDC, lint, testbench or timing signoff result.
 
-## 7. SDC: editable timing intent
+<a name="7-sdc-editable-timing-intent"></a>
+
+## ⏱️ 7. SDC: editable timing intent
 
 <a name="sdc"></a>
 
@@ -486,7 +541,9 @@ SDC describes the external timing environment and clock relationships for
 technology mapping and STA. The generator reads actual Config and a
 CLEAN/VERIFIED Graph, not source-text names. For a clock period T, the default
 uncertainty is 0.05T; an input delay budgets external launch and board delay,
-while output delay budgets the external receiver. Neither delay is measured
+while output delay budgets the external receiver.
+
+Neither delay is measured
 from the RTL. Capacitive load and transition affect library arc timing and
 must reflect the actual analysis environment.
 
@@ -504,6 +561,7 @@ budget is provisionally zero. `clock_domains[].period_ns` overrides the
 period; Config `clock_relationships` declares synchronous/asynchronous pairs.
 Unspecified clock pairs generate `UNKNOWN_CLOCK_RELATIONSHIP` diagnostics
 and remain timed. Only explicitly asynchronous pairs produce timing cuts.
+
 Synchronous pairs are documented without an automatic cut. Generated clocks and exceptions remain commented guidance.
 Reset controls are explicitly exempted from data I/O delay, not automatically
 false-pathed: recovery/removal obligations remain. Only complete unique
@@ -545,7 +603,9 @@ existing authored edits: never use it just to make stale warnings disappear.
 `--itf`, `--project-root`, `--report`, `--view` and `--report-output` have the
 same scope and report meaning as Graph. No implicit Graph or native STA.
 
-## 8. Shared CLI behavior and diagnosis
+<a name="8-shared-cli-behavior-and-diagnosis"></a>
+
+## 🩺 8. Shared CLI behavior and diagnosis
 
 All six commands support `--ws`, `--json`, `--isolated`, `--all`, `--rich`,
 `--plain`, `--log`, `-h` / `--help` according to the
@@ -557,7 +617,9 @@ inputs before rerunning a producer; do not overwrite edited authored files to
 resolve a dependency. Continue with structural and functional verification
 before asserting L2; SDC preparation is not synthesis or signoff.
 
-## 9. Technical references
+<a name="9-technical-references"></a>
+
+## 🔗 9. Technical references
 
 - [OpenTitan RegGen register schema](https://opentitan.org/book/util/reggen/index.html)
 - [Slang user manual](https://www.sv-lang.com/user-manual.html) and [command-line reference](https://www.sv-lang.com/command-line-ref.html)
@@ -569,7 +631,9 @@ its producer implementations determine the supported invocation and output
 contract. Examples here describe intended use, not measured native HDL results.
 
 
-## Authored IP structure: Single, Multi and Ethernet
+<a name="authored-ip-structure-single-multi-and-ethernet"></a>
+
+## ✍️ Authored IP structure: Single, Multi and Ethernet
 
 FlexSoC generates **editable examples**, not a second verification framework. The
 Single and Multi profiles show the same responsibilities with different clocks,
@@ -672,7 +736,9 @@ case invalidates the accepted group. Python Model cases continue to execute
 directly under pytest. The RTL runtime executes these authored Python scenarios directly in Cocotb.
 Real simulator execution is a separate gate and cannot be inferred from Unit tests.
 
-## Worked project: generated FSM controller
+<a name="worked-project-generated-fsm-controller"></a>
+
+## 🧪 Worked project: generated FSM controller
 
 This CSR-free IP uses the original ten-state example, an independent Python
 model, and two native Cocotb scenarios. See the [fixture](../../tests/fixtures/fsm/README.md)
@@ -788,3 +854,12 @@ Regression for the full lab:
 ```bash
 python -m pytest -v -rs --require-eda tests/e2e/ip/l2/test_fsm_workflow.py
 ```
+
+---
+
+## 🎓 Check your understanding
+
+1. Which artifact establishes the ordered source closure for elaboration?
+2. Why is a clock relationship an authored constraint rather than a guessed timing exception?
+
+**➡️ Continue:** [Next reference chapter](05_structural_verification.md).

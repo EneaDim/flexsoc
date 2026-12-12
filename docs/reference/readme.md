@@ -1,9 +1,10 @@
-# Engineering reference
+<a name="engineering-reference"></a>
 
-Read the [fundamentals](../readme.md) before selecting a technical domain.
-A reference chapter describes the actual inputs, operations, native tools,
-outputs and limitations of the owning stage. The [tutorials](../tutorials/readme.md)
-show how to combine those operations on a complete project.
+# 📖 Engineering reference
+
+**The technical handbook for FlexSoC's independent engineering operations.**
+
+Use the reference to understand why a stage exists, what it consumes, how to invoke it, what it produces and how to interpret the result. Read the [fundamentals](../readme.md) first if you are new to FlexSoC; use the [tutorials](../tutorials/readme.md) for complete worked projects.
 
 ```mermaid
 flowchart LR
@@ -15,25 +16,51 @@ flowchart LR
     E --- R
 ```
 
-## Reference chapters
+Arrows indicate engineering relationships, not automatic stage execution.
 
-1. [Lifecycle and Evidence](01_lifecycle_and_evidence.md)
-2. [Specification](02_specification.md)
-3. [Reference model and Model Tests](03_model_and_model_tests.md)
-4. [RTL design, register integration and structural elaboration](04_rtl_design.md)
-5. [Structural verification: Lint, CDC and RDC](05_structural_verification.md)
-6. [Functional verification: TB, RTL Tests and Coverage](06_functional_verification.md)
-7. [Formal verification](07_formal_verification.md)
-8. [Technology, synthesis and PPA exploration](08_technology_and_synthesis.md)
-9. [Physical implementation](09_physical_implementation.md)
-10. [Timing and power](10_timing_and_power.md)
-11. [Gate verification and signoff](11_gate_verification_and_signoff.md)
-12. [Trace, qualification, release and reporting](12_trace_qualification_release_and_reporting.md)
-13. [SoC integration](13_soc_integration.md)
+<a name="reference-chapters"></a>
 
-The [documentation index](../readme.md) provides navigation. The numbered reference owns technical contracts; tutorials own complete worked sequences; [development](../development/readme.md) owns framework internals and testing. Link directly to the owning chapter or section.
+## 🧭 Reference chapters
 
-## Upstream references
+### 📝 Foundations and design
+
+| Chapter | Engineering focus |
+| --- | --- |
+| [01. Lifecycle and Evidence](01_lifecycle_and_evidence.md) | Explicit operations, provenance, freshness and integrity. |
+| [02. Specification](02_specification.md) | Product intent, measurable requirements and test allocation. |
+| [03. Reference model and Model Tests](03_model_and_model_tests.md) | Independent numerical oracles, scenarios and portable vectors. |
+| [04. RTL design, register integration and structural elaboration](04_rtl_design.md) | CSR, FSM, RTL, Filelist, Graph and SDC. |
+
+### 🔍 Verification
+
+| Chapter | Engineering focus |
+| --- | --- |
+| [05. Structural verification: Lint, CDC and RDC](05_structural_verification.md) | Native diagnostics, clock/reset crossings and review closure. |
+| [06. Functional verification: TB, RTL Tests and Coverage](06_functional_verification.md) | Testbench, native simulation, scenarios, waveforms and coverage. |
+| [07. Formal verification](07_formal_verification.md) | Properties, assumptions, proofs and bounded results. |
+
+### 🏭 ASIC implementation
+
+| Chapter | Engineering focus |
+| --- | --- |
+| [08. Technology, synthesis and PPA exploration](08_technology_and_synthesis.md) | Technology views, mapping and candidate comparison. |
+| [09. Physical implementation](09_physical_implementation.md) | Floorplanning, placement, CTS and routing. |
+| [10. Timing and power](10_timing_and_power.md) | Timing paths, activity and power analysis. |
+| [11. Gate verification and signoff](11_gate_verification_and_signoff.md) | Gate-level simulation, equivalence and scoped analyses. |
+
+### 📦 Qualification and system integration
+
+| Chapter | Engineering focus |
+| --- | --- |
+| [12. Trace, qualification, release and reporting](12_trace_qualification_release_and_reporting.md) | Requirement closure, policy decisions and reusable packages. |
+| [13. SoC integration](13_soc_integration.md) | System composition, interfaces, firmware and verification. |
+
+> [!TIP]
+> The reference owns technical contracts; tutorials own complete worked sequences; the [development guide](../development/readme.md) owns framework internals and testing. Link directly to the owning chapter or section.
+
+<a name="upstream-references"></a>
+
+## 🔗 Upstream references
 
 These links were checked on 2026-12-12. Upstream documentation may track a
 newer release; the installed toolchain lock and actual CLI help determine

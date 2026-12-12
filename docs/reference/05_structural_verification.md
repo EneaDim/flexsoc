@@ -1,4 +1,14 @@
-# Structural verification: Lint, CDC and RDC
+<a name="structural-verification-lint-cdc-and-rdc"></a>
+
+# 🔀 Structural verification: Lint, CDC and RDC
+
+[📚 Documentation](../readme.md) · [📖 Reference index](readme.md)
+
+*Structural verification · L2*
+
+**🎯 At a glance.** Identify source diagnostics and structural clock/reset crossing risks, then make an explicit engineering review decision.
+
+**🎓 Learning objectives.** Interpret Lint, CDC and RDC findings with the actual design structure and clock/reset intent. Distinguish a recognized protection pattern from protocol correctness.
 
 The structural checks consume the selected elaboration. Lint reports native
 analyzer diagnostics; CDC screens clock-domain crossings; RDC screens reset-
@@ -7,15 +17,34 @@ These are independent operations, not interchangeable interpretations of a
 single result. Read [RTL design](04_rtl_design.md) first for source closure,
 Graph and clock/reset intent.
 
-## 1. Engineering background
+## 🧭 In this chapter
+
+- [🧠 1. Engineering background](#1-engineering-background)
+- [📥 2. Analysis architecture and common prerequisites](#2-analysis-architecture-and-common-prerequisites)
+- [🩺 3. Lint: native analyzer diagnostics](#3-lint-native-analyzer-diagnostics)
+- [🔀 4. Shared CDC/RDC structural extraction](#4-shared-cdcrdc-structural-extraction)
+- [🔀 5. CDC: clock-domain crossings](#5-cdc-clock-domain-crossings)
+- [🔀 6. RDC: reset-domain crossings](#6-rdc-reset-domain-crossings)
+- [📊 7. Results, source tracing and review closure](#7-results-source-tracing-and-review-closure)
+- [⚠️ 8. Practical triage and limitations](#8-practical-triage-and-limitations)
+- [🔗 9. Technical references](#9-technical-references)
+
+---
+
+<a name="1-engineering-background"></a>
+
+## 🧠 1. Engineering background
 
 A sequential element samples data in an aperture around its active clock
 edge. An asynchronous input can violate setup or hold and produce
 metastability; digital RTL simulation does not characterize the resulting
-analog behavior. A direct receiving synchronizer chain gives the first stage
+analog behavior.
+
+A direct receiving synchronizer chain gives the first stage
 time to resolve, reducing the probability of propagation. It does not
 establish a numerical mean time between failures without cell, frequency,
 activity and physical timing data. Short events can still be lost.
+
 Synchronizing each bit of a vector independently does not preserve the
 word's coherency. Use an appropriate handshake, stable bundled-data contract
 or asynchronous FIFO, and verify ordering, capacity, reset and event spacing.
@@ -46,7 +75,9 @@ flowchart LR
     A -. Asynchronous data change .-> B
 ```
 
-## 2. Analysis architecture and common prerequisites
+<a name="2-analysis-architecture-and-common-prerequisites"></a>
+
+## 📥 2. Analysis architecture and common prerequisites
 
 ```mermaid
 flowchart TD
@@ -89,7 +120,9 @@ exit status alone to decide whether an intact report exists. Diagnose it
 before attempting qualification. Source or Config changes may require new
 Filelist and Graph production, not just another crossing run.
 
-## 3. Lint: native analyzer diagnostics
+<a name="3-lint-native-analyzer-diagnostics"></a>
+
+## 🩺 3. Lint: native analyzer diagnostics
 
 <a name="lint"></a>
 
@@ -109,7 +142,9 @@ Slang and Verilator use the selected source closure; Verible is file-scoped,
 not a substitute for elaboration. The native invocations use a 300-second
 process timeout (see producer for command-specific handling). A tool may
 successfully produce warnings; a Verible lint exit code 1 with parsed findings
-is valid analysis, not a simulator failure. A compiler failure, timeout,
+is valid analysis, not a simulator failure.
+
+A compiler failure, timeout,
 missing tool or missing/malformed diagnostics must not be interpreted as
 warning-free RTL. The normalized analysis status `PASS` means analysis
 completed, not that every diagnostic is acceptable for L2.
@@ -154,6 +189,7 @@ It contains `default` and `tools`, with `P0`–`P3` lists for Slang, Verilator
 and Verible lint. Error/fatal severity always maps to P0; unlisted
 non-errors use the policy default (P2). Native severity and code are
 preserved. Duplicate/noncanonical codes or invalid groups are rejected.
+
 Changing a priority is a repository policy decision, not a waiver of an
 observed diagnostic. The catalog is inspected independently of the workspace:
 
@@ -188,11 +224,14 @@ Each tool has its own `dv/rtl/lint/<itf>/<tool>` Evidence key. A run of one
 analyzer does not replace the others; missing tools are NOT_RUN until
 executed. Inspect the complete recorded set for the qualification policy.
 A clean seal is distinct from warnings and technical execution success.
+
 For a width diagnostic inspect the actual expression widths and signed
 extension; for a missing module check Filelist and vendored inputs. Do not
 change warnings globally just to obtain green summaries.
 
-## 4. Shared CDC/RDC structural extraction
+<a name="4-shared-cdcrdc-structural-extraction"></a>
+
+## 🔀 4. Shared CDC/RDC structural extraction
 
 The reader consumes raw Slang `ast.json`, compact `graph.json`, `rtl.f`, its
 manifest and `.fx/settings.json`. The producer verifies the snapshot
@@ -207,11 +246,14 @@ normalizes supported integral typedefs, nested packed records and bounded
 fixed arrays (up to 256-bit supported layouts), static slices, members,
 concatenations and width-preserving bindings. Dynamic selections widen
 conservatively; unknown, mixed or overlapping drivers remain ambiguous.
+
 Constant-false branches are excluded. Fitting resolved enum/parameter values
 can represent reset constants. A simple unconditional combinational
 assignment may be transparent; conditional or computed logic is not treated
 as a wire. Function calls retain argument and conservative external-read
-relationships. Unsupported procedural control, wider/opaque layouts,
+relationships.
+
+Unsupported procedural control, wider/opaque layouts,
 sequential blocking writes, memories and function effects can leave coverage
 gaps. Latches contribute possible data and enable dependencies, not a timing
 model. There is no Yosys fallback or native simulation in these Tasks.
@@ -243,7 +285,12 @@ execution; a completed REVIEW returns zero. `--validate` checks availability
 and freshness, then renews the unchanged seal; it can succeed for a recorded technical FAIL. A read-only
 inspection is not a waiver. `--docs` describes rule purposes, not closure.
 
-## 5. CDC: clock-domain crossings
+<a name="5-cdc-clock-domain-crossings"></a>
+
+## 🔀 5. CDC: clock-domain crossings
+
+> [!NOTE]
+> A recognized crossing pattern is a structural observation. It is not a proof of analog metastability behavior, pulse capture or asynchronous protocol correctness.
 
 <a name="cdc"></a>
 
@@ -275,6 +322,7 @@ The rule engine distinguishes observed scalar receiving chains, candidate
 bundled-data control, registered Gray paths, FIFO storage and timed paths.
 An established direct asynchronous scalar transfer without sufficient stages
 fails CDC-005; a proven unsafe first-stage functional tap fails CDC-006.
+
 Incomplete extraction or unknown intent remains REVIEW rather than a guessed
 failure or success. Direct-chain depth and reset compatibility are separate.
 Multiple or mixed drivers do not qualify a direct stage.
@@ -322,6 +370,7 @@ to a different register or write. The qualified mailbox topology requires
 matched toggle initialization, local resets, direct chains, single full
 non-reset writes and request/acknowledge guards. A delayed-XOR toggle pulse
 candidate still requires spacing, no loss/duplication and reset alignment.
+
 Independent receive lanes and reconvergence require coherence analysis;
 separate bit synchronizers are not a bus protocol.
 
@@ -330,7 +379,9 @@ and restricted straight-line automatic functions; a bounded evaluator can
 check unsigned functions of 2–8 bits for bijectivity, zero initialization and
 cyclic one-bit progression. Matched unit-step binary/Gray updates and reset
 values are required for sequence assessment. Initial alignment, physical skew
-and reset transitions remain obligations. Reciprocal equal-width direct
+and reset transitions remain obligations.
+
+Reciprocal equal-width direct
 pointer chains alone do not prove a FIFO. A storage candidate also needs
 observed pointer-indexed writes and a registered receiver of the same array
 with matching opposite-domain address dependencies. `encoding_recognized:
@@ -351,12 +402,16 @@ Use the actual elaborated top, existing data input and declared clock inputs.
 Multiple clocks can use `{clk_a clk_b}`. Whole-line comments and backslash
 continuations are accepted; optional `-type data` follows `-direction input`.
 Unknown commands/options, substitutions, duplicate declarations and wrong
-module names are rejected. Missing intent is NOT_RUN, empty applicable intent
+module names are rejected.
+
+Missing intent is NOT_RUN, empty applicable intent
 is N/A, invalid references fail. A valid declaration creates a behavioral
 obligation, never suppresses a crossing. The user owns the file; CDC does not
 create or edit it.
 
-## 6. RDC: reset-domain crossings
+<a name="6-rdc-reset-domain-crossings"></a>
+
+## 🔀 6. RDC: reset-domain crossings
 
 <a name="rdc"></a>
 
@@ -428,10 +483,13 @@ used as reset. RDC-006 can fail a direct sequential reset driver in a declared
 asynchronous domain with established extraction. Unknown relations remain
 REVIEW. RDC-005/007/008 identify constant-assertion, constant-release scalar
 or packed chains, matching receiver clock/polarity and intermediate-stage
-taps. External release synchronization may be outside the IP; absence of an
+taps.
+
+External release synchronization may be outside the IP; absence of an
 internal chain is not automatic proof of a defect. RDC-009/010 track
 asynchronous source reset changes, including destinations with no observed
 reset; synchronous destination reset is not a general isolation mechanism.
+
 RDC-011 tracks reconvergence at receiving lanes. RDC-012/013 report gate/mux
 fan-in and normalized reset distribution without physical glitch signoff.
 RDC-014 is an ordering obligation, not a temporal proof; RDC-015–017 inspect
@@ -440,7 +498,9 @@ blocking polarity is a local observation, not proof of isolation through all
 assertion/release sequences. RDC-018 compares declared boundary information,
 not a complete standard collateral exchange format.
 
-## 7. Results, source tracing and review closure
+<a name="7-results-source-tracing-and-review-closure"></a>
+
+## 📊 7. Results, source tracing and review closure
 
 <a name="engineering-review-closure"></a>
 
@@ -539,12 +599,16 @@ The closure gate returns zero only for PASS or PASS_REVIEWED. These are
 scoped structural engineering decisions, not simulation coverage waivers,
 formal proof or physical CDC/RDC signoff. Inspect all required interfaces.
 
-## 8. Practical triage and limitations
+<a name="8-practical-triage-and-limitations"></a>
+
+## ⚠️ 8. Practical triage and limitations
 
 For a multi-clock FIFO, start with clock/reset intent, then CDC-004–007
 protection, CDC-008–012 coherency and per-write control, and CDC-014–016
 protocol candidates. Inspect Gray and pointer-address association rather
-than accepting a signal name as evidence. Verify reset alignment, traffic
+than accepting a signal name as evidence.
+
+Verify reset alignment, traffic
 restart and full/empty behavior with functional and formal scenarios; specify
 physical timing constraints for the final technology. For independent resets,
 inspect RDC-005/007/008 grouped receivers, then RDC-009/010 crossing
@@ -559,7 +623,9 @@ full Tcl collateral, IP-XACT or standard exchange/signoff. Native regression
 of the selected designs is needed to validate actual integration; controlled
 unit probes cannot replace that evidence.
 
-## 9. Technical references
+<a name="9-technical-references"></a>
+
+## 🔗 9. Technical references
 
 - [Slang command-line reference](https://www.sv-lang.com/command-line-ref.html)
 - [Verilator 5.050 guide source](https://github.com/verilator/verilator/blob/v5.050/docs/guide/exe_verilator.rst)
@@ -568,3 +634,12 @@ unit probes cannot replace that evidence.
 
 The native versions are determined by the repository toolchain lock; live
 upstream rule catalogs may describe later versions.
+
+---
+
+## 🎓 Check your understanding
+
+1. Can a two-stage synchronizer guarantee that every asynchronous pulse is captured?
+2. Which obligations remain even if a structural crossing is classified as protected?
+
+**➡️ Continue:** [Next reference chapter](06_functional_verification.md).

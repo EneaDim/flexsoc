@@ -1,11 +1,41 @@
 # 🏗️ Execution and object ownership
 
+[📚 Documentation](../readme.md) · [📖 Development guide](readme.md)
+
+*Software architecture · Execution ownership*
+
+**🎯 At a glance.** Understand the CLI → API → Executor → Task → Result boundary and how shared objects preserve explicit stage ownership.
+
+**🎓 Learning objectives.** Follow a request through its context, dependencies, native process and concrete result.
+
+## 🧭 In this chapter
+
+- [🏗️ Execution boundaries](#execution-boundaries)
+- [🏗️ Shared domain objects](#shared-domain-objects)
+- [🏗️ Public API and presentation](#public-api-and-presentation)
+- [🔬 Development and verification](#development-and-verification)
+
+---
+
+## 🧠 Engineering map
+
+| Boundary | What to understand and inspect |
+| --- | --- |
+| **API and executor** | Submit exactly one typed task; preserve injection and context isolation. |
+| **Task and shared objects** | Own stage lifecycle and technical interpretation; reuse existing domain readers. |
+| **Result and rendering** | Display observations without launching a producer or accepting Evidence. |
+
+> [!IMPORTANT]
+> Preserve the existing engineering contracts and stage ownership. See [AGENTS.md](../../AGENTS.md) for the permanent contributor rules.
+
 The active public path is **CLI → stage API → Executor → Task → Result**.
 No Task may dispatch another engineering stage implicitly. Domain readers may
 consume verified artifacts without running a producer. The architectural goal
 is composition with explicit ownership, not a class for every helper function.
 
-## Execution boundaries
+<a name="execution-boundaries"></a>
+
+## 🏗️ Execution boundaries
 
 | Object | Responsibility |
 | --- | --- |
@@ -21,12 +51,16 @@ CLI observers attach to the same context used by LocalExecutor. The context is
 restored on success or exception; direct domain use outside an invocation gets
 an isolated runner. Existing Task `run()` signatures are retained, so the
 context is accessed through `ExecutionContext.current()` rather than passed
-through every native backend parameter. No global process results or hidden
+through every native backend parameter.
+
+No global process results or hidden
 stage scheduling are introduced. Batches report raw native return codes; the
 owning domain determines its technical outcome. Metrics and command logs are
 operational telemetry, not acceptance Evidence.
 
-## Shared domain objects
+<a name="shared-domain-objects"></a>
+
+## 🏗️ Shared domain objects
 
 `Workspace` resolves a root without creating it or reading Config.
 `Configuration` owns the authored settings schema and document I/O;
@@ -42,7 +76,9 @@ Configuration, structural observations in the Slang-derived Graph, and use the
 existing reconciliation for SDC and TB. No new elaboration is implied by these
 shared objects.
 
-## Public API and presentation
+<a name="public-api-and-presentation"></a>
+
+## 🏗️ Public API and presentation
 
 All active APIs use `execute(request)` and accept an optional Executor at
 construction. The CLI command catalogue drives both dispatch and root help.
@@ -91,7 +127,9 @@ templates include it directly. Keep domain-specific data and report layouts,
 not duplicated color definitions. Future reporting should reuse these tokens
 without inventing metrics or substituting a generic PASS for domain outcomes.
 
-## Development and verification
+<a name="development-and-verification"></a>
+
+## 🔬 Development and verification
 
 Use English docstrings and meaningful comments on non-obvious invariants.
 Preserve native tool exit codes, exact artifacts, Evidence schemas and public
@@ -153,7 +191,9 @@ release remains loadable without inventing a current qualification.
 
 The fixture `IPFlowRunner` owns its command list and workflow-local measurements
 and uses ProcessRunner for public `fx` invocations. It is an explicit example
-workflow, not another Executor or a hidden dependency scheduler. Workflow
+workflow, not another Executor or a hidden dependency scheduler.
+
+Workflow
 measurements cover whole CLI calls, while invocation metrics cover native work;
 filesystem snapshots at both scopes remain for now. Do not treat either as
 engineering Evidence or assume they are free on very large build trees.
@@ -164,7 +204,9 @@ Use the common FlexSoC palette for offline Model and RTL HTML explorers. Keep
 identity, scope, technical outcome, freshness, integrity and the underlying
 artifact links distinct. CDC/RDC text reports identify the top and interface,
 state the observed structural scope and refer to the current engineering review
-rather than implying signoff. Show is the detailed read-only Result view;
+rather than implying signoff.
+
+Show is the detailed read-only Result view;
 Summary aggregates, and Run executes the requested producer. Derived HTML
 reports require an explicit Report action. New stages should follow this
 contract without inventing a common data schema for unrelated metrics.
@@ -172,3 +214,15 @@ contract without inventing a common data schema for unrelated metrics.
 Native progress and command completion expose absolute log and metrics paths
 (including PPA trial workspaces). These are operational references, not
 portable Evidence identifiers; other artifact references may remain relative.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. Where is a native result interpreted?
+2. Why must a reader not construct an unrelated Task?
+3. Which data is telemetry rather than technical Evidence?
+
+[↑ Return to the chapter index](readme.md)

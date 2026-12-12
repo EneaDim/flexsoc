@@ -1,5 +1,33 @@
 # 📊 Reporting contract
 
+[📚 Documentation](../readme.md) · [📖 Development guide](readme.md)
+
+*Offline reporting · Presentation contract*
+
+**🎯 At a glance.** Render recorded engineering observations consistently without inventing results or changing acceptance.
+
+**🎓 Learning objectives.** Distinguish identity, technical status, freshness, integrity and qualification in an offline review.
+
+## 🧭 In this chapter
+
+- [📊 Shared offline review](#shared-offline-review)
+- [📊 IP review bundle](#ip-review-bundle)
+- [🔬 Cross-abstraction verification](#cross-abstraction-verification)
+- [🏭 PPA exploration](#ppa-exploration)
+
+---
+
+## 🧠 Engineering map
+
+| Boundary | What to understand and inspect |
+| --- | --- |
+| **Read actions** | Inspect saved results; no native producer execution. |
+| **Report and view** | Derive an offline explorer from the original observations. |
+| **Adapters** | Own stage-specific interpretation and preserve unknown or missing values. |
+
+> [!IMPORTANT]
+> Preserve the existing engineering contracts and stage ownership. See [AGENTS.md](../../AGENTS.md) for the permanent contributor rules.
+
 The FlexSoC visual identity uses the common orange and blue palette, with
 semantic colors for actual outcomes. Keep identity, selected scope, operation
 status, technical result, freshness, integrity, acceptance and qualification
@@ -26,7 +54,9 @@ signoff must adopt the same principles when implemented, not claim results now.
 See [Model reports](../reference/03_model_and_model_tests.md#model-verification-explorer), [RTL reports](../reference/06_functional_verification.md#result-reports),
 [CLI rendering](../03_workspace.md) and [Evidence](../reference/01_lifecycle_and_evidence.md).
 
-## Shared offline review
+<a name="shared-offline-review"></a>
+
+## 📊 Shared offline review
 
 `flexsoc.reporting.core` defines the presentation-only `flexsoc.review.v1`
 snapshot (context, independent result states, limitations, typed sections and
@@ -78,7 +108,9 @@ with `fx <stage> --report` or `fx <stage> --view`.
 ASIC reports (`syn`, `sta`, `power_estimate`) use the typed public stage
 readers. `--stage post_syn|post_impl` selects the exact signoff context
 for STA and Power Estimate (the module entry point uses `--abstraction`). Area is in recorded Liberty units; timing is in
-ns and power is in W. Per-corner counts are not summed. Hierarchy uses mapped
+ns and power is in W. Per-corner counts are not summed.
+
+Hierarchy uses mapped
 instance identities, and optional per-instance power is read only from a
 verified output of the selected execution. Flattened RTL attribution is not
 inferred. Missing, damaged or stale records remain distinct.
@@ -92,7 +124,9 @@ exploration. The dashboard can include its historical JSON snapshot via
 explorer shares the common JSON encoder and theme and retains its own axes,
 scatter plot and Pareto controls. No GLS or analysis is triggered by reporting.
 
-## IP review bundle
+<a name="ip-review-bundle"></a>
+
+## 📊 IP review bundle
 
 ```bash
 fx report --view --itf tlul --stage post_syn --test smoke --output /tmp/ip-review
@@ -101,19 +135,25 @@ fx report --view --itf tlul --stage post_syn --test smoke --output /tmp/ip-revie
 Open `index.html` from the new output directory. The overview links portable
 child HTML/JSON snapshots and displays existing L1/L2 and workload-scoped L3/L4 qualification decisions
 with their exact scopes. Repeat `--test` for additional authored workload
-names; use `--exploration` to include a saved PPA JSON snapshot. The dashboard
+names; use `--exploration` to include a saved PPA JSON snapshot.
+
+The dashboard
 is a read-only review of the selected interface and signoff abstraction, not
 an aggregate PASS decision. Missing results retain their stage status; a
 reader exception is shown as UNAVAILABLE and the command exits nonzero. No
 new qualification, technical producer or evidence acceptance is invoked.
 
-## Cross-abstraction verification
+<a name="cross-abstraction-verification"></a>
+
+## 🔬 Cross-abstraction verification
 
 The dashboard includes a `vectors` page with every recorded portable Python
 Model vector in the selected workspace. It lists case, seed, exact SHA-256,
 Model export status and independently recorded RTL, mapped GLS and routed GLS
 results. `PASS (verified replay)` requires a current passing consumer record
-with the same seed and exact sealed Model closure. A same-named passing test
+with the same seed and exact sealed Model closure.
+
+A same-named passing test
 without that binding is explicitly labelled as not bound to the vector.
 Missing, stale, failed and unverifiable results are not replay PASS. The page
 never imports authored Scenario code or invokes producers, and an empty
@@ -121,7 +161,9 @@ vector inventory is not evidence of verification. PPA trial and source
 workspace reports remain separate; transfer the sealed vector closure before
 replay. This comparison does not imply formal equivalence or qualification.
 
-## PPA exploration
+<a name="ppa-exploration"></a>
+
+## 🏭 PPA exploration
 
 ```bash
 fx ppa --run --require-complete --view
@@ -149,3 +191,15 @@ must have valid synthesis, timing and power measurements, including measured
 negative-slack candidates. Inspect every trial and its raw result. `--view`
 alone opens a saved exploration without rerunning anything. No IMPL or
 automatic candidate promotion is performed.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. Why is an intact result not necessarily passing or current?
+2. What is the difference between a report and a producer?
+3. How should a report present a metric that was never observed?
+
+[↑ Return to the chapter index](readme.md)

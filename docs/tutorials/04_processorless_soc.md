@@ -1,14 +1,55 @@
-# 04 — Processorless SoC: compose and verify IPs
+<a name="04--processorless-soc-compose-and-verify-ips"></a>
+
+# 🧩 04 — Processorless SoC: compose and verify IPs
+
+[📚 Documentation](../readme.md) · [🎓 Tutorials](readme.md) · [📖 Engineering reference](../reference/readme.md)
+
+*Processorless SoC · CSR fabrics · AXI4 Full*
+
+## 🎯 Laboratory overview
+
+| Learning profile | Details |
+| --- | --- |
+| Difficulty | Intermediate / advanced |
+| Engineering focus | Released peripheral IP, native interconnect generation and transaction-level system verification. |
+| Preparation | [Installation](../01_installation.md) · [Workspace and Config](../03_workspace.md) |
+| Evidence to retain | Authored inputs, native observations, reports and scoped decisions where applicable. |
+
+**🎓 Learning objectives**
+
+- Read the authored address map and connection graph.
+- Compare TL-UL, RegIface and AXI4-Lite without changing the external contract.
+- Observe AXI4 Full channels and end-to-end data, errors and backpressure.
+
+> [!IMPORTANT]
+> Use a fresh workspace and follow the selected variant only. Keep the fixture read-only and stop on unexpected results. The lab describes an engineering exercise, not a guarantee of qualification.
+
+> [!TIP]
+> The command blocks are written for an activated Bash environment. In Docker, follow [Installation](../01_installation.md) to synchronize and activate the container-specific environment first; omit native `source .venv/bin/activate` lines if that environment is already active. For GUI actions in a headless container, use the generated report or waveform on the host. Do not treat a viewer launch failure as a passing or failing technical check.
+
+## 🧭 Laboratory checkpoints
+
+| Boundary | Review before continuing |
+| --- | --- |
+| **1–5 · Compose** | Choose a profile, configure clocks, author topology, import and validate. |
+| **6–7 · Reference behavior** | System model and known-answer checks. |
+| **8–13 · RTL system** | Generated fabric, Filelist, Graph, Lint, SDC and TB. |
+| **14–16 · Native DV** | Scenario results, scoreboard and actual waveforms. |
+| **17–18 · Handover** | Repeat variants independently and retain ownership/provenance information. |
 
 **Project:** `demo_soc`, version `0.1.0`.
 **Scope:** processorless SoC composition, functional modeling, generated interconnect, RTL elaboration and pin-level verification.
 **Reference material:** `tests/fixtures/soc/` and `tests/e2e/soc/processorless`.
 
-This tutorial follows the same engineering lifecycle as the [IP tutorial](03_multi_clock_dsp.md), but the design under test is a system assembled from released IP and generated interconnect RTL. You are the system engineer: you choose the components, address windows, clock/reset intent and verification scenarios. FlexSoC scaffolds, validates, generates, invokes the actual tools and records their results. The completed reference scenarios are used as authored material, not as prebuilt workspaces.
+This tutorial follows the same engineering lifecycle as the [IP tutorial](03_multi_clock_dsp.md), but the design under test is a system assembled from released IP and generated interconnect RTL.
+
+You are the system engineer: you choose the components, address windows, clock/reset intent and verification scenarios. FlexSoC scaffolds, validates, generates, invokes the actual tools and records their results. The completed reference scenarios are used as authored material, not as prebuilt workspaces.
 
 The UART systems use the three supported CSR interconnect variants; the AXI4 Full memory subsystem is a separate worked example. All commands are written for a Bash terminal at the repository root. Read each stage, execute it and inspect its artifacts before continuing.
 
-## Contents
+<a name="contents"></a>
+
+## 🧭 Contents
 
 1. [Meet the two systems](#1-meet-the-two-systems)
 2. [Prepare the toolchain and choose a workspace](#2-prepare-the-toolchain-and-choose-a-workspace)
@@ -29,7 +70,9 @@ The UART systems use the three supported CSR interconnect variants; the AXI4 Ful
 17. [Repeat the variants and run the E2E regression](#17-repeat-the-variants-and-run-the-e2e-regression)
 18. [Evidence, workspace layout and source navigation](#18-evidence-workspace-layout-and-source-navigation)
 
-## 1. Meet the two systems
+<a name="1-meet-the-two-systems"></a>
+
+## 🏗️ 1. Meet the two systems
 
 ### A. A serial-controlled peripheral system
 
@@ -90,7 +133,9 @@ flowchart LR
 | `ram.axi` | `0x80000000`–`0x8000FFFF` (64 KiB) | CPU and DMA |
 | `peripheral.axi` | `0x10000000`–`0x10000FFF` (4 KiB) | CPU only |
 
-The example uses a 32- or 64-bit address and data bus, 4-bit host IDs, 1-bit USER and a configured outstanding limit of 4. With two hosts the downstream ID width is 5 bits. The memory contains 16,384 32-bit words or 8,192 64-bit words. Its byte enables preserve unwritten lanes; reset clears protocol state, not the array. Only INCR traffic is accepted by the current endpoint profile. FIXED/WRAP, exclusive and ATOP requests are rejected explicitly with SLVERR. Unmapped or inaccessible addresses return DECERR. The Lite bridge uses the same address/data widths as the Full fabric.
+The example uses a 32- or 64-bit address and data bus, 4-bit host IDs, 1-bit USER and a configured outstanding limit of 4. With two hosts the downstream ID width is 5 bits. The memory contains 16,384 32-bit words or 8,192 64-bit words.
+
+Its byte enables preserve unwritten lanes; reset clears protocol state, not the array. Only INCR traffic is accepted by the current endpoint profile. FIXED/WRAP, exclusive and ATOP requests are rejected explicitly with SLVERR. Unmapped or inaccessible addresses return DECERR. The Lite bridge uses the same address/data widths as the Full fabric.
 
 ### Development flow
 
@@ -112,9 +157,13 @@ flowchart TD
 
 Arrows indicate inputs and the tutorial order, not implicit execution. Model Tests run in Python without HDL simulation. RTL Tests run actual RTL with Verilator and Cocotb. Each stage owns its artifacts. A successful `validate` is not a functional simulation.
 
-## 2. Prepare the toolchain and choose a workspace
+<a name="2-prepare-the-toolchain-and-choose-a-workspace"></a>
 
-Start from the FlexSoC checkout with its Python dependencies and Vendor tree installed. Use the locked Python environment, including the pinned Cocotb and AXI BFM dependencies. Do not mix versions: one-bit vector handle behavior is relevant to the AXI Full interface. Verilator, Slang, Verible syntax/lint and the pinned Python dependencies must be available. For graphical inspection install Surfer or GTKWave and `fst2vcd` (used for waveform discovery/conversion).
+## ⚙️ 2. Prepare the toolchain and choose a workspace
+
+Start from the FlexSoC checkout with its Python dependencies and Vendor tree installed. Use the locked Python environment, including the pinned Cocotb and AXI BFM dependencies.
+
+Do not mix versions: one-bit vector handle behavior is relevant to the AXI Full interface. Verilator, Slang, Verible syntax/lint and the pinned Python dependencies must be available. For graphical inspection install Surfer or GTKWave and `fst2vcd` (used for waveform discovery/conversion).
 
 ```bash
 source .venv/bin/activate
@@ -186,7 +235,9 @@ test ! -e "$RUN"
 
 Enter the configured workspace after initialization. Commands remember compatible runtime choices. The workspaces are permanent, unlike the temporary pytest directories. Do not copy their generated results into the fixtures.
 
-## 3. Config: identity, clock and reset
+<a name="3-config-identity-clock-and-reset"></a>
+
+## ⚙️ 3. Config: identity, clock and reset
 
 ```bash
 fx config --init --name demo_soc --kind soc --ws "$RUN"
@@ -221,7 +272,9 @@ Open `.fx/settings.json`. The completed fixture contains exactly:
 
 This file is the system identity and clock/reset intent, not the address map. It is consumed by composition validation, RTL generation, the model scaffold, SDC and the testbench. `config --validate` accepts the current authored Config bytes. No RTL, CSR or simulator is generated or run by this step.
 
-## 4. SoC Setup: author the composition and topology
+<a name="4-soc-setup-author-the-composition-and-topology"></a>
+
+## ⚙️ 4. SoC Setup: author the composition and topology
 
 ### 4.1 Generate the scaffold
 
@@ -279,7 +332,9 @@ cat "$RUN/design/soc/xbar.hjson"
 
 ### 4.3 Read `soc.hjson` as a hardware composition
 
-For the UART system, find `instances[0]`, whose fields include `name: uart0`, `source: {type: package, name: uart, version: 1.0.0}`, the selected `interface`, `domain: main` and `parameters: {EnableHost: 1}`. Its endpoint `host` uses `req_rsp` even when the selected fabric is TL-UL or AXI-Lite. Its separate CSR endpoint has `connected: false`. The system therefore contains an adapter for the native host, and no active mapping to its CSR bank.
+For the UART system, find `instances[0]`, whose fields include `name: uart0`, `source: {type: package, name: uart, version: 1.0.0}`, the selected `interface`, `domain: main` and `parameters: {EnableHost: 1}`.
+
+Its endpoint `host` uses `req_rsp` even when the selected fabric is TL-UL or AXI-Lite. Its separate CSR endpoint has `connected: false`. The system therefore contains an adapter for the native host, and no active mapping to its CSR bank.
 
 The `ports` maps are explicit. `rx_i → uart_rx_i`, `tx_o → uart_tx_o` and `cio_tx_en_o → uart_tx_en_o` make the serial link visible at the generated top. GPIO exposes `gpio_i`, `gpio_o`, `gpio_en_o` and `gpio_irq_o`. The timer's `gpio_intr_i` is tied to `2'b00` and its timer interrupt is exported as `timer_irq_o`. These bindings derive from the actual released port inventory, not from assumptions about instance names.
 
@@ -310,7 +365,11 @@ The UART graph is `uart_host → gpio, timer`. The Full graph is `cpu → ram, p
 
 TL-UL additionally sets request FIFO pass-through for GPIO in this fixture; response pass-through stays false by default. RegIface and AXI use their own buffering semantics. A pipeline flag is not an asynchronous clock-domain crossing.
 
-## 5. Import and validate the system
+<a name="5-import-and-validate-the-system"></a>
+
+## 🏗️ 5. Import and validate the system
+
+> **🔎 Engineering checkpoint.** Inspect the exact imported release identities and the connection/address map. A verified import is not a verified assembled system.
 
 ```bash
 fx soc --import --library "$REPO/hw/ips"
@@ -353,7 +412,9 @@ The UART example records `uart0` as `SCOPE_GAP` because `EnableHost=1` is not th
 
 Read `.fx/evidence/design/soc/import/evidence.json` and `.fx/evidence/design/soc/evidence.json`, or use the `soc --show --json` view. The successful import is `RECORDED/CLEAN/VERIFIED`; the accepted composition is `ACCEPTED/CLEAN/VERIFIED`. If import fails on a dependency fingerprint, stop and inspect the named source. Do not substitute the old digest or copy a different release's manifest.
 
-## 6. Model: build the functional reference
+<a name="6-model-build-the-functional-reference"></a>
+
+## 🔗 6. Model: build the functional reference
 
 ```bash
 fx model --setup --lang python
@@ -369,11 +430,15 @@ Read its three sections:
 2. **Functional endpoints**: `ReferenceModel` owns bounded byte arrays for memory endpoints and loads actual released Python modules by name from the workspace-local import inventory. `peripheral(name)` checks the module's path is part of `imports.json`; each instance receives its own module identity. `read` and `write` operate on named memories and local offsets; byte enables preserve disabled lanes.
 3. **Authored peripheral register adapters**: a documented editing point. This tutorial uses the direct released component APIs; it does not introduce a Python interconnect, cycle-level arbiter or bus decoder.
 
-For UART, inspect the imported model paths in the generated `PERIPHERALS` mapping. The released UART model provides `HostRequest`, `HostResponse` and serial framing; GPIO provides interrupt and input-filter behavior; RV Timer provides `RvTimerModel`. They are reused, not replaced by a copied reimplementation. For Full AXI, `MEMORIES` includes `ram: 65536`; the initial zeroed Python byte array is a functional convention, not a guarantee of uninitialized RTL RAM contents. The model retains RAM on reset. It is independent of the simulator.
+For UART, inspect the imported model paths in the generated `PERIPHERALS` mapping. The released UART model provides `HostRequest`, `HostResponse` and serial framing; GPIO provides interrupt and input-filter behavior; RV Timer provides `RvTimerModel`. They are reused, not replaced by a copied reimplementation.
+
+For Full AXI, `MEMORIES` includes `ram: 65536`; the initial zeroed Python byte array is a functional convention, not a guarantee of uninitialized RTL RAM contents. The model retains RAM on reset. It is independent of the simulator.
 
 This is the distinction between the two verification layers: the model checks functional intent with explicit endpoints; the RTL scenario checks the real routing, data path, timing and protocol interactions. Validation accepts the authored model, not its execution result.
 
-## 7. Model Tests: scaffold, edit and execute
+<a name="7-model-tests-scaffold-edit-and-execute"></a>
+
+## 🧠 7. Model Tests: scaffold, edit and execute
 
 ```bash
 fx mtest --setup
@@ -418,7 +483,11 @@ The E2E asserts exactly the following semantic fields in `dv/model/results/summa
 
 This is an excerpt of the checked fields, not the complete result file. The result directory also retains the native test execution artifacts (including JUnit for the Python runner). No Verilator build or FST waveform is involved in this stage. Changing the imported model source or the relevant topology changes the freshness of the recorded model-test result.
 
-## 8. SoC Run: follow the actual RTL generators
+<a name="8-soc-run-follow-the-actual-rtl-generators"></a>
+
+## 🏗️ 8. SoC Run: follow the actual RTL generators
+
+> **🔎 Engineering checkpoint.** Execute only the generator block for the selected interface. Compare the generated fabric to its authored topology before starting verification.
 
 ```bash
 fx soc --run
@@ -433,7 +502,9 @@ less "$VARIANT/xbar/$PKG"
 less "$VARIANT/xbar/xbar_main.sv"
 ```
 
-This is the hardware producer. The selected generator reads the accepted composition, topology, Config and resolved source inventory. In `src/flexsoc/tasks/design/soc/soc.py`, follow `SocTask.generate_rtl()`: it reads the accepted inputs, prepares a temporary output set, renders the top and crossbar, checks that the inputs did not change during generation, and publishes the recorded outputs. It does not execute Filelist, Graph or a simulator. The common CLI/API/Executor/Task/Result boundary remains the same as for an IP stage.
+This is the hardware producer. The selected generator reads the accepted composition, topology, Config and resolved source inventory. In `src/flexsoc/tasks/design/soc/soc.py`, follow `SocTask.generate_rtl()`: it reads the accepted inputs, prepares a temporary output set, renders the top and crossbar, checks that the inputs did not change during generation, and publishes the recorded outputs.
+
+It does not execute Filelist, Graph or a simulator. The common CLI/API/Executor/Task/Result boundary remains the same as for an IP stage.
 
 The produced RTL files are exactly the top plus the two crossbar files:
 
@@ -459,9 +530,13 @@ grep -nE 'u_host_adapter|u_xbar_main|u_uart0|u_gpio0|u_timer0|Intg|MAX_REQS' "$V
 
 Open `src/flexsoc/tasks/design/soc/interconnect/tlul_gen.py`. `native_config()` projects the accepted logical nodes, connections, windows and pipeline selections into the native TLGen schema. `FabricGenerator` invokes the actual `vendor/opentitan_tlgen/util/tlgen.py` with `--topcfg` and `--outdir`. The exact command and exit status are saved in the native log. TLGen emits the crossbar and address package; FlexSoC selects those two RTL outputs and renders the integration top from `src/flexsoc/templates/design/soc/soc.sv.j2`.
 
-The two-device topology uses a native one-to-many TL-UL socket, not a Python-generated transaction engine. Native primitives implement the request and response channels and decode. The top-level `u_host_adapter` is an actual `tlul_adapter_host` with `MAX_REQS(1)`; it bridges the UART's native `req/gnt/valid/rdata/err` interface to TL-UL. It enables command and write-data integrity generation; response integrity checking is disabled for this profile. That is a deliberate recorded profile limitation, not an integrity qualification.
+The two-device topology uses a native one-to-many TL-UL socket, not a Python-generated transaction engine. Native primitives implement the request and response channels and decode. The top-level `u_host_adapter` is an actual `tlul_adapter_host` with `MAX_REQS(1)`; it bridges the UART's native `req/gnt/valid/rdata/err` interface to TL-UL.
 
-Read the generated socket address selection and compare it with the address package. Trace `tl_uart_host_h2d/d2h` from the host adapter to `u_xbar_main` and then `tl_gpio_h2d/d2h` and `tl_timer_h2d/d2h` to the released IPs. The UART's unused CSR input receives `tlul_pkg::TL_H2D_DEFAULT` and its CSR output is disconnected. In the buffered variant compare the native FIFO depth/pass parameters against the direct variant; the authored GPIO request FIFO pass flag changes the request behavior, not the address map.
+It enables command and write-data integrity generation; response integrity checking is disabled for this profile. That is a deliberate recorded profile limitation, not an integrity qualification.
+
+Read the generated socket address selection and compare it with the address package. Trace `tl_uart_host_h2d/d2h` from the host adapter to `u_xbar_main` and then `tl_gpio_h2d/d2h` and `tl_timer_h2d/d2h` to the released IPs.
+
+The UART's unused CSR input receives `tlul_pkg::TL_H2D_DEFAULT` and its CSR output is disconnected. In the buffered variant compare the native FIFO depth/pass parameters against the direct variant; the authored GPIO request FIFO pass flag changes the request behavior, not the address map.
 
 ### 8.2 RegIface: FlexSoC builds a structural fabric from PULP
 
@@ -474,9 +549,13 @@ grep -nE 'host_uart_host_|local_gpio0_|local_timer0_|u_xbar_main|u_uart0|u_gpio0
 
 Read `src/flexsoc/tasks/design/soc/interconnect/reg_iface_gen.py` and the three templates in `src/flexsoc/templates/design/soc/interconnect/reg_iface/`. `render_crossbar()` computes each host's reachable targets, decoder rules and per-device fan-in. `package.sv.j2` renders the bus structs and host-specific address map. `xbar.sv.j2` renders the actual structural instances. `top.sv.j2` renders the UART adapter, local CSR address conversion and IP bindings.
 
-For this single-host fixture, the decoder has three choices: GPIO, timer and a local error target. The generated `u_decode_uart_host` receives the host address extended by one bit; its default index selects the error port of `s1n_uart_host`, the `reg_demux`. `err_uart_host` is the actual `reg_err_slv` with `ERR_VAL=32'hffffffff`. GPIO and timer each have one incoming host, so the template directly connects the request/response path rather than instantiating redundant `reg_mux` instances. When a topology has multiple hosts reaching a device, the generator renders `reg_mux` for that fan-in. Do not expect to find it instantiated in this single-host tutorial.
+For this single-host fixture, the decoder has three choices: GPIO, timer and a local error target. The generated `u_decode_uart_host` receives the host address extended by one bit; its default index selects the error port of `s1n_uart_host`, the `reg_demux`. `err_uart_host` is the actual `reg_err_slv` with `ERR_VAL=32'hffffffff`.
 
-Trace the global address to `local_gpio0_req` or `local_timer0_req` in the top. The validated aligned power-of-two windows allow the address to be sliced to the 4-bit GPIO or 5-bit timer CSR offset. This is why the window size and alignment checks matter. The native UART grant is related to the RegIface completion handshake; the integration generates the corresponding native response. The UART's unused CSR request is tied to zero.
+GPIO and timer each have one incoming host, so the template directly connects the request/response path rather than instantiating redundant `reg_mux` instances. When a topology has multiple hosts reaching a device, the generator renders `reg_mux` for that fan-in. Do not expect to find it instantiated in this single-host tutorial.
+
+Trace the global address to `local_gpio0_req` or `local_timer0_req` in the top. The validated aligned power-of-two windows allow the address to be sliced to the 4-bit GPIO or 5-bit timer CSR offset.
+
+This is why the window size and alignment checks matter. The native UART grant is related to the RegIface completion handshake; the integration generates the corresponding native response. The UART's unused CSR request is tied to zero.
 
 For `BUFFERED=1`, find `cut_uart_host` and `cut_gpio` (`reg_cut`). No cut is emitted at the timer. `reg_cut` provides the native completion-handshake buffering; it is not an AXI-style independent five-channel FIFO. This is a structurally generated network analogous to TLGen, with PULP RTL implementing the individual operations.
 
@@ -489,9 +568,13 @@ grep -nE 'NumHosts|NumDevices|NumRules|Cfg|AddrMap|axi_lite_xbar|spill_register|
 grep -nE 'host_busy_q|host_req_q|RESP_DECERR|local_gpio0_|local_timer0_|u_xbar_main|u_uart0' "$VARIANT/demo_soc.sv"
 ```
 
-Read `src/flexsoc/tasks/design/soc/interconnect/axi_gen.py` (`render_crossbar`, `render_top`) and `src/flexsoc/templates/design/soc/interconnect/axi_lite/`. PULP already provides `axi_lite_xbar`, so FlexSoC does not rebuild its internal arbitration. Instead it emits the native `Cfg` struct, typed arrays, address rules and optional independent channel cuts. In this example `NumHosts=1`, `NumDevices=2`, `NumRules=2`, address and data widths are 32, and `MaxMstTrans`/`MaxSlvTrans` are 1. The native 64-bit rule type can represent an exclusive upper address bound of `2**32` even for a 32-bit bus.
+Read `src/flexsoc/tasks/design/soc/interconnect/axi_gen.py` (`render_crossbar`, `render_top`) and `src/flexsoc/templates/design/soc/interconnect/axi_lite/`. PULP already provides `axi_lite_xbar`, so FlexSoC does not rebuild its internal arbitration. Instead it emits the native `Cfg` struct, typed arrays, address rules and optional independent channel cuts.
 
-The top-level adapter has `host_busy_q` and `host_req_q`. Follow the native UART request as it becomes AW/W or AR; the adapter handles the independent channel handshakes and returns the completed B or R result. No AXI burst or transaction ID is implied for AXI4-Lite. At the serial readback boundary, DECERR is normalized to `32'hffffffff`; native PULP error data is not assumed to be all ones. The error indication is retained. The local GPIO/timer address conversion again follows their aligned CSR windows.
+In this example `NumHosts=1`, `NumDevices=2`, `NumRules=2`, address and data widths are 32, and `MaxMstTrans`/`MaxSlvTrans` are 1. The native 64-bit rule type can represent an exclusive upper address bound of `2**32` even for a 32-bit bus.
+
+The top-level adapter has `host_busy_q` and `host_req_q`. Follow the native UART request as it becomes AW/W or AR; the adapter handles the independent channel handshakes and returns the completed B or R result. No AXI burst or transaction ID is implied for AXI4-Lite.
+
+At the serial readback boundary, DECERR is normalized to `32'hffffffff`; native PULP error data is not assumed to be all ones. The error indication is retained. The local GPIO/timer address conversion again follows their aligned CSR windows.
 
 For `BUFFERED=1`, find five `spill_register` instances on each selected port: `u_cut_uart_host_aw`, `_w`, `_ar`, `_b`, `_r`, and the corresponding `u_cut_gpio_*` instances. The forward and reverse channel connections are generated separately. The underlying crossbar is fully connected in this profile. This is a parametrized crossbar generator, not a second AXI implementation.
 
@@ -506,7 +589,9 @@ grep -nE 'u_xbar_main|u_guard_|u_error_|u_mem_ram|ram_storage|ram_strb|u_bridge_
 
 The same `axi_gen.py` selects the `axi/` templates. `full_ports()` derives flat port widths and directions from the topology. `render_full_top()` computes the RAM word count, address offset bits and byte shift. Open `src/flexsoc/templates/design/soc/interconnect/axi/{package,xbar,top}.sv.j2` to follow how these values become SystemVerilog.
 
-In the generated package, `AddrWidth` and `DataWidth` equal `WIDTH`, `HostIdWidth=4` and `DeviceIdWidth=HostIdWidth+$clog2(2)=5`. The channel structs distinguish host and device ID types. The crossbar `Cfg` carries two hosts, two devices, two address rules and configured outstanding limits of four. The generated `Connectivity` uses host/device order: CPU can reach both devices; DMA can reach RAM only. For the packed array the rendered initializer is `'{2'b01, 2'b11}` (host index 1 = DMA, host index 0 = CPU; bit 0 = RAM). Read the array declaration together with the initializer instead of interpreting its textual order as CPU-first.
+In the generated package, `AddrWidth` and `DataWidth` equal `WIDTH`, `HostIdWidth=4` and `DeviceIdWidth=HostIdWidth+$clog2(2)=5`. The channel structs distinguish host and device ID types. The crossbar `Cfg` carries two hosts, two devices, two address rules and configured outstanding limits of four. The generated `Connectivity` uses host/device order: CPU can reach both devices; DMA can reach RAM only.
+
+For the packed array the rendered initializer is `'{2'b01, 2'b11}` (host index 1 = DMA, host index 0 = CPU; bit 0 = RAM). Read the array declaration together with the initializer instead of interpreting its textual order as CPU-first.
 
 `u_axi_xbar` instantiates the original PULP `axi_xbar`. Its `ATOPs` parameter enables transport of the extension; this is not an atomic memory implementation. The generated top connects `cpu_*`/`dma_*` pins to typed requests and responses, then to `u_xbar_main`.
 
@@ -535,7 +620,9 @@ find "$REPO/vendor" "$RUN/design/rtl/dependencies" -type f \
 
 The final filelist, not the number of copies returned by `find`, identifies the actual compiled version. The generated files are recorded under `.fx/evidence/design/soc/generation/evidence.json`. A pristine rerun can explicitly use `soc --run --force`; manually modified or untracked outputs are rejected rather than overwritten silently.
 
-## 9. Filelist: resolve the real RTL closure
+<a name="9-filelist-resolve-the-real-rtl-closure"></a>
+
+## 🏗️ 9. Filelist: resolve the real RTL closure
 
 ```bash
 fx flist --run
@@ -548,11 +635,15 @@ less "$VARIANT/flist/slang.log"
 
 `flist --run` invokes Slang. It consumes the selected top, ordered source/include seed and the available pinned libraries. It resolves the complete ordered RTL closure, including fabric primitive dependencies; the native log records the tool operation. `rtl.f` is the actual list of compilation inputs. It does not include unrelated interface tops or the later testbench wrapper.
 
-Compare the source seed with this final filelist. For UART, look for the actual UART/GPIO/timer RTL, the selected generated crossbar/package and appropriate vendor socket/decoder/xbar. For Full AXI, look for `axi_xbar.sv`, its demux/mux support, `axi_to_detailed_mem.sv`, `axi_to_axi_lite.sv`, and the generated `demo_soc.sv`. The source order matters for SystemVerilog package and type dependencies. Include paths and source fingerprints are tracked in `rtl.f.json`. The separate Filelist Evidence lives under `.fx/evidence/design/rtl/flist/<itf>/`.
+Compare the source seed with this final filelist. For UART, look for the actual UART/GPIO/timer RTL, the selected generated crossbar/package and appropriate vendor socket/decoder/xbar. For Full AXI, look for `axi_xbar.sv`, its demux/mux support, `axi_to_detailed_mem.sv`, `axi_to_axi_lite.sv`, and the generated `demo_soc.sv`.
+
+The source order matters for SystemVerilog package and type dependencies. Include paths and source fingerprints are tracked in `rtl.f.json`. The separate Filelist Evidence lives under `.fx/evidence/design/rtl/flist/<itf>/`.
 
 `CLEAN` means the recorded closure matches its inputs; it is not a functional PASS. `--validate` verifies the saved closure without running Slang again. This is the same vertical stage used for IPs: no additional SoC-specific filelist framework is needed.
 
-## 10. Graph: elaborate and inspect the hardware
+<a name="10-graph-elaborate-and-inspect-the-hardware"></a>
+
+## 🧩 10. Graph: elaborate and inspect the hardware
 
 ```bash
 fx graph --run
@@ -578,11 +669,15 @@ print('Index keys:', list(index))
 PY
 ```
 
-Use the graph view and actual elaborated hierarchy to correlate `demo_soc`, `u_xbar_main` and the configured instances. A source text declaration alone is not proof that a parameterized instance is present after elaboration; Graph observes the selected hardware. This matters for UART `EnableHost=1` and for the optional buffering nodes. In the AXI example the wider channel structs, ID routing and real native components enlarge the AST. The size commands above report the current run rather than hardcoding a number.
+Use the graph view and actual elaborated hierarchy to correlate `demo_soc`, `u_xbar_main` and the configured instances. A source text declaration alone is not proof that a parameterized instance is present after elaboration; Graph observes the selected hardware.
+
+This matters for UART `EnableHost=1` and for the optional buffering nodes. In the AXI example the wider channel structs, ID routing and real native components enlarge the AST. The size commands above report the current run rather than hardcoding a number.
 
 Graph Evidence is in `.fx/evidence/design/rtl/graph/<itf>/`. Validation reads it; it does not rerun elaboration. A structural graph describes the hardware but does not itself prove a CDC, timing or protocol property.
 
-## 11. Lint: read the actual diagnostics
+<a name="11-lint-read-the-actual-diagnostics"></a>
+
+## 🔬 11. Lint: read the actual diagnostics
 
 ```bash
 fx lint --run --tool all
@@ -601,7 +696,9 @@ Inspect priority, native severity, rule, owner, source path and line. `ip` inclu
 
 For a generated finding open the named system RTL line and trace it to the relevant template and authored input. For a common finding inspect the actual filelist entry and upstream primitive. This keeps investigation separate from modification of vendor code.
 
-## 12. SDC: inspect the structural timing constraints
+<a name="12-sdc-inspect-the-structural-timing-constraints"></a>
+
+## 📊 12. SDC: inspect the structural timing constraints
 
 ```bash
 fx sdc --run
@@ -614,7 +711,9 @@ python -m json.tool "$VARIANT/sdc/results/summary.json"
 
 The SDC producer consumes the existing clean Graph and Config clock/reset intent. The template is `src/flexsoc/templates/design/rtl/sdc/constraints.sdc.j2`. Find the primary `clk_i` clock definition at 10 ns, its reset treatment, input and output constraints, and any unresolved domain notes. Clock/reset intent derives from the Config authored in section 3; associations derive from Graph. There is no separate duplicate timing-intent file to edit in this example.
 
-The UART TX enable can be constant in this profile; a `PARTIAL` structural result can report an unresolved domain. It is not correct to invent a clock association to suppress that observation. `GENERATED` or `PARTIAL` is a production status, not static timing sign-off. The SDC file is editable, and `fx sdc --validate --itf "$ITF"` is available for explicitly accepting its current bytes if you edit it. It does not invoke STA.
+The UART TX enable can be constant in this profile; a `PARTIAL` structural result can report an unresolved domain. It is not correct to invent a clock association to suppress that observation. `GENERATED` or `PARTIAL` is a production status, not static timing sign-off.
+
+The SDC file is editable, and `fx sdc --validate --itf "$ITF"` is available for explicitly accepting its current bytes if you edit it. It does not invoke STA.
 
 Before proceeding, inspect system CDC/RDC as independent structural screens:
 
@@ -630,7 +729,9 @@ stop to diagnose it. A reviewed IP does not automatically close system
 crossings. Document assumptions, remaining findings and scope gaps; do not
 claim system qualification or blanket acceptance from this exercise.
 
-## 13. TB: scaffold the real simulator boundary
+<a name="13-tb-scaffold-the-real-simulator-boundary"></a>
+
+## 🧩 13. TB: scaffold the real simulator boundary
 
 ```bash
 fx tb --setup --period-ns 10
@@ -654,7 +755,9 @@ The UART wrapper exposes RX/TX, GPIO data/enable/interrupt and timer interrupt. 
 
 The 10 ns clock corresponds to the Config and the authored serial timing. TB validation checks the wrapper, Python and current RTL closure with real Slang where applicable. It does not run Make or Verilator. `rtest --run` owns execution. The distinction between wrapper scaffold and authored scenario means you can change stimulus without rewriting the wrapper or copying a simulator runtime into the workspace.
 
-## 14. RTL Tests: author and execute the scenario
+<a name="14-rtl-tests-author-and-execute-the-scenario"></a>
+
+## 🔬 14. RTL Tests: author and execute the scenario
 
 ```bash
 fx rtest --setup
@@ -672,7 +775,9 @@ fx coverage --run
 fx coverage --summary
 ```
 
-The configured scenario template has sections for the scenario identity, configured fabric and endpoints, independent inputs and expected results, the functional sequence and its entry point. The authored reference scenario uses `Scenario` from `flexsoc.tasks.dv.rtl.functional.tests`. Its `build(seed=1)` returns the actual scenario object. The initial incomplete `functional.py` is renamed and replaced, not left alongside the completed scenario. `validate` builds and accepts the authored scenario but does not simulate it.
+The configured scenario template has sections for the scenario identity, configured fabric and endpoints, independent inputs and expected results, the functional sequence and its entry point. The authored reference scenario uses `Scenario` from `flexsoc.tasks.dv.rtl.functional.tests`.
+
+Its `build(seed=1)` returns the actual scenario object. The initial incomplete `functional.py` is renamed and replaced, not left alongside the completed scenario. `validate` builds and accepts the authored scenario but does not simulate it.
 
 `rtest --run` launches Make, Verilator and Cocotb using the accepted wrapper and scenario. The simulator compiles the real RTL filelist. A zero process exit alone is insufficient: JUnit, actual functional activity, checks and the finalized runtime trace must agree. Each scenario specifies a simulation-time limit (`20000 us` for UART, `2000 us` for AXI memory); the native process also has its CLI timeout.
 
@@ -699,7 +804,9 @@ The same scenario is used for the three fabrics and both buffering choices. Only
 
 Open `axi_memory.py`. The scenario instantiates `AxiMaster` for the CPU and DMA prefixes and `AxiLiteRam` for the external peripheral prefix. All use `dut.clk_i`, `dut.rst_ni` and `reset_active_level=False`. The BFM does not own the ATOP extension field; the scenario drives `cpu_awatop` and `dma_awatop` explicitly. The word length is read from the actual `cpu_wdata` handle. The internal RAM is never replaced with an `AxiRam` model.
 
-The `write()` and `read()` helpers compare actual native B/R responses; reads additionally compare returned length and independent expected bytes. The asynchronous monitor observes settled signals at falling edge/read-only, counts accepted AW/W/AR activity, completed B and final R beats, tracks pending AR IDs per master and records handshake events. It checks valid and payload stability while B or R is stalled. This is additional observation of the real bus, not a count of API calls pretending to be hardware transactions.
+The `write()` and `read()` helpers compare actual native B/R responses; reads additionally compare returned length and independent expected bytes. The asynchronous monitor observes settled signals at falling edge/read-only, counts accepted AW/W/AR activity, completed B and final R beats, tracks pending AR IDs per master and records handshake events.
+
+It checks valid and payload stability while B or R is stalled. This is additional observation of the real bus, not a count of API calls pretending to be hardware transactions.
 
 | Ordered test event | Stimulus | Actual property checked |
 |---|---|---|
@@ -719,7 +826,11 @@ The `write()` and `read()` helpers compare actual native B/R responses; reads ad
 
 The monitor requires CPU outstanding reads to reach at least two and at most four, and both CPU B/R stall measurements to be nonzero. Its recorded activity is tested in the same scenario. This does not claim exhaustive AXI protocol compliance: it verifies precisely these directed operations. FIXED rejection is implemented in RTL but is not a distinct stimulus in this scenario.
 
-## 15. Results: inspect the run, scoreboard and report
+<a name="15-results-inspect-the-run-scoreboard-and-report"></a>
+
+## 📊 15. Results: inspect the run, scoreboard and report
+
+> **🔎 Engineering checkpoint.** Require observed checks at the intended system boundary. Compare the transaction scoreboard with the corresponding known-answer model.
 
 ```bash
 fx rtest --show
@@ -794,7 +905,11 @@ fx rtest --view
 
 The saved HTML snapshot is `dv/rtl/functional/reports/<itf>/scenario-<test>.html`. `--view` generates the report and requests opening it in the browser. The report consumes saved results; it never compiles or simulates. Use it to inspect checks, run status, metrics and links to the original artifacts. `rtest --show` remains a read-only result view; it does not generate this report implicitly.
 
-## 16. Waveforms: debug the system by transaction
+<a name="16-waveforms-debug-the-system-by-transaction"></a>
+
+## 📊 16. Waveforms: debug the system by transaction
+
+> **🔎 Engineering checkpoint.** Choose one transaction and follow its handshake, address, payload and response; do not infer protocol correctness from a static signal snapshot.
 
 Waveform viewing uses the existing recorded simulation. Neither `--wave` nor viewer preparation reruns a test. Use the same `ITF`, `SCENARIO` and `RUN` variables from the successful run.
 
@@ -918,9 +1033,13 @@ Use hex radix for address/data/strobes, unsigned or hex for IDs and burst length
 
 For the 64-byte INCR transfer the exact accepted beat count is determined from the waveform, not the number of clock cycles taken. Compare latency between direct and buffered profiles by measuring from accepted address to accepted response and holding the same transaction definition. Do not claim a throughput difference from the serial UART timing or an unaccepted VALID.
 
-To debug internal ID extension or endpoint arbitration, inspect `u_dut.u_xbar_main.u_axi_xbar`, `u_dut.u_guard_ram`, `u_dut.u_mem_ram` and `u_dut.u_bridge_peripheral` in the actual dump hierarchy. In buffered runs inspect `u_cut_cpu` and `u_cut_ram` inside `u_xbar_main`. Use the generated RTL to identify which signal is input, which is output and what constitutes an accepted handshake. If the dump omits a specific internal struct member, use the observable flat channels and the recorded event trace rather than inventing a waveform signal.
+To debug internal ID extension or endpoint arbitration, inspect `u_dut.u_xbar_main.u_axi_xbar`, `u_dut.u_guard_ram`, `u_dut.u_mem_ram` and `u_dut.u_bridge_peripheral` in the actual dump hierarchy. In buffered runs inspect `u_cut_cpu` and `u_cut_ram` inside `u_xbar_main`.
 
-## 17. Repeat the variants and run the E2E regression
+Use the generated RTL to identify which signal is input, which is output and what constitutes an accepted handshake. If the dump omits a specific internal struct member, use the observable flat channels and the recorded event trace rather than inventing a waveform signal.
+
+<a name="17-repeat-the-variants-and-run-the-e2e-regression"></a>
+
+## 🔬 17. Repeat the variants and run the E2E regression
 
 Repeat sections 2–16 for each desired independent workspace. The fixtures and selected edits are the same as those in the native regression. No workspace is reused across interface/width/buffering choices.
 
@@ -932,7 +1051,9 @@ Repeat sections 2–16 for each desired independent workspace. The fixtures and 
 | AXI memory | `axi` | 32 | `False-32` | `True-32` |
 | AXI memory | `axi` | 64 | `False-64` | `True-64` |
 
-The ten cases are selected by two parameterized tests in `tests/e2e/soc/processorless`. Each case starts with a new temporary workspace and invokes the public `fx` executable via `subprocess.run`, with shell-local workspace context (UART) or explicit workspace and isolation options (AXI memory). The E2E checks the scaffold, copies the authored fixture as the edit, validates, executes the native tools and asserts the resulting status and actual check counts. It does not import a prebuilt simulator result. The tutorial adds explicit read-only inspections, report generation and viewer operations for manual debugging.
+The ten cases are selected by two parameterized tests in `tests/e2e/soc/processorless`. Each case starts with a new temporary workspace and invokes the public `fx` executable via `subprocess.run`, with shell-local workspace context (UART) or explicit workspace and isolation options (AXI memory).
+
+The E2E checks the scaffold, copies the authored fixture as the edit, validates, executes the native tools and asserts the resulting status and actual check counts. It does not import a prebuilt simulator result. The tutorial adds explicit read-only inspections, report generation and viewer operations for manual debugging.
 
 ```bash
 cd "$REPO"
@@ -974,7 +1095,9 @@ case fails; do not weaken the scenario or waive the dependency fingerprint
 check. Read the actual current regression results, rather than combining
 outcomes from different release or toolchain revisions.
 
-## 18. Evidence, workspace layout and source navigation
+<a name="18-evidence-workspace-layout-and-source-navigation"></a>
+
+## 🛡️ 18. Evidence, workspace layout and source navigation
 
 ### 18.1 Locate everything after the tutorial
 
@@ -1036,7 +1159,9 @@ The workspace is the system development record. The original IP library remains 
 
 These are distinct axes. Composition acceptance does not prove simulation success. Lint execution PASS does not mean no findings. A simulation PASS does not mean every protocol operation is covered. Read-only views neither repair nor accept evidence. The system result describes the directed functional tests, not a system qualification.
 
-Use `fx soc --show --json`, `fx flist --validate --itf "$ITF"`, `fx graph --validate --itf "$ITF"` and `fx rtest --show --itf "$ITF" --test "$SCENARIO"` to check the individual stages. Inspect the changed-input names rather than editing recorded digests. To experiment with address placement, width or pipeline selection, create a new workspace from the same authored fixture and edit it before import/validation; this preserves an unambiguous comparison between runs.
+Use `fx soc --show --json`, `fx flist --validate --itf "$ITF"`, `fx graph --validate --itf "$ITF"` and `fx rtest --show --itf "$ITF" --test "$SCENARIO"` to check the individual stages. Inspect the changed-input names rather than editing recorded digests.
+
+To experiment with address placement, width or pipeline selection, create a new workspace from the same authored fixture and edit it before import/validation; this preserves an unambiguous comparison between runs.
 
 ### 18.3 Follow the framework implementation from CLI to artifacts
 
@@ -1071,3 +1196,15 @@ Read the template and its caller together: a template is not a protocol specific
 - [RTL results, reports and waveform layouts](../reference/06_functional_verification.md#result-reports)
 
 The completed tutorial demonstrates two systems, ten parameterized configurations, the native CLI lifecycle, real hardware generation from authored topology, independent functional models and actual pin-level RTL verification. Use the saved workspace and recorded results as the engineering reference, rather than treating an example command or a source template as evidence of a test result.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. Why must UART transactions pass through the generated fabric instead of direct CSR testbench access?
+2. How does an address window or endpoint role constrain routing?
+3. Why do the five AXI channels require separate observation and what does backpressure change?
+
+[↑ Return to the tutorial index](readme.md)

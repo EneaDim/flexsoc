@@ -24,13 +24,15 @@ checks are a redesign of the former CSR-oracle checks; they do not claim to
 verify the original register-level requirements. The original source remains
 in the provided archive for historical comparison.
 
-## Specification SHA-256 (Migration candidate 1.0.0)
+## Specification SHA-256 (Current migration candidate 1.0.0)
+
+These hashes identify the current fixture files, not the historical archive.
 
 ```text
 428028ce5d6ccf5692a9d1a67b1880eecff2fc956910df912017d14a8a2df2c4  spec/cds.md
 0346d32ce941f0986a0b965e0cd97f4ddd22df4931319fefe27d727bef32e770  spec/requirements.yaml
 bd5e0cae8e76c009b28b0146f7e36150b45458484b03f93ebc67f35655516df3  spec/tds.md
-0eaa7c82d446dea94b7f486b062a60be0f676aaa4343fcbc4ee62ff92d0c45b3  spec/testplan.yaml
+850f45ef269e9ad1c4b20287aec66c34e1ed8551cd4ecb6b486e737e0df90b04  spec/testplan.yaml
 ```
 
 ## RTL architecture and RTL Tests — distinct from the Model

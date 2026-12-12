@@ -1,4 +1,14 @@
-# 02. Specification: from product intent to verification obligations
+<a name="02-specification-from-product-intent-to-verification-obligations"></a>
+
+# 📝 02. Specification: from product intent to verification obligations
+
+[📚 Documentation](../readme.md) · [📖 Reference index](readme.md)
+
+*Design intent · L1 and beyond*
+
+**🎯 At a glance.** Turn a product description into measurable requirements and explicit verification obligations.
+
+**🎓 Learning objectives.** Write requirements with observable criteria, then allocate tests without treating planned tests as observed results.
 
 A specification is an engineering contract, not a description of a finished
 implementation. It defines what is required, the operating envelope, observable
@@ -8,7 +18,20 @@ actual verification results separately.
 
 <a name="specification"></a>
 
-## 1. Engineering method
+## 🧭 In this chapter
+
+- [🧠 1. Engineering method](#1-engineering-method)
+- [📥 2. Inputs and document structure](#2-inputs-and-document-structure)
+- [💻 3. CLI reference](#3-cli-reference)
+- [🧪 4. Worked authoring example](#4-worked-authoring-example)
+- [🩺 5. Review and troubleshooting](#5-review-and-troubleshooting)
+- [🔗 Source contract and references](#source-contract-and-references)
+
+---
+
+<a name="1-engineering-method"></a>
+
+## 🧠 1. Engineering method
 
 ```mermaid
 flowchart LR
@@ -25,6 +48,7 @@ Preserve original customer data in the CDS. In the TDS translate those needs
 into a feasible technical architecture: define the functional boundary,
 interfaces, data representation, timing, reset and exceptional behavior,
 resource limits and trade-offs. Distinguish assumptions from requirements.
+
 Resolve conflicts with the responsible engineer rather than silently choosing
 an implementation. Requirements should be independently measurable and have
 stable identities. A testpoint allocates one or more requirements to a
@@ -33,18 +57,23 @@ verification objective and names the actual cases or supported policy gates.
 For example, a GPIO input filter requirement should state whether a short
 excursion is rejected and a persistent value accepted, under a defined
 sampling condition. A count of clock cycles is not an absolute duration
-unless the clock period is specified. The design decision to use a sampled
+unless the clock period is specified.
+
+The design decision to use a sampled
 stability counter belongs in the TDS. A model can check discrete sample
 sequences; RTL tests can additionally check reset and timing. Neither can
 establish analog metastability behavior merely by passing those sequences.
 
-## 2. Inputs and document structure
+<a name="2-inputs-and-document-structure"></a>
+
+## 📥 2. Inputs and document structure
 
 The only mandatory workspace context is a resolved run directory. Spec does
 not require accepted Config, a Model, RTL or native tools. If a valid project
 name is available from the saved Config, setup uses it in the scaffolds;
 otherwise it uses the workspace name. The source inventory is recursive and
 includes all visible regular files under `spec/`, irrespective of extension.
+
 Dot-prefixed entries are ignored; visible symlinks are rejected. Keep temporary
 editor files and generated results outside this tree.
 
@@ -59,6 +88,8 @@ WORKSPACE/spec/
   testplan.yaml            # Verification allocations
   attachments/             # Other authored technical data
 ```
+
+**Reading order:** customer intent → technical contract → measurable requirements → allocated tests. The allocation describes an obligation, not a passing observation.
 
 ### Customer design specification (CDS)
 
@@ -151,7 +182,9 @@ items:
 These snippets illustrate a contract; the named tests must actually be
 implemented and executed before their allocation supports a release.
 
-## 3. CLI reference
+<a name="3-cli-reference"></a>
+
+## 💻 3. CLI reference
 
 | Option | Effect and constraints |
 |---|---|
@@ -187,12 +220,16 @@ Setup creates `cds.md`, `tds.md`, `requirements.yaml`, `testplan.yaml` only
 where missing. If real customer files exist under `cds/` and `cds.md` is absent,
 setup does not add a competing default CDS. It never accepts a scaffold.
 Validation rejects structural errors such as duplicate IDs, malformed YAML,
-invalid field types or unsafe inventory. Missing documents or missing links
+invalid field types or unsafe inventory.
+
+Missing documents or missing links
 can be reported as gaps while a nonempty structurally valid inventory is
 accepted; acceptance is not approval of completeness. `--show` reports both
 issues and structural errors without modifying files.
 
-## 4. Worked authoring example
+<a name="4-worked-authoring-example"></a>
+
+## 🧪 4. Worked authoring example
 
 Start in a new workspace from the activated environment. The following commands
 create the project and its editable specification skeleton:
@@ -225,7 +262,9 @@ source is added. Revalidate only after reviewing the change. To see the
 verification allocation after executing the relevant tests, explicitly run
 Trace for the intended supported scope; see [Trace](12_trace_qualification_release_and_reporting.md#trace).
 
-## 5. Review and troubleshooting
+<a name="5-review-and-troubleshooting"></a>
+
+## 🩺 5. Review and troubleshooting
 
 For a concrete project, inspect the GPIO [TDS](../../tests/fixtures/gpio/spec/tds.md),
 [requirements](../../tests/fixtures/gpio/spec/requirements.yaml) and
@@ -239,7 +278,9 @@ If acceptance succeeds with gaps, resolve them before requesting qualification.
 Do not remove a requirement simply because a test fails. A clean record proves
 that the authored snapshot is unchanged, not that the design meets its intent.
 
-## Source contract and references
+<a name="source-contract-and-references"></a>
+
+## 🔗 Source contract and references
 
 `src/flexsoc/tasks/spec/spec.py` owns setup and acceptance;
 `documents.py` in the same directory parses headings, unique YAML mappings and
@@ -250,3 +291,12 @@ For engineering examples, see the [OpenTitan AES theory of operation](https://op
 and [OpenTitan testplanner](https://opentitan.org/book/util/dvsim/doc/testplanner.html).
 These illustrate design and verification methodology, not an additional
 mandatory FlexSoC schema.
+
+---
+
+## 🎓 Check your understanding
+
+1. Which requirement can be measured by the saturating arithmetic example?
+2. What evidence distinguishes a testplan entry from a verified requirement?
+
+**➡️ Continue:** [Next reference chapter](03_model_and_model_tests.md).

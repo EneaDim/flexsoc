@@ -1,5 +1,33 @@
 # 🧪 Test architecture
 
+[📚 Documentation](../readme.md) · [📖 Development guide](readme.md)
+
+*Tests · Native regression · Portability*
+
+**🎯 At a glance.** Maintain reproducible acceptance tests without replacing native observations or weakening scope.
+
+**🎓 Learning objectives.** Distinguish unit, integration and E2E; reproduce a locked environment; isolate workspace paths and identify the first failing engineering boundary.
+
+## 🧭 In this chapter
+
+- [🧭 Portability checklist](#portability-checklist-for-contributors)
+- [📦 Clean native release regression](#clean-native-release-regression)
+- [🏗️ ASIC IP workflow through post-implementation analysis](#asic-ip-workflow-through-post-implementation-analysis)
+
+---
+
+## 🧠 Engineering map
+
+| Boundary | What to understand and inspect |
+| --- | --- |
+| **Unit** | Focused stage or component behavior with minimal prerequisites. |
+| **Integration** | Actual interactions between stages and native tools where required. |
+| **E2E** | Complete public workflow and release contracts. |
+| **Deployment verification** | Native environment integrity; not a substitute for application regressions. |
+
+> [!IMPORTANT]
+> Preserve the existing engineering contracts and stage ownership. See [AGENTS.md](../../AGENTS.md) for the permanent contributor rules.
+
 A public stage contract starts at `FlexSoCCLI` or the installed `fx` executable:
 CLI → API → LocalExecutor → Task → Result → rendering. Test actual outputs,
 exit codes, artifacts, freshness, integrity and the absence of unwanted effects.
@@ -9,6 +37,7 @@ Integration exercises interactions across stages. E2E exercises complete
 engineering workflows and release lifecycles through the installed entry point.
 Pure domain/component tests remain appropriate for algorithmic invariants and
 policy truth tables; controlled inputs are never evidence of native success.
+
 No fake native executable, fake tool output or simulated passing stage is allowed
 in a public contract test. Use real Python, GCC, Octave, RegGen, Slang, Verilator,
 Cocotb and Formal tools when required. Use GNU Octave for `.m` regression cases;
@@ -24,7 +53,23 @@ The [test guide](../../tests/readme.md) contains the regression commands and
 coverage map.
 
 
-## Clean native release regression
+<a name="portability-checklist-for-contributors"></a>
+
+## 🧭 Portability checklist for contributors
+
+| Concern | Rule |
+| --- | --- |
+| Repository root | Resolve through the existing test support paths and project context, not a developer's home directory or `/workspace`. |
+| Temporary directories | Use `tmp_path`; never infer the project by counting parent directories of an arbitrary fixture. |
+| Tool discovery | Use the actual native tool resolution and accepted versions. |
+| Dependencies | Synchronize the locked Python environment and acquire required pinned vendor inputs before the native campaign. |
+| CI comparison | Reproduce the same commit, image digest, suite, and pytest options. A cancelled job is not a failed test. |
+
+CI mounts the checked-out FlexSoC framework into the verified toolchain image, installs the locked Python project and executes native regressions. Use the actual workflow and recorded logs as the authoritative execution recipe; the container path is an execution detail, not a functional requirement.
+
+<a name="clean-native-release-regression"></a>
+
+## 📦 Clean native release regression
 
 Use the pinned environment and the same reviewed application revision for the
 whole campaign. The verified image is a toolchain qualification, not an
@@ -173,7 +218,9 @@ The existing native EQY matrix remains enabled in the full regression.
 Use [PPA exploration](../reference/08_technology_and_synthesis.md#ppa) in a separate source workspace.
 The complete 18-profile comparison is vectorless; do not combine workload
 VCD power with vectorless Pareto data. Explicitly select a feasible trial and
-transfer the sealed Model closure to that trial only. Measure GLS profiles and
+transfer the sealed Model closure to that trial only.
+
+Measure GLS profiles and
 annotation coverage before proposing any cache or new defaults. Vary one
 physical parameter at a time, retaining routing DRC and timing gates. The
 engineering plan records the baseline, outstanding experiments and limitations.
@@ -201,7 +248,9 @@ main workflow publishes the exact native-verified OCI digest and freezes the
 image lock, then require application CI on that immutable image. Report actual
 native tutorial results, package integrity and outstanding engineering reviews.
 
-## ASIC IP workflow through post-implementation analysis
+<a name="asic-ip-workflow-through-post-implementation-analysis"></a>
+
+## 🏗️ ASIC IP workflow through post-implementation analysis
 
 Use the existing authored IP fixtures. Start with `single`, then `multi`,
 `fsm`, `uart`, and `ethernet`. This technical E2E is separate from L2 review and explicit L3/L4 qualification.
@@ -259,7 +308,9 @@ viewer and inspect the same workload on both netlists.
 Inspect the failed stage log, correct its authored inputs if needed and run
 its explicit validation. Invoke the same runner command with the same workspace
 and workload. Successful current stage/analysis records are reused. Existing
-PDK settings are never overwritten or implicitly revalidated. For an older
+PDK settings are never overwritten or implicitly revalidated.
+
+For an older
 workspace, follow the explicit migration in the [PDK guide](../reference/08_technology_and_synthesis.md#pdk). For a
 failure before RTL/DV prerequisites were accepted, complete those stages using
 the public CLI first. The runner does not reauthor an existing workspace.
@@ -358,7 +409,9 @@ GLS uses Cocotb 2.1's actual Verilator executable and results-file targets as
 separate compilation and simulation phases. Both logs are retained. Current
 passing GLS results can be reused with `--reuse`; a cross-workload compiled
 binary cache is not introduced. The requested synthesis/physical settings are
-written only when the stage is first scaffolded. An incompatible request for
+written only when the stage is first scaffolded.
+
+An incompatible request for
 an existing workspace is rejected instead of silently changing its settings.
 The original workspace can be kept for comparison. Automatic candidate
 selection and formal L3/L4 release qualification are not provided by this
@@ -382,3 +435,15 @@ L4 requires completed physical implementation and passing independent
 post-IMPL analyses. If the runner stopped at post-SYN, only evaluate L3.
 See [qualification](../reference/12_trace_qualification_release_and_reporting.md#qualification) and [package](../reference/12_trace_qualification_release_and_reporting.md#package)
 for required gates, workload scope and distinct release libraries.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. Why should a test avoid assuming a particular depth of pytest temporary paths?
+2. How can a skipped native dependency obscure a release regression?
+3. How do you reproduce a failed CI node without editing the test or rebuilding the toolchain?
+
+[↑ Return to the chapter index](readme.md)

@@ -1,4 +1,41 @@
-# 09 — Physical implementation
+<a name="09--physical-implementation"></a>
+
+# 🏗️ 09 — Physical implementation
+
+[📚 Documentation](../readme.md) · [📖 Reference](readme.md)
+
+*Floorplanning · Placement · CTS · Routing*
+
+**🎯 At a glance.** Turn a recorded mapped netlist into a physical implementation using the native ORFS flow.
+
+**🎓 Learning objectives.** Explain the purpose of each physical phase; distinguish placement density from utilization; diagnose a native failure and interpret extracted outputs.
+
+## 🧭 In this chapter
+
+- [🏗️ Engineering foundations](#engineering-foundations)
+- [🏗️ Inputs, settings and operations](#inputs-settings-and-operations)
+  - [Public CLI and configuration](#public-cli-and-configuration)
+- [📊 Physical QoR](#physical-qor)
+- [🏗️ Observable physical phases](#observable-physical-phases)
+- [🩺 Interrupted-run diagnostics](#interrupted-run-diagnostics)
+- [🏗️ Physical headroom and routing policy](#physical-headroom-and-routing-policy)
+- [🏗️ Controlled physical experiment after PPA](#controlled-physical-experiment-after-ppa)
+- [💻 Public Python contract and templates](#public-python-contract-and-templates)
+
+---
+
+## 🧠 Engineering map
+
+| Boundary | What to understand and inspect |
+| --- | --- |
+| **Floorplan** | Core geometry, utilization and pin/power-grid intent. |
+| **Placement** | Cell locations, congestion and estimated timing. |
+| **CTS** | Clock distribution, insertion delay and skew. |
+| **Routing and finalization** | Wires, extracted parasitics, final netlist and layout. |
+| **Independent post-IMPL analysis** | STA and other scoped checks on the final implementation, not merely a successful Make exit. |
+
+> [!IMPORTANT]
+> Each operation has its own inputs, result and acceptance boundary. Follow the actual lifecycle and inspect Evidence; the map does not imply automatic execution or qualification.
 
 Consume the current recorded synthesis netlist and accepted timing intent.
 The native ORFS flow owns floorplanning, placement, CTS, routing, extraction
@@ -13,14 +50,18 @@ fx impl --run --itf tlul
 fx impl --show --itf tlul
 ```
 
-## Engineering foundations
+<a name="engineering-foundations"></a>
+
+## 🏗️ Engineering foundations
 
 A logical netlist describes cells and connectivity; physical implementation
 assigns geometry, builds the clock network and wires the connections. The
 physical path includes placement delay, estimated/routed parasitics and real
 clock insertion/skew. Setup and hold are different constraints: setup limits
 the late arrival of data, while hold prevents data changing too early at the
-capture register. A positive pre-placement setup slack does not guarantee
+capture register.
+
+A positive pre-placement setup slack does not guarantee
 routed timing. Buffer insertion, resizing and routing can affect both area
 and timing; reducing utilization may improve routability at the cost of a
 larger die and longer wires.
@@ -45,7 +86,9 @@ original RTL again. Review the consumed netlist and accepted timing intent.
 The first scope is a standard-cell IP; hard macros and foundry signoff require
 additional physical contracts beyond this stage.
 
-## Inputs, settings and operations
+<a name="inputs-settings-and-operations"></a>
+
+## 🏗️ Inputs, settings and operations
 
 The scaffold selects core utilization, placement density, hold margin,
 slew/capacitance margins and build jobs. Technology is inherited from the
@@ -60,7 +103,9 @@ The GDS is not physical-signoff evidence.
 
 The current attempt is a numeric directory, and the recorded accepted-input
 fingerprint and external content hashes determine compatibility. A recorded
-attempt can resume verified compatible native Make checkpoints. A plain run
+attempt can resume verified compatible native Make checkpoints.
+
+A plain run
 can replace an incompatible or unrecorded latest numeric attempt; preserve
 it explicitly using `--new-attempt` before rerunning. Do not edit native
 checkpoints in place. Only `--run --reuse` returns a current successful result
@@ -137,7 +182,19 @@ addon 0.20 and CTS cluster size 8; it retains authored geometry. New settings
 use the complete current schema. Unknown fields and invalid values are rejected.
 Changing accepted settings does not implicitly rerun implementation or STA.
 
-## Physical QoR
+## 🔎 Read the physical design as an experiment
+
+When investigating congestion or timing, compare one controlled change against a preserved native attempt. The selected netlist, platform and timing intent must be known before comparing the geometry.
+
+- Inspect the floorplan and pin distribution before attributing congestion to placement.
+- Inspect placement density and clock-tree observations before interpreting routed timing.
+- Inspect the final extracted view before reporting post-route metrics.
+
+A successful earlier phase is useful diagnostic evidence but does not replace the required final artifacts.
+
+<a name="physical-qor"></a>
+
+## 📊 Physical QoR
 
 `qor.json` collects native ORFS checkpoint JSON metrics from the current
 attempt, including final area, utilization, timing, wirelength and routed
@@ -148,7 +205,9 @@ Routing DRC metrics are not foundry-qualified DRC/LVS evidence. Post-Impl
 Signoff Show compares matching current STA corner results to Post-Syn.
 
 
-## Observable physical phases
+<a name="observable-physical-phases"></a>
+
+## 🏗️ Observable physical phases
 
 | Native target | Observable engineering phase |
 |---|---|
@@ -182,13 +241,17 @@ log in `attempts/<number>/logs/driver/` and native ORFS logs in its normal
 The execution Result records target outcome, elapsed time, verified
 checkpoint paths and the first failure. `REUSED` means that a checkpoint in
 an already verified compatible attempt remained unchanged after Make checked
-its dependencies. A native exit of zero without the required checkpoint is
+its dependencies.
+
+A native exit of zero without the required checkpoint is
 still a failure. `--show` lists the recorded phase history; JSON retains
 relative native paths and full structured QoR. An abruptly interrupted,
 unrecorded attempt is not a trusted resume source. Preserve existing attempts
 with `--new-attempt` before retrying, including after producer changes.
 
-## Interrupted-run diagnostics
+<a name="interrupted-run-diagnostics"></a>
+
+## 🩺 Interrupted-run diagnostics
 
 `fx impl --show` also reads the latest numeric attempt's raw native logs,
 including attempts interrupted before publication. `--show --json` exposes
@@ -202,7 +265,9 @@ and [OpenROAD detailed routing](https://openroad.readthedocs.io/en/latest/main/o
 for interpretation. Preserve the interrupted directory; diagnose before changing
 physical settings or running another attempt.
 
-## Physical headroom and routing policy
+<a name="physical-headroom-and-routing-policy"></a>
+
+## 🏗️ Physical headroom and routing policy
 
 New settings start at 40% core utilization, with explicit placement density
 0.58. These are engineering starting points, not universally optimal values.
@@ -223,7 +288,9 @@ checkpoints; it does not substitute for final extracted STA or DRC/LVS.
 Changed settings or producers require a new compatible attempt; use
 `--new-attempt` to preserve the existing one.
 
-## Controlled physical experiment after PPA
+<a name="controlled-physical-experiment-after-ppa"></a>
+
+## 🏗️ Controlled physical experiment after PPA
 
 Use the candidate selected and verified in the [technology and synthesis
 chapter](08_technology_and_synthesis.md#ppa). Select its existing workspace,
@@ -258,6 +325,7 @@ checkpoints, routing metrics and actual native log diagnostics. Use matching
 post-SYN and post-IMPL corner comparisons, not unrelated historical QoR.
 Known nonzero native routing overflow or final routing violations makes
 implementation fail even when final files exist. Missing metrics are not zero.
+
 If congestion persists, compare a separate attempt changing one physical
 control (for example 40 to 35 percent utilization) while holding the selected
 netlist and SDC fixed. If a valid design still misses setup, evaluate actual
@@ -267,7 +335,9 @@ requalification plan. Never waive timing or routing checks to claim closure.
 L4 also requires the remaining scoped qualification gates. A GDS, verified
 native checkpoint or passing setup result alone is not L4 or foundry signoff.
 
-## Public Python contract and templates
+<a name="public-python-contract-and-templates"></a>
+
+## 💻 Public Python contract and templates
 
 `ImplRequest`, `ImplResult` and `ImplTask` live in `tasks/impl/impl.py`.
 Import `ImplAPI`, `ImplRequest` and `ImplResult` from `flexsoc.api.impl`.
@@ -282,3 +352,16 @@ The pinned ORFS backend itself owns the native per-phase Tcl scripts. FlexSoC
 does not copy or generate competing implementations of those scripts.
 The task executes explicit native targets; all native scripts and generated
 configuration that FlexSoC owns are kept in package templates.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. Why may setup slack change after clock-tree synthesis?
+2. What is the trade-off between a larger core and shorter routes?
+3. Which recorded inputs must match before an interrupted attempt can resume?
+4. Why is a generated GDS not evidence of physical signoff?
+
+[↑ Return to the chapter index](readme.md)

@@ -245,8 +245,12 @@ def load_scenario(folder: str | "Path", name: str, *, seed: int | None = None) -
             del sys.modules[key]
     # Generated model/regmap module names are top-based, not workspace-based.
     # Keep repeated CLI executions from accidentally reusing another run's map.
-    run = root.parents[3]
-    import_roots = (run / "design/model", run / "design/rtl/csr/py")
+    # Only the canonical workspace layout supplies these import roots.
+    # Standalone packages must not import sources from unrelated ancestors.
+    import_roots: tuple[Path, ...] = ()
+    if root.parts[-4:] == ("dv", "rtl", "functional", "scenarios"):
+        run = root.parents[3]
+        import_roots = (run / "design/model", run / "design/rtl/csr/py")
     related = {file.stem for directory in import_roots for file in directory.glob("*.py")}
     related.update(folder.name for directory in import_roots if directory.is_dir()
                    for folder in directory.iterdir() if folder.is_dir()

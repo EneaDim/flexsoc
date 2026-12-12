@@ -1,6 +1,42 @@
-# Timing and power
+<a name="timing-and-power"></a>
 
-## Independent analysis lifecycle
+# ⏱️ Timing and power
+
+[📚 Documentation](../readme.md) · [📖 Reference](readme.md)
+
+*STA · Power Estimate · Power Analysis · Fusion*
+
+**🎯 At a glance.** Measure timing and power against a selected netlist, technology and workload context.
+
+**🎓 Learning objectives.** Read setup/hold slack, understand switching activity assumptions, compare probability-based and workload-based power, and avoid double counting in correlated analysis.
+
+## 🧭 In this chapter
+
+- [⏱️ Independent analysis lifecycle](#independent-analysis-lifecycle)
+- [📊 Timing engineering before optimization](#timing-engineering-before-optimization)
+- [⏱️ STA](#sta)
+- [📊 Power Estimate](#power-estimate)
+- [📊 Power Analysis](#power-analysis)
+- [⏱️ Fusion](#fusion)
+- [📊 Controlled Single Clock timing investigation](#controlled-single-clock-timing-investigation)
+
+---
+
+## 🧠 Engineering map
+
+| Boundary | What to understand and inspect |
+| --- | --- |
+| **STA** | Timing checks against constraints, cell arcs and parasitics. |
+| **Power Estimate** | Probability-based activity assumptions. |
+| **Power Analysis** | Activity from the selected gate simulation workload. |
+| **Fusion** | Correlated timing and power observations on compatible identities. |
+
+> [!IMPORTANT]
+> Each operation has its own inputs, result and acceptance boundary. Follow the actual lifecycle and inspect Evidence; the map does not imply automatic execution or qualification.
+
+<a name="independent-analysis-lifecycle"></a>
+
+## ⏱️ Independent analysis lifecycle
 
 ```mermaid
 flowchart LR
@@ -57,7 +93,9 @@ The typed concrete API invokes the existing LocalExecutor once. Tasks under
 analysis input resolution, reuse and recording; `opensta.py` and `power.py`
 share native context and parsing. The CLI renders the structured Result.
 
-## Timing engineering before optimization
+<a name="timing-engineering-before-optimization"></a>
+
+## 📊 Timing engineering before optimization
 
 For a same-clock register-to-register path, the setup budget is approximately
 `Tperiod - Tsetup - uncertainty + capture_clock_arrival - launch_clock_arrival`.
@@ -70,7 +108,9 @@ than using this simplified equation as a timing engine.
 
 WNS is worst negative slack (zero if there is no negative slack); TNS is the
 sum of violating endpoint slacks. Neither is the worst positive slack. Review
-constraint completeness before interpreting timing. An unconstrained path is
+constraint completeness before interpreting timing.
+
+An unconstrained path is
 not evidence of a passing path. For a clock of 20 ns the nominal frequency is
 50 MHz, but a negative setup slack is still a failure at that requirement.
 
@@ -80,7 +120,15 @@ capacitance, voltage and frequency; actual Liberty tables and OpenSTA
 annotation govern reported power. Dynamic power is internal plus switching.
 Vectorless estimates and average workload activity are different observations.
 
-## STA
+## 🧮 Interpret a timing observation
+
+For an illustrative setup check with required arrival at 10 ns and actual arrival at 10.3 ns, setup slack is −0.3 ns. If the required arrival is unchanged and the observed arrival improves to 9.8 ns, slack becomes +0.2 ns.
+
+These are teaching values, not a FlexSoC run. A real report must retain the launch/capture clocks, path, corner and constraint context. Hold checks use their own early-arrival requirement and must be inspected separately.
+
+<a name="sta"></a>
+
+## ⏱️ STA
 
 The [common lifecycle](#independent-analysis-lifecycle) applies to both mapped and routed netlists.
 The concrete `StaTask` owns timing settings and corner execution; shared OpenSTA
@@ -91,7 +139,9 @@ context and native script invocation are not separate public tasks.
 STA reads the accepted SDC generated from the Slang structural Graph and
 configuration, not a second independently inferred set of clocks or resets.
 Review authored clock relationships, generated clocks, reset exceptions and
-I/O constraints before accepting the SDC. A timing exception is not a CDC/RDC
+I/O constraints before accepting the SDC.
+
+A timing exception is not a CDC/RDC
 waiver. Post-synthesis uses ideal clocks and no extracted interconnect;
 post-implementation uses propagated clocks and the final extracted SPEF.
 The parasitic annotation report is retained for review; a report alone does
@@ -99,7 +149,9 @@ not certify complete extraction coverage.
 
 Each catalogue and explicitly accepted extra STA corner runs setup and hold
 in one sequential OpenSTA process. IHP covers typical, slow and fast even
-if mapping/physical optimization selects only typical. SKY130 uses its
+if mapping/physical optimization selects only typical.
+
+SKY130 uses its
 typical ORFS Liberty plus any accepted additional views from the PDK selection.
 Every timing view is analyzed for both delay senses. This is multi-corner analysis of one accepted mode,
 not full multi-mode/multi-RC closure.
@@ -170,12 +222,16 @@ native report precision. Optional missing detail is shown as unavailable.
 
 For post-synthesis, exact scalar mapped pin connections can resolve multiple
 visible Yosys net aliases. These are mapped-net identities, not guaranteed
-original RTL source names. The native path net is also retained. No heuristic
+original RTL source names. The native path net is also retained.
+
+No heuristic
 hierarchical or post-route source mapping is attempted. The show view reads
 recorded data only; rerun STA after updating the producer to populate the new
 fields. Stale results must not be used for qualification.
 
-## Power Estimate
+<a name="power-estimate"></a>
+
+## 📊 Power Estimate
 
 Use `fx power_estimate --stage post_syn --itf tlul` with the explicit
 `--setup`, `--validate`, `--run` and read-only `--show` actions from the
@@ -200,7 +256,9 @@ vectorless and does not establish workload or hierarchical RTL power.
 
 Activity and duty are finite numbers in [0, 1]; instance_power is Boolean.
 
-## Power Analysis
+<a name="power-analysis"></a>
+
+## 📊 Power Analysis
 
 `PowerAnalysisTask` requires a current passing GLS workload in the selected
 netlist context. Use the [common lifecycle](#independent-analysis-lifecycle) with
@@ -249,7 +307,9 @@ The authored settings object has no additional fields:
 {}
 ```
 
-## Fusion
+<a name="fusion"></a>
+
+## ⏱️ Fusion
 
 `FusionTask` consumes current constrained STA and workload Power Analysis
 at the same setup corner, stage, technology and design context. The
@@ -267,7 +327,9 @@ The authored settings object has no additional fields:
 {}
 ```
 
-## Controlled Single Clock timing investigation
+<a name="controlled-single-clock-timing-investigation"></a>
+
+## 📊 Controlled Single Clock timing investigation
 
 Continue from the [selected synthesis candidate](08_technology_and_synthesis.md#ppa)
 using its actual workspace. The following assumes current accepted inputs and
@@ -286,7 +348,9 @@ exit. First examine clocks, reset exceptions, I/O delay, missing constraints
 and electrical violations. Then examine the worst setup paths for each
 accepted corner: launch/capture endpoints, actual arrival, required arrival,
 slack and the intermediate cells. Compare profiles at fixed RTL, parameters,
-PDK, SDC and toolchain. A faster ABC target is useful only if measured STA
+PDK, SDC and toolchain.
+
+A faster ABC target is useful only if measured STA
 improves. Do not relax the 20 ns requirement or introduce false/multicycle
 paths just to make STA pass. If mapping cannot meet timing, locate the RTL
 logic behind the mapped paths and consider pipelining, arithmetic restructuring
@@ -319,7 +383,9 @@ Fusion uses the setup-corner bounded paths, can correlate constrained timing
 with violations, and requires at least one exact instance match. It reports
 unique matched instances, match percentage, unique matched power and the
 highest ten instance totals. Summing overlapping path totals would double
-count cells. An average workload power multiplied by the measured VCD duration
+count cells.
+
+An average workload power multiplied by the measured VCD duration
 estimates window energy, not energy per operation unless completed operations
 are independently counted. Positive annotation is required by the parser;
 there is no universal annotation percentage or power budget that establishes
@@ -328,3 +394,16 @@ qualification. Review unannotated pins and signed instance totals.
 Repeat with post_impl only after successful current implementation; use the
 same workload and corner when comparing models. This is a controlled native
 exercise, not a reported timing or power closure result.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. Why does improving setup slack not establish hold closure?
+2. What assumptions distinguish a vectorless estimate from VCD-based analysis?
+3. How would you detect unmatched activity or incomparable timing corners?
+4. Why must path-correlated power not be summed as if every path owned disjoint cells?
+
+[↑ Return to the chapter index](readme.md)

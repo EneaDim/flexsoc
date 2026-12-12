@@ -1,4 +1,52 @@
-# SoC integration
+<a name="soc-integration"></a>
+
+# 🧩 SoC integration
+
+[📚 Documentation](../readme.md) · [📖 Reference](readme.md)
+
+*IP reuse · Interconnect · Firmware · System verification*
+
+**🎯 At a glance.** Compose released IP into an authored system, generate the selected fabric and verify the actual integration boundary.
+
+**🎓 Learning objectives.** Read endpoint roles and address windows; distinguish imported IP from generated topology; compare processorless and CPU-based verification workloads.
+
+## 🧭 In this chapter
+
+- [🏗️ Composition and generated interconnect](#composition-and-generated-interconnect)
+  - [Ownership and lifecycle](#ownership-and-lifecycle)
+  - [First composition](#first-composition)
+  - [Authored contract and outputs](#authored-contract-and-outputs)
+  - [Evidence and limits](#evidence-and-limits)
+  - [Generation, layout and buffering](#generation-layout-and-buffering)
+  - [RegIface generation](#regiface-generation)
+  - [AXI4-Lite generation](#axi4-lite-generation)
+  - [Native system verification](#native-system-verification)
+  - [Vendor dependency integrity](#vendor-dependency-integrity)
+  - [Processorless AXI4 memory profile](#processorless-axi4-memory-profile)
+  - [System reference model and verification scaffolds](#system-reference-model-and-verification-scaffolds)
+  - [Ibex development profile](#ibex-development-profile)
+- [🏗️ Public options and implementation boundaries](#public-options-and-implementation-boundaries)
+- [🧩 Ibex integration](#ibex-integration)
+  - [Ownership and profile](#ownership-and-profile)
+  - [Firmware and verification](#firmware-and-verification)
+  - [Current limitations](#current-limitations)
+  - [Template ownership](#template-ownership)
+  - [Primitive modernization and native acceptance](#primitive-modernization-and-native-acceptance)
+  - [Serial regression timing](#serial-regression-timing)
+
+---
+
+## 🧠 Engineering map
+
+| Boundary | What to understand and inspect |
+| --- | --- |
+| **Composition** | Select IP releases, instance parameters, address map and endpoints. |
+| **Import and validation** | Verify the selected integration closure and authored topology. |
+| **Generation** | Create the fabric and top for the selected physical interface. |
+| **System DV** | Observe end-to-end transactions or firmware behavior on the actual RTL. |
+
+> [!IMPORTANT]
+> Each operation has its own inputs, result and acceptance boundary. Follow the actual lifecycle and inspect Evidence; the map does not imply automatic execution or qualification.
 
 ```mermaid
 flowchart LR
@@ -13,7 +61,10 @@ flowchart LR
 Composition is not system qualification. It reuses selected default structural
 closure and tracks the exact imported release, parameter and dependency scope.
 An IP's local passing tests do not establish end-to-end system correctness.
-## Composition and generated interconnect
+
+<a name="composition-and-generated-interconnect"></a>
+
+## 🏗️ Composition and generated interconnect
 
 The SoC stage implements authored composition, verified package import, explicit
 acceptance and TL-UL/RegIface/AXI4-Lite/AXI4 crossbar and top generation. System-specific qualification is distinct from composition and shared RTL verification.
@@ -90,7 +141,9 @@ fx graph --run
 The generic 32-bit scaffold intentionally starts with empty instance and
 node inventories. The native AXI memory scaffold contains an editable
 external host and RAM example with `EDIT` address placeholders. None of
-these scaffolds is a validated design. For the existing UART demonstration,
+these scaffolds is a validated design.
+
+For the existing UART demonstration,
 optional paired `--ip` and `--host` arguments can still populate instance and
 endpoint examples. Repeating Setup creates only missing files; it never
 infers replacements for authored wiring, addresses or a different interface.
@@ -143,7 +196,9 @@ inputs. Shared files are resolved by explicit repository-relative origin and
 verified against the archived fingerprints. Package-local RTL is resolved
 relative to the sealed original workspace, and shared files under `vendor/`
 and the supported `hw/ips/` namespaces are resolved against the selected
-current project root. The archived AST may use absolute paths or paths
+current project root.
+
+The archived AST may use absolute paths or paths
 relative to the original Slang working directory (including `../` for an
 external workspace). Import reconstructs that original project root from
 verified external source paths and matches normalized AST references exactly
@@ -275,7 +330,9 @@ successful TLGen rendering.
 Use the same lifecycle with `fx config --itf reg_iface` before `fx soc --setup` in a **new** workspace.
 The authored fixture `tests/fixtures/soc/uart_reg_iface/` contains the two
 HJSON documents for the RegIface variant. Reuse `settings.json` and the
-pin-level scenario from `tests/fixtures/soc/uart_tlul/`. Select the RegIface
+pin-level scenario from `tests/fixtures/soc/uart_tlul/`.
+
+Select the RegIface
 fixture for `soc.hjson` and `xbar.hjson`, keep the selected RegIface scope,
 and reuse the shared Config and scenario. The three IP releases are imported
 using their sealed RegIface wrappers.
@@ -338,7 +395,9 @@ from `tests/fixtures/soc/uart_axi_lite/`. Reuse the common settings and serial
 scenario from `uart_tlul`. All three IPs must use sealed AXI-Lite variants matching the active dependency
 pin (see the migration note below). The native UART adapter captures one request at grant, retires AW
 and W independently, and reports completion only on the accepted B or R
-response. Any non-OKAY response becomes a native error. At the UART native
+response.
+
+Any non-OKAY response becomes a native error. At the UART native
 boundary only, a read DECERR returns `0xffffffff`, matching the common unmapped
 read contract of the TL-UL and RegIface demonstrators. Other read responses
 retain their data, and the PULP fabric itself retains its native DECERR data
@@ -394,6 +453,7 @@ remain `ip`. SDC may report unresolved output domains (including a constant
 UART TX enable); inspect its report instead of inventing timing intent.
 Graph retains the full native AST and compact index; measure actual CPU-sized
 systems before introducing hierarchy limits or changing downstream consumers.
+
 CDC and RDC are independent downstream screens over the saved Graph. Their
 current CLI supports `reg_iface`, `tlul` and `axi_lite`, not AXI Full. A saved
 interface selection is not evidence that an analysis has run or that a
@@ -455,6 +515,7 @@ The native `axi` profile accepts `external_hosts`, `memories` and `lite_devices`
 identifiers in `soc.hjson`, with an empty `instances` list. Each identifier owns
 an `.axi` endpoint in the existing `xbar.hjson`. Widths are 32 or 64 bits for
 address and data, 1–8 bits for ID and USER, and 1–16 outstanding transactions.
+
 The generator uses the native PULP `axi_xbar`, a sparse connectivity matrix,
 and `axi_cut` only at selected pipeline ports. The outgoing device ID includes
 the originating host index. No processor or qualified IP is implied.
@@ -514,7 +575,9 @@ fx rtest --show
 
 The Cocotb scenario uses two external `AxiMaster` BFMs (CPU and DMA), a real
 RTL crossbar, RTL RAM and RTL Full-to-Lite bridge. Only the external Lite target
-is a behavioral responder. The scenario measures actual handshakes, read IDs
+is a behavioral responder.
+
+The scenario measures actual handshakes, read IDs
 outstanding concurrently, B/R response stalls and stable payloads, and checks
 readback, narrow writes, burst splitting, error responses and reset retention.
 The four public E2Es exercise 32/64-bit direct/buffered variants. Native
@@ -531,7 +594,9 @@ for the scenario results and waveform. No duplicate address map is generated.
 The existing Python Model and MTest stages can be started before an RTL
 composition is complete. If both authored SoC documents can be interpreted,
 setup offers the existing system reference model scaffold. Otherwise it
-creates the ordinary native Python scaffold. This optional context does not
+creates the ordinary native Python scaffold.
+
+This optional context does not
 accept the topology or run RTL; an existing model is never replaced by a
 later setup. `tasks/design/soc/verification.py` exposes shared composition
 context and model input inventory, not an RTL verification executor. Both
@@ -543,7 +608,9 @@ local memories and the actual imported peripheral model modules. The authored
 scenario owns peripheral instances and their state/reset adapters. It does not
 simulate the interconnect, bus timing, arbitration, or cache behavior. Memory
 model contents start deterministically at zero; this is not an RTL RAM power-up
-guarantee. Tests initialize relevant locations before checking them. The initial
+guarantee. Tests initialize relevant locations before checking them.
+
+The initial
 fixtures verify memory contents, byte enables, bounds and retention, and exercise
 released UART, GPIO and RV Timer functional models directly. A unified MMIO
 adapter and CPU/JTAG behavior are not implemented in this slice. An authored
@@ -555,7 +622,9 @@ simulation framework is imposed by FlexSoC.
 Model tests run through the existing native Python runner without HDL simulation.
 Cocotb master/slave BFMs belong to RTL tests and drive actual DUT pins. The RTL
 scenario scaffold lists configured endpoints, clocks and address windows and
-includes commented driver examples where applicable. Setup preserves authored
+includes commented driver examples where applicable.
+
+Setup preserves authored
 files; unfinished scenarios must be edited before they can pass. In E2E tests,
 copying a fixture over the generated scaffold represents the authoring step.
 Composition and imported model bytes are tracked by the existing Evidence
@@ -563,7 +632,9 @@ mechanism. Model success is not interconnect or system qualification.
 
 ### Ibex development profile
 
-See [Ibex integration](#ibex-integration) and the [bare-metal tutorial](../tutorials/05_processor_soc.md). The CPU profile supports TL-UL, RegIface and AXI4-Lite ROM/RAM, independent native instruction/data endpoints and an external UART peer. The three fabrics share static host adapters selected by native protocol and common storage; AXI4-Lite reuses the native PULP register bridge. A single `soc.sv.j2` emits the top with protocol-specific fabric integration. AXI4 Full remains external BFM-only until CVA6. Native E2E acceptance is required before claiming CPU boot or system qualification.
+See [Ibex integration](#ibex-integration) and the [bare-metal tutorial](../tutorials/05_processor_soc.md). The CPU profile supports TL-UL, RegIface and AXI4-Lite ROM/RAM, independent native instruction/data endpoints and an external UART peer. The three fabrics share static host adapters selected by native protocol and common storage; AXI4-Lite reuses the native PULP register bridge.
+
+A single `soc.sv.j2` emits the top with protocol-specific fabric integration. AXI4 Full remains external BFM-only until CVA6. Native E2E acceptance is required before claiming CPU boot or system qualification.
 
 #### Fabric generation ownership
 
@@ -575,7 +646,9 @@ rendering does not pretend to be a native tool result. SocTask retains acceptanc
 input snapshot verification, publication and rollback. Existing topology and
 protocol restrictions are unchanged.
 
-## Public options and implementation boundaries
+<a name="public-options-and-implementation-boundaries"></a>
+
+## 🏗️ Public options and implementation boundaries
 
 Use exactly one action: `--setup`, `--import`, `--validate`, `--run`,
 `--summary` (default), or `--show`. Setup preserves authored edits. Import
@@ -598,14 +671,24 @@ No system-level qualification policy, asynchronous fabric crossings or AXI
 Full CPU attachment is implied by successful generation.
 
 
-## Ibex integration
+## 🎓 From bare-metal to a Linux-capable system
+
+A processor-based architecture can grow from a focused bare-metal boot profile toward a Linux-capable system. Additional system responsibilities include the CPU architecture and privilege/MMU configuration, memory and interrupt topology, boot firmware, device description and software-visible peripheral behavior.
+
+The executable CPU example described here is the Ibex bare-metal profile. The architectural requirements of a Linux-capable system are a separate integration and verification scope; do not interpret a passing bare-metal boot as evidence of Linux execution.
+
+<a name="ibex-integration"></a>
+
+## 🧩 Ibex integration
 
 ### Ownership and profile
 
 The SoC owns composition, topology, adapter binding and generated RTL. Ibex is
 an ordinary component with two native `req_rsp` master endpoints. Instruction
 is read-only and carries the instruction-fetch attribute. Data supports byte
-enables and writes. Each adapter accepts one outstanding request; the core may
+enables and writes.
+
+Each adapter accepts one outstanding request; the core may
 present another request while waiting for a grant. No CPU-specific logic is
 inside a fabric generator. TLGen and the PULP/OpenTitan RTL are unmodified.
 
@@ -638,14 +721,18 @@ Static `sw/startup.S` and rendered `linker.ld.j2` and `soc.h.j2` form a BSP
 from the same topology. The fixture explicitly compiles real C using an RV32 compiler
 and the selected GPIO, timer and UART packages' register headers. The reset entry is ROM+0x80,
 following 32 uncompressed four-byte trap-vector jumps at a 256-byte-aligned
-base. Startup initializes stack, data and BSS before calling `main`. ELF load
+base.
+
+Startup initializes stack, data and BSS before calling `main`. ELF load
 segments generate the ROM word image; no simulator working-directory path is
 needed. SoC validation records the image as an input; changing it invalidates
 composition Evidence. Compilation is not a hidden SoC or RTest action.
 
 The C fixture tests initialization, stack, arithmetic, RAM patterns, access
 sizes, byte lanes, GPIO MMIO, timer configuration and IRQ delivery, machine
-trap return, ECALL, unmapped load and rejected ROM store. Cocotb independently
+trap return, ECALL, unmapped load and rejected ROM store.
+
+Cocotb independently
 observes timer IRQ and GPIO and reads the CPU signature in RAM via the UART
 master. It checks RAM boundaries, byte lanes and reset/restart. Native E2Es
 run the actual `fx` lifecycle including lint, for all three fabrics in both
@@ -657,7 +744,9 @@ See [the tutorial](../tutorials/05_processor_soc.md).
 The user reported a complete native TL-UL direct PASS at the reset UART rate:
 1128 checks, zero failures, RTest Evidence CLEAN and integrity VERIFIED,
 825.36 s end-to-end. Native acceptance of the other five profiles and the
-accelerated serial fixture remains open. AXI4 Full stays external BFM-only until CVA6. The UART is a
+accelerated serial fixture remains open. AXI4 Full stays external BFM-only until CVA6.
+
+The UART is a
 serial master peer, not a CPU-controlled console in this fixture. Functional
 reusable device drivers, UART TX/RX applications, optional RVFI tracing, Graph
 profiling and system qualification are subsequent work.
@@ -669,7 +758,9 @@ The common `templates/design/soc/soc.sv.j2` owns module ports and component
 instances. Each fabric provides `interconnect/<protocol>/fabric.sv.j2` for
 its wiring. TLGen supplies the native crossbar and package; the other fabrics
 render their own PULP-based integration. Host adapters and common storage
-are static RTL in `hw/ips/prim/soc/adapters/` and `hw/ips/prim/soc/memory/`. The invariant
+are static RTL in `hw/ips/prim/soc/adapters/` and `hw/ips/prim/soc/memory/`.
+
+The invariant
 Ibex wrapper is imported with its source fingerprint from `hw/soc/rtl/ibex.sv`.
 The static RTL shares the verified source closure, not the generated crossbar
 directory. BSP resources live in `templates/design/soc/sw/`; the explicit
@@ -682,6 +773,7 @@ RAM takes byte enables; ROM takes read enable, `ImageWords` and packed `Image`.
 Word zero is the least-significant word; unused ROM words read zero. The
 packed representation replaces indexed unpacked assignment patterns that
 failed in Verilator 5.050. No runtime ROM path or compatibility alias is used.
+
 All elementary FlexSoC primitives are namespaced `fx_prim_` and organized by
 function under `hw/ips/prim/`; see [library contracts](../../hw/ips/prim/README.md).
 The four sealed peripheral releases do not depend on the local primitive
@@ -702,10 +794,25 @@ addition to its native host endpoint. The CPU programs its existing NCO
 register before signaling boot completion. Both CPU firmware and the
 pin-level scenario consume the same authored timing configuration. Default
 NCO=8192 selects 781250 baud at 100 MHz; NCO=1208 selects the nominal 115200
-baud reference. This does not change peripheral sources, Vendor pins,
+baud reference.
+
+This does not change peripheral sources, Vendor pins,
 physical UART framing, native simulator or the original qualification scope.
 The complete `ibex_boot` scenario retains all previous checks; `ibex_smoke`
 is an optional fast diagnostic, not an acceptance replacement. The current
 fabric connectivity is unchanged in policy: all masters can reach the UART
 CSR, but only the CPU configures it in the authored scenario. See the tutorial
 for explicit build and run steps.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. Why does qualifying every IP not qualify the assembled SoC?
+2. Which artifacts own the address map, the register semantics and generated wiring?
+3. What does a processorless AXI master test demonstrate that a CPU boot test does not?
+4. How would you prove the firmware addresses the actual imported peripheral map?
+
+[↑ Return to the chapter index](readme.md)

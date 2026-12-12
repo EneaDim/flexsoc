@@ -1,4 +1,14 @@
-# 01. Lifecycle and Evidence
+<a name="01-lifecycle-and-evidence"></a>
+
+# 🛡️ 01. Lifecycle and Evidence
+
+[📚 Documentation](../readme.md) · [📖 Reference index](readme.md)
+
+*Foundations · Evidence and result semantics*
+
+**🎯 At a glance.** Learn the vocabulary used by every technical chapter: acceptance, execution, freshness, integrity and qualification.
+
+**🎓 Learning objectives.** Separate the technical outcome from the integrity and freshness of its recorded Evidence. Explain the effect of editing an accepted input.
 
 An engineering decision is meaningful only if it can be associated with the
 exact inputs, implementation, tool observations and verification scope that
@@ -6,7 +16,23 @@ produced it. FlexSoC records these relationships in independently owned
 workspace records. The record is not a proof of the design itself: an intact
 record can describe a failed test.
 
-## 1. Lifecycle semantics
+## 🧭 In this chapter
+
+- [📘 1. Lifecycle semantics](#1-lifecycle-semantics)
+- [📊 2. Independent dimensions of a result](#2-independent-dimensions-of-a-result)
+- [📂 3. Record layout and format](#3-record-layout-and-format)
+- [🛡️ 4. Evidence CLI](#4-evidence-cli)
+- [🧪 5. Example: accept, edit and observe](#5-example-accept-edit-and-observe)
+- [📊 6. Technical result, trace and qualification](#6-technical-result-trace-and-qualification)
+- [🩺 7. Diagnose without rewriting history](#7-diagnose-without-rewriting-history)
+- [🔗 Source contract](#source-contract)
+- [📂 Shared record ownership](#shared-record-ownership)
+
+---
+
+<a name="1-lifecycle-semantics"></a>
+
+## 📘 1. Lifecycle semantics
 
 ```mermaid
 flowchart TD
@@ -39,7 +65,12 @@ or accept owned collateral. The owning reference determines the exact contract.
 There is no automatic upstream execution. Qualification evaluates existing
 results and Package consumes an existing decision.
 
-## 2. Independent dimensions of a result
+<a name="2-independent-dimensions-of-a-result"></a>
+
+## 📊 2. Independent dimensions of a result
+
+> [!IMPORTANT]
+> A current, intact record can contain a failed technical result. Evidence answers provenance questions; the owning stage answers engineering questions.
 
 | Dimension | Examples | Interpretation |
 |---|---|---|
@@ -61,7 +92,9 @@ makes a valid record stale without corrupting its seal.
 | Any result / CORRUPT | Do not rely on the record; diagnose or regenerate through the owning stage |
 | NOT_RUN / MISSING | No recorded execution; not a failure or a pass |
 
-## 3. Record layout and format
+<a name="3-record-layout-and-format"></a>
+
+## 📂 3. Record layout and format
 
 All stage records belong to the selected workspace. Their paths are scoped
 by the owning stage; some stages distinguish authored acceptance from
@@ -121,22 +154,28 @@ flowchart LR
 The owning Task determines which technical files are consumed or produced.
 Shared source discovery also detects newly added authored files for known
 inventories (Spec, Model, model/RTL tests, RTL core and their relevant
-integration closure). Generated result directories and caches are excluded
+integration closure).
+
+Generated result directories and caches are excluded
 where the stage's source-discovery contract excludes them. A missing recorded
 file changes freshness; an unsafe path or malformed record prevents reliable
 verification. The generic store does not infer a global dependency graph.
 Each consumer additionally checks its technical dependencies and prerequisites.
 
-## 4. Evidence CLI
+<a name="4-evidence-cli"></a>
+
+## 🛡️ 4. Evidence CLI
 
 For an authored input, the normal sequence is setup, edit (if necessary),
 validate, then run. Setup preserves existing edits and existing clean
 acceptance; it does not certify a newly created incomplete scaffold. A
 successful validation writes Evidence even when the bytes are unchanged.
+
 For Filelist and Graph, validation resolves changed structural inputs using
 Slang and renews a current record without re-execution. For Lint, CDC, RDC
 and Coverage, validation renews only a current, independently verified
 production record; changed inputs require the explicit analysis action.
+
 Never accept altered generated output by updating its hash. A failed
 validation leaves previous valid acceptance or production records intact;
 command transcripts may still be written.
@@ -172,13 +211,17 @@ The compact Evidence presentation distinguishes `CLEAN`, `STALE` and `INVALID`.
 Inspect underlying `state`, `freshness`, `integrity`, change paths and
 invalid-record reasons for diagnosis. A missing record or seal with its
 counterpart still present is INVALID. If both are absent, inventory discovery
-cannot distinguish a deleted record from an unstarted stage. Explicit
+cannot distinguish a deleted record from an unstarted stage.
+
+Explicit
 stage-specific inspection still returns MISSING; the owning stage or
 Qualification diagnoses required records. `--show` does not accept a new
 file or repair a missing seal. One invalid record does not conceal other
 valid records.
 
-## 5. Example: accept, edit and observe
+<a name="5-example-accept-edit-and-observe"></a>
+
+## 🧪 5. Example: accept, edit and observe
 
 Start in a new workspace and explicitly accept its Config:
 
@@ -211,7 +254,9 @@ be reviewed independently; do not make a downstream result current by merely
 replacing its hashes. Re-execute the necessary owning stages and rerun the
 qualification decision for the new revision.
 
-## 6. Technical result, trace and qualification
+<a name="6-technical-result-trace-and-qualification"></a>
+
+## 📊 6. Technical result, trace and qualification
 
 Trace relates authored CDS/TDS/requirements/testplan allocations to existing
 observations. Qualification evaluates the required gates for the chosen level,
@@ -227,18 +272,23 @@ under `dv/model`. Revalidating edited tests cannot retrospectively approve a
 previous simulation. Portable vectors are verified against the execution
 record, not just against the authored acceptance record.
 
-## 7. Diagnose without rewriting history
+<a name="7-diagnose-without-rewriting-history"></a>
+
+## 🩺 7. Diagnose without rewriting history
 
 When a stage is stale, inspect changed paths and the owning Task's dependency
 requirements first. If the record is corrupt, preserve the diagnostic and
 regenerate through the stage's supported action after restoring valid inputs.
+
 Never hand-edit Evidence JSON, qualification attestations or seals to suppress
 an invalid state. The command transcript (`--log`) and native logs contain
 operational diagnostics, but are not a replacement for recorded technical
 artifacts. Missing optional results are normal; only explicit policy gates
 turn those gaps into qualification blockers.
 
-## Source contract
+<a name="source-contract"></a>
+
+## 🔗 Source contract
 
 `EvidenceStore` in `src/flexsoc/tasks/core/evidence/store.py` owns canonical
 paths, fingerprints, seals and publication. `sources.py` defines shared source
@@ -247,7 +297,9 @@ observation. Engineering policy and report interpretation remain with their
 owning stages.
 
 
-## Shared record ownership
+<a name="shared-record-ownership"></a>
+
+## 📂 Shared record ownership
 
 | Stage | Owner | Guide |
 | --- | --- | --- |
@@ -256,3 +308,12 @@ owning stages.
 | Trace | `Trace`, `TraceTask` | [Recorded allocations and observations](12_trace_qualification_release_and_reporting.md#trace) |
 | Qualification | `Qualification`, `L1Policy`, `L2Policy`, `QualifyTask` | [Scoped engineering attestation](12_trace_qualification_release_and_reporting.md#qualification) |
 | Package | `Release`, `PackageTask` | [Save, Load, Compact](12_trace_qualification_release_and_reporting.md#package) |
+
+---
+
+## 🎓 Check your understanding
+
+1. Can a failed result have CLEAN and VERIFIED Evidence?
+2. What changes when an accepted input is edited, and what remains intact?
+
+**➡️ Continue:** [Next reference chapter](02_specification.md).

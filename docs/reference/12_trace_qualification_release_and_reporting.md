@@ -1,4 +1,61 @@
-# Trace, qualification, release and reporting
+<a name="trace-qualification-release-and-reporting"></a>
+
+# 📦 Trace, qualification, release and reporting
+
+[📚 Documentation](../readme.md) · [📖 Reference](readme.md)
+
+*Trace · Qualification · Package · Reporting*
+
+**🎯 At a glance.** Connect authored requirements to observed results, evaluate a scoped policy, and transfer an attested engineering snapshot.
+
+**🎓 Learning objectives.** Distinguish observed coverage from a declared allocation; read scope, freshness and integrity independently; understand the L1–L5 maturity model and the executable L1–L4 policy.
+
+## 🧭 In this chapter
+
+- [📦 Trace](#trace)
+  - [L1 — after Model Tests](#l1--after-model-tests)
+  - [L2 — after RTL Tests](#l2--after-rtl-tests)
+  - [Qualification boundary](#qualification-boundary)
+  - [Invariants](#invariants)
+- [🛡️ Qualification](#qualification)
+  - [1. Workflow](#1-workflow)
+  - [2. Required L1 gates](#2-required-l1-gates)
+  - [3. Required L2 gates](#3-required-l2-gates)
+  - [L3 — synthesized netlist and selected workload](#l3--synthesized-netlist-and-selected-workload)
+  - [L4 — implemented netlist and selected workload](#l4--implemented-netlist-and-selected-workload)
+  - [4. Where qualification is stored](#4-where-qualification-is-stored)
+  - [5. How to read --summary and --show](#5-how-to-read---summary-and---show)
+  - [6. Recover from a changed model after package load](#6-recover-from-a-changed-model-after-package-load)
+- [📦 Package](#package)
+  - [Explicit historical conversion](#explicit-historical-conversion)
+  - [Scoped releases](#scoped-releases)
+  - [Functional save / load / edit / requalification walkthrough](#functional-save--load--edit--requalification-walkthrough)
+  - [ASIC releases](#asic-releases)
+- [🛡️ Qualification levels](#qualification-levels)
+  - [L3 — synthesis and post-synthesis signoff](#l3--synthesis-and-post-synthesis-signoff)
+  - [L4 — implementation and post-implementation signoff](#l4--implementation-and-post-implementation-signoff)
+  - [L5 — physical signoff](#l5--physical-signoff)
+- [💻 Public selection and output contract](#public-selection-and-output-contract)
+- [📊 Reporting](#reporting)
+- [📦 Release review checklist](#release-review-checklist)
+- [🏗️ RTL packaging contract](#rtl-packaging-contract)
+  - [Logical workspace layout](#logical-workspace-layout)
+  - [Physical release storage](#physical-release-storage)
+  - [Historical metadata paths](#historical-metadata-paths)
+
+---
+
+## 🧠 Engineering map
+
+| Boundary | What to understand and inspect |
+| --- | --- |
+| **Trace** | Link requirement allocations to recorded Model/RTL observations. |
+| **Qualification** | Evaluate required Evidence for the explicit level and scope. |
+| **Package** | Save or restore a verified qualified snapshot. |
+| **Report** | Inspect recorded results without silently running producers. |
+
+> [!IMPORTANT]
+> Each operation has its own inputs, result and acceptance boundary. Follow the actual lifecycle and inspect Evidence; the map does not imply automatic execution or qualification.
 
 ```mermaid
 flowchart LR
@@ -17,7 +74,9 @@ Package transfers an exact attested snapshot; Reporting displays existing
 observations. The seal is not a signature and does not prove correctness.
 See [Lifecycle and Evidence](01_lifecycle_and_evidence.md).
 
-## Trace
+<a name="trace"></a>
+
+## 📦 Trace
 
 Trace links authored allocations to **observed** test outcomes. It never runs
 Model Tests, RTL simulation, formal proofs or qualification, and does not
@@ -54,7 +113,9 @@ preference. Use `fx trace --show --level L1` to inspect L1.
 Trace reads each available Spec document independently and the current sealed
 Model Tests execution. It records `.fx/trace/summary.json` and Evidence
 under `.fx/evidence/trace/`. The sealed report retains the complete authored
-allocation inventory for audit and qualification. The CLI summary and show
+allocation inventory for audit and qualification.
+
+The CLI summary and show
 views (Rich, plain and JSON) select only L1 rows, with no RTL test column or
 RTL allocation fields in the JSON rows. `testplan_items` and `model_required`
 count L1 items; `model_covered` counts those with current passing Model cases.
@@ -171,11 +232,14 @@ See the [Traceability agent profile](../../agents/core/trace/profile.md).
 TraceTask alone publishes a new trace report. Qualification consumes the
 existing trace and checks its seal, not a hidden Trace producer.
 
-## Qualification
+<a name="qualification"></a>
+
+## 🛡️ Qualification
 
 Qualification checks existing results and attests a **specific snapshot**.
 The [qualification levels](#qualification-levels) define the L1–L5 engineering boundaries;
 this guide specifies the implemented L1–L4 IP policies.
+
 It does not run tests, generate Trace, save a package, or perform any hidden
 prerequisite stage. L1 and L2 support `--itf reg_iface|tlul|axi_lite|all` (default: `all`). L1 checks common functional evidence; the selected interface defines release scope, not an additional model execution.
 
@@ -211,7 +275,9 @@ a diagnostic report. Missing optional stages during development are not global e
 
 L2–L5 allocations are not asserted as L1 PASS. Missing links, missing results,
 failed/not-run required cases, stale fingerprints, and invalid seals prevent a
-new qualified decision. L1 publication includes only the closure of the required
+new qualified decision.
+
+L1 publication includes only the closure of the required
 accepted/recorded Evidence and their records/seals, not unrelated files in the
 specification or model directories. A failed evaluation produces a diagnostic report;
 it must not be described as a valid qualified release.
@@ -247,6 +313,7 @@ L2 gates or release results. The accepted formal sources remain part of the
 proof snapshot. An IP without CSR banks has no eligible CSR inventory and
 requires a separately defined qualification policy. The L2 policy identifier
 is `flexsoc-l2-v4`; previous L2 decisions require explicit requalification.
+
 L1 policy and all other L2 gates are unchanged. For the new policy, explicitly
 record Trace L2 after the RTL executions for each selected interface. Existing
 current CSR FORMAL Evidence remains reusable because this change does not
@@ -259,7 +326,9 @@ No automatic approvals, proof executions or waiver decisions occur during
 qualification. Missing allocations block L2. Explicit `qualification_gates`
 from sealed L2 Trace are resolved after the existing gates have been evaluated;
 all those gates remain mandatory for every selected interface regardless of
-allocation. Per-Testplan outcomes preserve `PASS_REVIEWED` and cannot turn
+allocation.
+
+Per-Testplan outcomes preserve `PASS_REVIEWED` and cannot turn
 an open or failed gate into PASS. The allocation contract is covered by the
 Trace source dependencies and qualification policy fingerprint. This policy does not certify physical timing, full standards
 compliance, or compliance of unrelated tools such as waveform viewers.
@@ -298,7 +367,9 @@ All mandatory stage records and consumed dependency inventories must be CLEAN
 and VERIFIED. L3 reports the selected workload and does not establish L1/L2,
 full equivalence, calibrated/worst-case power, routed timing or physical signoff.
 Sparse activity annotation and signed instance-power review remain limitations,
-not invented numerical acceptance thresholds. Missing EQY is NOT_RUN (optional),
+not invented numerical acceptance thresholds.
+
+Missing EQY is NOT_RUN (optional),
 not PASS. A later EQY execution changes the qualification snapshot. Corrupt,
 stale or unsuccessful existing EQY records block a new decision rather than
 silently turning into an exemption.
@@ -315,7 +386,9 @@ L4 uses the same scoped ASIC policy as L3 but consumes the implemented
 netlist and `post_impl` analysis records. It requires the complete current
 SYN and IMPL dependency closure, the sixteen native checkpoint targets and
 sealed nonempty routed netlist, SDC, SPEF, ODB and GDS. The canonical gate
-netlist must match the final routed netlist. Routing DRC and global overflow
+netlist must match the final routed netlist.
+
+Routing DRC and global overflow
 must be explicitly measured zero; missing values are not zero. All declared
 STA corners must pass both setup and hold (pre-CTS advisory is not allowed).
 Power Estimate, GLS, Power Analysis, Fusion and optional EQY must refer to the
@@ -330,7 +403,9 @@ fx qualify --show --level L4 --itf tlul --test smoke
 This produces `RUN/.fx/qualification/L4/tlul/smoke/qualification.json`
 and its seal. It does not require or imply an L1, L2 or L3 attestation. EQY
 is optional only if the selected post-IMPL proof is absent, not if its
-record is failed, stale or corrupt. Native routing warnings such as antenna
+record is failed, stale or corrupt.
+
+Native routing warnings such as antenna
 repair failures remain explicit; L4 is not L5 foundry DRC/LVS/antenna signoff.
 L4 Trace is not implemented. Use [Package](#package) to save a current scoped L4 attestation.
 
@@ -347,7 +422,9 @@ For a single interface the path is `RUN/.fx/qualification/L1/<interface>/qualifi
 The schema-2 JSON stores interface scope, external dependency fingerprints (L2/L3/L4), and the policy, decision, gate checks, issues, and file hashes
 for the qualified snapshot. Only L1 input and gate Evidence (Config, Spec,
 Model, Model Tests, Trace) is included; independent RTL and SDC Evidence
-does not invalidate L1 or enter an L1 package. Its SHA-256 seal protects the
+does not invalidate L1 or enter an L1 package.
+
+Its SHA-256 seal protects the
 report against accidental change; it is **not a digital identity signature
 or external certification**. Qualification does not create a ZIP or directory
 package.
@@ -399,6 +476,7 @@ See [Package](#package) and [Stage Reference](01_lifecycle_and_evidence.md).
 L2 source identities are resolved against the selected workspace and project
 roots before hash verification. The original workspace is provenance, not a
 fallback location. A new path alone does not require rerunning RTL producers.
+
 Formal results retain the producer fingerprint; if it changes, inspection must
 reconstruct the same sealed harness, ordered source list, SBY job and obligation
 inventory before reusing the proof. Other dependency and executable hashes remain
@@ -427,7 +505,9 @@ including the recorded limitations. A PPA trial remains its own workspace:
 qualify it directly after completing signoff. No result or L2 attestation is
 transferred from the source IP. The saved exploration remains historical.
 
-## Package
+<a name="package"></a>
+
+## 📦 Package
 
 Package transfers an existing L1-, L2-, L3- or L4-qualified run. It neither executes
 producers nor requalifies the design. New releases use one standard-library
@@ -458,7 +538,9 @@ All qualified files outside `.fx/` are stored in the payload, except
 license/notice files, which remain directly accessible at their logical paths.
 This includes Specification, Model, RTL, generated CSR, Filelist, Graph/AST,
 functional tests, lint, crossing analysis, coverage and native proof results.
-The ZIP member names are the original canonical run-relative paths. The
+The ZIP member names are the original canonical run-relative paths.
+
+The
 manifest records the SHA-256 of every logical file, plus the storage format,
 archive path and archive SHA-256. There is no second inventory inside the ZIP.
 Archive ordering, timestamps and mode bits are independent of workspace mtime;
@@ -468,7 +550,9 @@ Package Save checks the current qualification snapshot, creates the compact
 representation in an isolated sibling, verifies every logical digest and
 publishes it only after successful verification. An existing release is
 preserved by default; `--force` replaces only a verified release of identical
-identity and scope. Load checks all manifest members, rejects corrupt archives,
+identity and scope.
+
+Load checks all manifest members, rejects corrupt archives,
 unsafe/duplicate paths, symlinks, missing or unlisted artifacts, and verifies
 restored file digests. It inspects current qualification in staging before
 publishing a new workspace without changing shell context. A loaded workspace
@@ -502,7 +586,9 @@ fx soc --import --library "$COMPACT"
 
 Compact accepts only a schema-2 source and an explicit destination library;
 it never inherits workspace scope or replaces an existing release. `COMPACTED`
-reports storage conversion, not new qualification (`HISTORICAL`). Verify the
+reports storage conversion, not new qualification (`HISTORICAL`).
+
+Verify the
 converted library before explicitly replacing any checked-in release directory.
 Do not compact unmanifested libraries, primitives or vendor sources. A
 manifested release retains the external fingerprints but does not embed an
@@ -533,7 +619,9 @@ infers the scope from the manifest; explicitly supplied level/interface must
 match. L2 includes the corresponding L1 attestation, common RTL and selected
 interface results, review records, required CSR formal Evidence and coverage.
 Optional authored IP proof results are outside the L2 release snapshot (the
-accepted formal sources themselves remain included). Independent
+accepted formal sources themselves remain included).
+
+Independent
 unselected interface results are excluded. External vendor sources, tools and
 policy files are fingerprinted, not bundled; this is not a self-contained
 EDA installation. Load verifies the archived bytes and the staged copy, then checks the current
@@ -558,7 +646,9 @@ Qualification still requires actual current tool identities, intact proof result
 unchanged technical inputs and all review/trace/coverage gates. A changed Formal
 producer requires an exact reconstruction of its sealed native proof plan; a
 changed job, missing tool or incomplete dependency must not pass. This does not
-rerun SBY. An old attestation may need a new explicit qualification because its
+rerun SBY.
+
+An old attestation may need a new explicit qualification because its
 inventory or producer identity changed. Do not waive failed gates. A new RTL
 simulation requires a current TB scaffold; regenerate and validate the TB only
 when needed to replace a Makefile that embeds old execution paths.
@@ -645,7 +735,9 @@ Load checks the recorded scope and inspects qualification again. If paths or
 external dependencies cannot be re-established, the restored result is
 HISTORICAL, not newly qualified.
 
-## Qualification levels
+<a name="qualification-levels"></a>
+
+## 🛡️ Qualification levels
 
 Qualification is a scoped engineering attestation, not a count of completed
 commands. A level identifies the engineering abstraction and the evidence
@@ -697,7 +789,9 @@ The implemented design is the analysis boundary: floorplanning, placement,
 clock-tree synthesis, routing and the resulting netlist/physical database.
 Post-implementation signoff repeats STA, probability-based switching activity
 and power estimation, VCD-based power analysis and correlated timing/power
-analysis on the implemented paths. It uses the applicable extracted parasitics,
+analysis on the implemented paths.
+
+It uses the applicable extracted parasitics,
 clock tree, technology libraries, constraints and operating corners. Activity
 mapping and equivalence across implementation transformations must be explicit.
 Post-synthesis estimates remain useful for comparison but cannot substitute for
@@ -713,7 +807,12 @@ where required). The final signoff scope, responsible reviewer and unresolved
 limitations must be explicit. Passing STA or power analysis at L4 does not
 establish physical signoff at L5.
 
-## Public selection and output contract
+> [!NOTE]
+> L5 describes the final physical-signoff engineering boundary. The public Qualification command below evaluates L1–L4. Do not infer L5 acceptance from a routed layout, a seal or a passing L4 decision.
+
+<a name="public-selection-and-output-contract"></a>
+
+## 💻 Public selection and output contract
 
 Trace supports `--run`, `--summary`, `--show`, `--level L1|L2`, `--itf` (one
 physical interface for L2), and `--ws`. Qualification supports the same actions
@@ -731,7 +830,9 @@ never inherits the save scope or changes the calling shell's workspace.
 Package supports `--json`, `--isolated`, `--all`, `--rich`, `--plain`, `--log`
 and `--help`. No `--run` producer action belongs to Package; use --save.
 
-## Reporting
+<a name="reporting"></a>
+
+## 📊 Reporting
 
 `fx report` builds a dashboard from existing public reader results. It does
 not execute EDA, accept artifacts or evaluate a new qualification. Its default
@@ -759,24 +860,32 @@ Inspect `index.html`, `report.json` and linked child reports. Existing
 qualification attestations are inspected for L1/all, L2/all, L2/selected
 interface and L3/L4 per workload. The vectors page distinguishes a current
 passing exact Model vector replay (including seed and sealed closure) from
-a same-named passing but unbound test. Missing, stale, failed and unverifiable
+a same-named passing but unbound test.
+
+Missing, stale, failed and unverifiable
 records remain distinct. The PPA snapshot is not promoted to the active design.
 The report writes only the selected new output; it is not itself a new
 Evidence record. See the [reporting architecture](../development/04_reporting.md)
 for shared presentation contracts and individual stage reports.
 
-## Release review checklist
+<a name="release-review-checklist"></a>
+
+## 📦 Release review checklist
 
 Review exact scope, all required current gates, original native diagnostics,
 selected parameters and workload, release manifest and restored hashes. Use
 separate release libraries for different levels or workload scopes with the
-same IP/version. An intact historical restore is not a current qualification.
+same IP/version.
+
+An intact historical restore is not a current qualification.
 Do not patch sealed records to hide stale inputs: reaccept inputs and rerun
 only the affected explicit producers. L5 and system-level qualification are
 not implemented policies.
 
 
-## RTL packaging contract
+<a name="rtl-packaging-contract"></a>
+
+## 🏗️ RTL packaging contract
 
 An IP version is one qualified release, not a separate release for each bus.
 The manifest identifies the exact logical files and the qualified interface
@@ -819,3 +928,16 @@ Releases created from new workspaces use `.fx/`. Existing sealed releases retain
 `.flexsoc/` paths and are verified without rewriting their inventories or
 seals. Explicit load/compact and SoC import preserve those original bytes.
 Use an explicit workspace path to inspect a restored historical release.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. Why does declaring a test in a testplan not establish a passing requirement?
+2. How can an intact sealed result become stale?
+3. Why must the selected interface and workload be recorded in an ASIC release?
+4. Which physical checks belong to L5 rather than the L4 analysis boundary?
+
+[↑ Return to the chapter index](readme.md)
