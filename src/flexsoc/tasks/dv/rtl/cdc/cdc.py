@@ -73,6 +73,9 @@ class CdcTask(InternalTask[CdcResult]):
                 return record.inspect()
             return CdcResult(**update_reviews(self.request, graph, f"dv/rtl/cdc/{self.request.interface}", inspect))
         result = record.inspect()
+        if (action == "validate" and result["freshness"] == "CLEAN"
+                and result["integrity"] == "VERIFIED" and result["technical_status"] != "NOT_RUN"):
+            EvidenceStore(graph.run_dir).revalidate_record(f"dv/rtl/cdc/{self.request.interface}")
         if action == "debug":
             self.debug(result)
         return CdcResult(**result)

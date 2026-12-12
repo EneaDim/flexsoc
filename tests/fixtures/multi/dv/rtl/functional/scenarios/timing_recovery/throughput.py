@@ -2,7 +2,7 @@
 from dataclasses import asdict
 
 from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation
-from ..common import FixedTiming, TimingConfig, configuration, check_snapshot, encode
+from ..timing import FixedTiming, TimingConfig, configuration, check_snapshot, encode
 
 
 def build(seed=1):

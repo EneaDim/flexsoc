@@ -11,5 +11,6 @@ class LocalExecutor(Executor):
 
     def execute(self, task: InternalTask[T]) -> T:
         """Reuse the caller's observation context or create an isolated one."""
-        with ExecutionContext.current().activate():
-            return task.run()
+        with ExecutionContext.current().activate() as context:
+            with context.processes.task(type(task).__name__):
+                return task.run()

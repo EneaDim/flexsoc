@@ -46,13 +46,13 @@ def test_native_generated_soc_elaborates(tmp_path, buffered, profile, interface)
     imports["definitions"] = resolver.definitions
     ports = validate_bindings(composition, topology, imports, settings)
     run = tmp_path / "run"
-    (run / ".flexsoc").mkdir(parents=True)
-    (run / ".flexsoc/settings.json").write_text(json.dumps(settings))
+    (run / ".fx").mkdir(parents=True)
+    (run / ".fx/settings.json").write_text(json.dumps(settings))
     variant = run / "design/rtl/interfaces" / interface
     xbar = variant / "xbar"
     xbar.mkdir(parents=True)
     if interface == "tlul":
-        config = run / ".flexsoc/soc/tlul/tlgen.hjson"
+        config = run / ".fx/soc/tlul/tlgen.hjson"
         config.parent.mkdir(parents=True)
         config.write_text(json.dumps(tlul_gen.native_config(topology, settings)))
         script = '''import json, sys, pathlib, tlgen
@@ -84,7 +84,7 @@ for name, text in tlgen.generate(xbar):
     seed = [*(f"+incdir+design/rtl/dependencies/{name}" for name in imports["include_dirs"]),
             *(f"design/rtl/dependencies/{name}" for name in imports["sources"]),
             *(f"design/rtl/interfaces/{interface}/xbar/{name}" for name in generated_names)]
-    inputs = run / ".flexsoc/rtl" / interface / "inputs.f"
+    inputs = run / ".fx/rtl" / interface / "inputs.f"
     inputs.parent.mkdir(parents=True)
     inputs.write_text("\n".join(seed) + "\n")
     assert {path.name for path in xbar.iterdir()} == set(generated_names)
@@ -121,7 +121,7 @@ for name, text in tlgen.generate(xbar):
     sdc = SdcTask(SdcRequest("run", run, interface, project_root=ROOT)).run()
     assert sdc.status in {"GENERATED", "PARTIAL"}
     assert sdc.execution_freshness == "CLEAN"
-    assert not (run / ".flexsoc/evidence/config").exists()
+    assert not (run / ".fx/evidence/config").exists()
     # This proves the actual structural elaboration, not serial functional PASS.
 
 

@@ -20,7 +20,7 @@ def test_csr_scaffold_acceptance_and_read_only_views(tmp_path, capsys, monkeypat
     assert source.is_file()
     assert cli(["csr", "--show", "--json"]) == 0
     capsys.readouterr()
-    assert not (run / ".flexsoc/evidence/design/rtl/csr/evidence.json").exists()
+    assert not (run / ".fx/evidence/design/rtl/csr/evidence.json").exists()
     pytest.importorskip("hjson")
     assert cli(["csr", "--validate"]) == 0
     capsys.readouterr()
@@ -30,7 +30,7 @@ def test_csr_scaffold_acceptance_and_read_only_views(tmp_path, capsys, monkeypat
     assert "STALE" in capsys.readouterr().out
     assert cli(["csr", "--validate"]) == 0
     capsys.readouterr()
-    before = {p: p.stat().st_mtime_ns for p in (source, run / ".flexsoc/evidence/design/rtl/csr/evidence.json")}
+    before = {p: p.stat().st_mtime_ns for p in (source, run / ".fx/evidence/design/rtl/csr/evidence.json")}
     assert cli(["csr", "--show", "--json"]) == 0
     observed = json.loads(capsys.readouterr().out)
     assert observed["freshness"] == "CLEAN"
@@ -47,7 +47,7 @@ def test_csr_multi_scaffold_and_missing_generator(tmp_path, monkeypatch, capsys)
     cli = FlexSoCCLI()
     assert cli(["config", "--init", "--ws", str(run), "--name", "ethernet", "--version", "1.0.0"]) == 0
     seed_fixture(run, "multi", 'design/rtl/csr', name="ethernet")
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     data = json.loads(settings.read_text())
     data.update(csr_banks=fixture_settings("multi", name="ethernet")["csr_banks"])
     if not data.get("clock_domains"):
@@ -130,7 +130,7 @@ def test_csr_inventory_new_bank_and_invalid_acceptance(tmp_path):
         return CSRTask(CSRRequest(action, run)).run()
     assert task("setup").integrity == "MISSING"
     assert task("validate").status == "VALIDATED"
-    record = run / ".flexsoc/evidence/design/rtl/csr/evidence.json"
+    record = run / ".fx/evidence/design/rtl/csr/evidence.json"
     previous = record.read_bytes()
     bank = run / "design/rtl/csr/aux.hjson"
     bank.write_text('{name: "aux", registers: []}')

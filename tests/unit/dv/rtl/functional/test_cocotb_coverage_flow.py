@@ -34,6 +34,7 @@ def test_instrumented_cocotb_verilator_coverage_uses_real_files(tmp_path, monkey
         ("csr", "--py"),
         ("model", "--validate"),
         ("mtest", "--validate"),
+        ("mtest", "--run"),
         ("rtl", "--validate"),
         ("rtl", "--top", "--itf", "reg_iface"),
         ("flist", "--run", "--itf", "reg_iface"),
@@ -47,7 +48,7 @@ def test_instrumented_cocotb_verilator_coverage_uses_real_files(tmp_path, monkey
         ("coverage", "--validate", "--itf", "reg_iface"),
     )
     assert cli(list(steps[0])) == 0
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     from scripts.run_ip_flow import verification_interfaces
     values["verification_interfaces"] = verification_interfaces("single")
@@ -66,8 +67,8 @@ def test_instrumented_cocotb_verilator_coverage_uses_real_files(tmp_path, monkey
         assert cli(list(args)) == 0, f"real CLI stage failed: {args}"
         if args[:2] == ("coverage", "--run"):
             rendered = capsys.readouterr()
-            assert "Coverage / Merge databases" in rendered.err
-            assert "Coverage / Annotate sources" in rendered.err
+            assert "Merge coverage databases / Verilator Coverage" in rendered.err
+            assert "Annotate source coverage / Verilator Coverage" in rendered.err
             assert "Aggregation result" in rendered.out and "Not assessed (no coverage target)" in rendered.out
             assert "Included coverage databases" not in rendered.out
             assert "Result: PASS; Freshness:" not in rendered.out
@@ -83,10 +84,12 @@ def test_instrumented_cocotb_verilator_coverage_uses_real_files(tmp_path, monkey
     report = json.loads((root / "summary.json").read_text())
     assert report["status"] == "PASS" and report["total"]["total"] > 0
     assert (root / "coverage.log").is_file()
-    evidence = run / ".flexsoc/evidence/dv/rtl/coverage/reg_iface/evidence.json"
+    evidence = run / ".fx/evidence/dv/rtl/coverage/reg_iface/evidence.json"
     assert evidence.is_file()
     assert database.relative_to(run).as_posix() in json.loads(evidence.read_text())["inputs"]
-    files = (database, root / "merged.dat", root / "summary.json", evidence)
+    files = (database, root / "merged.dat", root / "summary.json")
+    evidence_bytes = evidence.read_bytes()
+    evidence_before = evidence.stat().st_mtime_ns
     before = {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in files}
     for action in ("--summary", "--show", "--validate"):
         capsys.readouterr()
@@ -96,9 +99,11 @@ def test_instrumented_cocotb_verilator_coverage_uses_real_files(tmp_path, monkey
         assert ("Included coverage databases" in rendered.out) == (action == "--show")
         if action == "--show":
             assert "smoke" in rendered.out
-        assert "Coverage / Merge databases" not in rendered.err
-        assert "Coverage / Annotate sources" not in rendered.err
+        assert "Merge coverage databases / Verilator Coverage" not in rendered.err
+        assert "Annotate source coverage / Verilator Coverage" not in rendered.err
     assert before == {p: (p.read_bytes(), p.stat().st_mtime_ns) for p in files}
+    assert evidence.read_bytes() == evidence_bytes
+    assert evidence.stat().st_mtime_ns > evidence_before
     # Report the actual sealed simulation and coverage data, without another EDA run.
     output = database.parent
     record = json.loads((output / "run.json").read_text())

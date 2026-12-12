@@ -16,7 +16,7 @@ def require_slang() -> None:
 def author_clocked_top(cli: CLIClient, run: Path) -> None:
     """Author a small actual DUT with arbitrary clock/reset names and explicit intent."""
     cli.execute("config", "--init", "--name", "probe", "--ws", run, "--isolated").require()
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     config = json.loads(settings.read_text())
     config.update(csr_banks={}, clock_domains=[{"name": "transport", "clock": "oscillator",
         "reset": "clear", "reset_polarity": "active_low", "period_ns": 10.0}])

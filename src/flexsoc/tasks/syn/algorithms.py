@@ -7,10 +7,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from flexsoc.templates.engine import templates
+from flexsoc.tasks.core.pdk.liberty import liberty_groups, liberty_attr
 
 SYNTHESIS_PROFILES = (
     "area0", "area1", "area2", "area3",
     "delay0", "delay1", "delay2", "delay3", "delay4",
+    "area4", "area5", "area6", "area7", "area8", "area9",
+    "nf0", "nf1", "power0",
 )
 
 
@@ -340,85 +343,6 @@ class SynthesisAlgorithms:
 
 
     @staticmethod
-    def _matching_brace(text: str, start: int) -> int:
-        """Return the matching closing brace while ignoring strings and comments."""
-
-        depth = 0
-        quote = False
-        escape = False
-        line_comment = False
-        block_comment = False
-        i = start
-        while i < len(text):
-            ch = text[i]
-            nxt = text[i + 1] if i + 1 < len(text) else ""
-            if line_comment:
-                if ch == "\n":
-                    line_comment = False
-                i += 1
-                continue
-            if block_comment:
-                if ch == "*" and nxt == "/":
-                    block_comment = False
-                    i += 2
-                else:
-                    i += 1
-                continue
-            if quote:
-                if escape:
-                    escape = False
-                elif ch == "\\":
-                    escape = True
-                elif ch == '"':
-                    quote = False
-                i += 1
-                continue
-            if ch == "/" and nxt == "/":
-                line_comment = True
-                i += 2
-                continue
-            if ch == "/" and nxt == "*":
-                block_comment = True
-                i += 2
-                continue
-            if ch == '"':
-                quote = True
-            elif ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-                if depth == 0:
-                    return i
-            i += 1
-        raise ValueError("unterminated Liberty group")
-
-
-    @staticmethod
-    def _liberty_groups(text: str, keyword: str):
-        """Yield ``(name, body)`` for named Liberty groups of one kind."""
-
-        pattern = re.compile(rf"\b{re.escape(keyword)}\s*\(\s*(?:\"([^\"]+)\"|([^\s)]+))\s*\)\s*\{{")
-        pos = 0
-        while True:
-            match = pattern.search(text, pos)
-            if match is None:
-                return
-            brace = text.find("{", match.start())
-            end = SynthesisAlgorithms._matching_brace(text, brace)
-            yield (match.group(1) or match.group(2), text[brace + 1:end])
-            pos = end + 1
-
-
-    @staticmethod
-    def _liberty_attr(body: str, name: str) -> str | None:
-        """Read one scalar Liberty attribute from a group body."""
-        match = re.search(rf"\b{re.escape(name)}\s*:\s*(?:\"([^\"]*)\"|([^;\s]+))\s*;", body)
-        if match is None:
-            return None
-        return match.group(1) if match.group(1) is not None else match.group(2)
-
-
-    @staticmethod
     def select_clock_gate_cell(liberty: Path) -> ClockGateCell:
         """Select a positive-edge ICG generically from Liberty metadata.
 
@@ -429,23 +353,23 @@ class SynthesisAlgorithms:
 
         text = liberty.read_text(encoding="utf-8", errors="replace")
         candidates: list[tuple[tuple[int, float, str], ClockGateCell]] = []
-        for cell_name, cell_body in SynthesisAlgorithms._liberty_groups(text, "cell"):
-            kind = (SynthesisAlgorithms._liberty_attr(cell_body, "clock_gating_integrated_cell") or "").lower()
+        for cell_name, cell_body in liberty_groups(text, "cell"):
+            kind = (liberty_attr(cell_body, "clock_gating_integrated_cell") or "").lower()
             if not kind.startswith("latch_posedge"):
                 continue
             clock_pin = enable_pin = output_pin = test_pin = None
             input_pins: list[str] = []
-            for pin_name, pin_body in SynthesisAlgorithms._liberty_groups(cell_body, "pin"):
-                direction = (SynthesisAlgorithms._liberty_attr(pin_body, "direction") or "").lower()
+            for pin_name, pin_body in liberty_groups(cell_body, "pin"):
+                direction = (liberty_attr(pin_body, "direction") or "").lower()
                 if direction == "input":
                     input_pins.append(pin_name)
-                if (SynthesisAlgorithms._liberty_attr(pin_body, "clock_gate_clock_pin") or "").lower() == "true":
+                if (liberty_attr(pin_body, "clock_gate_clock_pin") or "").lower() == "true":
                     clock_pin = pin_name
-                if (SynthesisAlgorithms._liberty_attr(pin_body, "clock_gate_enable_pin") or "").lower() == "true":
+                if (liberty_attr(pin_body, "clock_gate_enable_pin") or "").lower() == "true":
                     enable_pin = pin_name
-                if (SynthesisAlgorithms._liberty_attr(pin_body, "clock_gate_out_pin") or "").lower() == "true":
+                if (liberty_attr(pin_body, "clock_gate_out_pin") or "").lower() == "true":
                     output_pin = pin_name
-                if (SynthesisAlgorithms._liberty_attr(pin_body, "clock_gate_test_pin") or "").lower() == "true":
+                if (liberty_attr(pin_body, "clock_gate_test_pin") or "").lower() == "true":
                     test_pin = pin_name
             if not (clock_pin and enable_pin and output_pin):
                 continue
@@ -454,7 +378,7 @@ class SynthesisAlgorithms:
                 role_inputs.add(test_pin)
             tie_lo = tuple(pin for pin in input_pins if pin not in role_inputs)
             try:
-                area = float(SynthesisAlgorithms._liberty_attr(cell_body, "area") or "inf")
+                area = float(liberty_attr(cell_body, "area") or "inf")
             except ValueError:
                 area = float("inf")
             cell = ClockGateCell(
@@ -505,78 +429,11 @@ class SynthesisAlgorithms:
 
 
     @staticmethod
-    def _abc_command_comment(command: str) -> str:
-        """Explain one generated ABC command in plain synthesis terms."""
-
-        if command == "strash":
-            return "Convert the current logic network to a structurally hashed AIG."
-        if command == "dch":
-            return "Compute don't-care information so later optimization can simplify more logic."
-        if command == "balance":
-            return "Balance AIG depth to shorten long Boolean logic chains."
-        if command == "rewrite":
-            return "Rewrite local AIG cones to reduce logic while preserving function."
-        if command == "rewrite -z":
-            return "Rewrite again allowing zero-cost moves that can expose later improvements."
-        if command == "refactor":
-            return "Refactor larger logic cones into alternative equivalent structures."
-        if command.startswith("resub -K "):
-            return "Resubstitute logic using bounded cuts to remove redundant nodes."
-        if command == "map -a":
-            return "Map to standard cells with area as the primary optimization objective."
-        if command.startswith("map -B "):
-            return "Map to standard cells with an explicit delay-weight bias."
-        if command.startswith("map -D "):
-            return "Map to standard cells against the explicit delay target in picoseconds."
-        if command == "topo":
-            return "Recompute topological order before timing-driven sizing and buffering."
-        if command == "stime -c":
-            return "Recompute mapped-network timing using the active library constraints."
-        if command.startswith("buffer -c -N "):
-            return "Insert timing-aware buffers and cap each buffered branch at the requested fanout."
-        if command == "upsize -c":
-            return "Upsize timing-critical cells while honoring the active constraints."
-        if command.startswith("upsize "):
-            return "Upsize timing-critical cells toward the explicit delay target in picoseconds."
-        if command == "dnsize -c":
-            return "Recover area by downsizing cells while honoring the active constraints."
-        if command.startswith("dnsize "):
-            return "Recover area while preserving the explicit delay target in picoseconds."
-        if command == "stime -p":
-            return "Print final mapped timing so the synthesis log records the achieved delay."
-        if command == "print_stats -m":
-            return "Print final mapped network statistics for area/profile comparison."
-        return f"Run ABC command: {command}."
-
-
-    @staticmethod
     def abc_script(profile: str, clk_ns: float) -> str:
-        """Render one self-documenting ABC optimization profile."""
-
+        """Render the selected package-owned ABC recipe with its clock target."""
         profile = SynthesisAlgorithms._validate_profile(profile)
-        delay_ps = int(round(clk_ns * 1000.0))
-        recipes: dict[str, tuple[str, ...]] = {
-            "area0": ("strash", "dch", "balance", "rewrite", "refactor", "rewrite -z", "balance", "dch", "map -a", "topo", "dnsize -c"),
-            "area1": ("strash", "dch", "balance", "rewrite", "refactor", "rewrite -z", "balance", "rewrite", "refactor", "rewrite -z", "dch", "map -a", "topo", "dnsize -c"),
-            "area2": ("strash", "dch", "balance", "resub -K 6", "rewrite", "refactor", "resub -K 8", "rewrite -z", "balance", "dch", "map -a", "topo", "buffer -c -N 32", "dnsize -c"),
-            "area3": ("strash", "dch", "map -B 0.9", "topo", "stime -c", "buffer -c -N 24", "upsize -c", "dnsize -c"),
-            "delay0": ("strash", "balance", "rewrite", "refactor", "rewrite -z", "balance", "dch", f"map -D {delay_ps}", "topo", f"upsize {delay_ps}"),
-            "delay1": ("strash", "dch", "balance", "rewrite", "refactor", "dch", f"map -D {delay_ps}", "topo", "buffer -c -N 32", f"upsize {delay_ps}", f"dnsize {delay_ps}"),
-            "delay2": ("strash", "dch", "balance", "rewrite", "refactor", "rewrite -z", "balance", "dch", f"map -D {delay_ps}", "topo", "stime -c", "buffer -c -N 32", f"upsize {delay_ps}"),
-            "delay3": ("strash", "dch", "balance", "rewrite", "refactor", "rewrite -z", "balance", "rewrite", "refactor", "dch", f"map -D {delay_ps}", "topo", "stime -c", "buffer -c -N 24", f"upsize {delay_ps}", f"dnsize {delay_ps}"),
-            "delay4": ("strash", "dch", "balance", "rewrite", "refactor", "rewrite -z", "balance", "rewrite", "refactor", "rewrite -z", "dch", f"map -D {delay_ps}", "topo", "stime -c", "buffer -c -N 16", f"upsize {delay_ps}"),
-        }
-        commands = tuple(
-            (SynthesisAlgorithms._abc_command_comment(command), command)
-            for command in (*recipes[profile], "stime -p", "print_stats -m")
-        )
-        return templates.render(
-            "syn/abc/profile.abc.j2",
-            title=profile.upper().replace("AREA", "AREA ").replace("DELAY", "DELAY "),
-            clk_ns=f"{clk_ns:g}",
-            delay_ps=delay_ps,
-            commands=commands,
-        )
+        return templates.render(f"syn/abc/{profile}.abc.j2", clk_ns=f"{clk_ns:g}",
+                                delay_ps=int(round(clk_ns * 1000.0)))
 
 
     @staticmethod

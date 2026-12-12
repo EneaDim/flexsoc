@@ -27,7 +27,7 @@ def test_real_reggen_produces_all_collateral(tmp_path, profile, capsys, monkeypa
     name = "demo" if profile in ("single", "multi") else profile
     assert cli(["config", "--init", "--ws", str(run), "--name", name, "--version", "1.0.0"]) == 0
     seed_fixture(run, profile, 'design/rtl/csr', name=name)
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     data = json.loads(settings.read_text())
     data.update(csr_banks=fixture_settings(profile, name=name)["csr_banks"])
     if not data.get("clock_domains"):
@@ -36,7 +36,7 @@ def test_real_reggen_produces_all_collateral(tmp_path, profile, capsys, monkeypa
     for action in ("--rtl", "--sw", "--doc", "--export", "--py"):
         assert cli(["csr", action]) == 0, f"real RegGen failed for {profile} {action}"
     csr = run / "design/rtl/csr"
-    assert not (run / ".flexsoc/evidence/design/rtl/csr/evidence.json").exists()
+    assert not (run / ".fx/evidence/design/rtl/csr/evidence.json").exists()
     assert cli(["csr", "--validate"]) == 0
     assert (csr / "py" / f"{name}_regmap.py").is_file()
     names = sorted(p.stem for p in csr.glob("*.hjson"))

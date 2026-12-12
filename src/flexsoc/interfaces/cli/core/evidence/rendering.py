@@ -28,6 +28,8 @@ class EvidenceRenderer:
             entries.append(item)
         if as_json:
             return json.dumps({"run_dir": str(result.run_dir), "stages": entries}, indent=2)
+        if not entries:
+            return "FlexSoC Evidence\n\nNo evidence records"
         if view == "summary":
             return self.summary(entries)
         text = render_table("FlexSoC Evidence", ("Stage", "Evidence"),
@@ -66,5 +68,5 @@ class EvidenceRenderer:
                 if record["evidence_state"] != "CLEAN" and (len(records) > 1 or record["stage"] != group):
                     rows.append(("  └ " + record["stage"], 1, record["evidence_state"]))
         overall = " · ".join(f"{totals[state]} {state}" for state in order if totals[state])
-        rows.append(("Total recorded/known stages", len(entries), overall))
+        rows.append(("Total records", len(entries), overall))
         return render_table("FlexSoC Evidence", ("Stage group / record", "Records", "Evidence"), rows)

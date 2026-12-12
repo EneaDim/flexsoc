@@ -37,7 +37,7 @@ def test_dsp_reference_l1_package(tmp_path, profile, case_count):
     assert set(report['cases'].values()) == {'PASS'}
     assert report['cases']['python:cross_language'] == report['cases']['c:cross_language'] == 'PASS'
     for workspace in (run, run.with_name(profile + '_l1_reloaded')):
-        qualification = json.loads((workspace / '.flexsoc/qualification/L1/qualification.json').read_text())
+        qualification = json.loads((workspace / '.fx/qualification/L1/qualification.json').read_text())
         assert qualification['status'] == 'QUALIFIED'
         assert (workspace / 'design/model/dsp_model/arithmetic/fixed.py').is_file()
         assert (workspace / 'design/model/c/arithmetic/fixed.c').is_file()
@@ -103,6 +103,8 @@ def test_dsp_reference_real_reggen_scenario_factories(tmp_path, monkeypatch, pro
         assert re.search(r'assign\s+command_qe\s*=', text), path
         assert not re.search(r'\bu_command\w*_qe\s*\(', text), path
     subprocess.run(['fx', 'csr', '--py', '--ws', str(run), '--isolated'], check=True)
+    runner.author_fixture(run, profile, 'dv/model', 'mtest')
+    subprocess.run(['fx', 'mtest', '--run', '--ws', str(run), '--isolated'], check=True)
     subprocess.run(['fx', 'rtest', '--validate', '--ws', str(run), '--isolated'], check=True)
     names = {path.stem for path in scenario_sources(run / 'dv/rtl/functional/scenarios')}
     assert {'smoke', 'backpressure'} <= names

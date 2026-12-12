@@ -1,0 +1,16 @@
+# NF1 ABC profile (experimental): GIA cut-based mapping.
+# Clock target: <<: clk_ns :>> ns (<<: delay_ps :>> ps).
+# Start from an AIG, compute choices, and map in the GIA representation.
+strash
+&get -n
+&dch -f
+&nf -D <<: delay_ps :>>
+&put
+# Keep the area3 mapped-network finishing sequence for comparison.
+topo
+stime -c
+buffer -c -N 24
+upsize -c
+dnsize -c
+stime -p
+print_stats -m

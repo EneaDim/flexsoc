@@ -13,7 +13,7 @@ def author_runtime_case(cli: CLIClient, run: Path, case: str) -> None:
     """Author a small ready/valid DUT and independent scenario; accept only Config."""
     common = ("--ws", run, "--isolated")
     cli.execute("config", "--init", "--name", "demo", *common).require()
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     config = json.loads(settings.read_text())
     # Use an arbitrary named clock and reset, and no CSR. The harness must be
     # derived from the elaborated boundary and authored protocol bindings.

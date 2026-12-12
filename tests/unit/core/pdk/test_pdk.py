@@ -10,8 +10,10 @@ from flexsoc.tasks.core.pdk.pdk import PDKRequest
 from flexsoc.tasks.core.pdk.views import Technology, accepted_technology
 from flexsoc.tasks.impl.orfs import physical_config, DEFAULT_PHYSICAL
 from flexsoc.tasks.syn.syn import SynTask
-from flexsoc.tasks.signoff.signoff import SignoffTask
-from flexsoc.tasks.syn.common import ASICRequest, external_hashes
+from flexsoc.tasks.signoff.eqy.eqy import EqyRequest, EqyTask
+from flexsoc.tasks.signoff.power_estimate.power_estimate import PowerEstimateRequest, PowerEstimateTask
+from flexsoc.tasks.syn.syn import SynRequest
+from flexsoc.tasks.core.asic import external_hashes
 from tests.support.cli import CLIClient
 
 
@@ -69,7 +71,7 @@ def test_accept_relocate_and_detect_changed_views(platform, tmp_path, monkeypatc
     monkeypatch.setenv("ORFS_ROOT", str(new_root))
     assert accepted_technology(store).orfs_root == new_root
     assert api.execute(PDKRequest("summary", run)).freshness == "CLEAN"
-    assert not SynTask(ASICRequest("show", run)).current_technology(external)
+    assert not SynTask(SynRequest("show", run)).current_technology(external)
     assert manifest.read_bytes() == original
     new_lib = accepted_technology(store).liberty
     new_lib.write_text("changed technology input\n")
@@ -82,6 +84,27 @@ def test_accept_relocate_and_detect_changed_views(platform, tmp_path, monkeypatc
     assert accepted_technology(store).liberty == new_lib
     manifest.write_text("{}\n")
     assert api.execute(PDKRequest("show", run)).freshness == "STALE"
+
+
+def test_workspace_pdk_text_output(platform, tmp_path):
+    """Render accepted workspace views as a manifest, not an installed inventory."""
+    run = tmp_path / "run"
+    client = CLIClient()
+    client.execute("config", "--init", "--name", "demo", "--ws", run, "--isolated").require()
+    args = ("pdk", "--ws", run, "--isolated")
+    client.execute(*args, "--setup", "--name", "nangate45").require()
+    result = client.execute(*args, "--validate").require()
+    assert "ACCEPTED" in result.stdout and "views.json" in result.stdout
+    manifest = run / "pdk/views.json"
+    original = manifest.read_bytes()
+    for action in ("--show", "--summary"):
+        result = client.execute(*args, action).require()
+        assert "CLEAN" in result.stdout and "VERIFIED" in result.stdout
+        assert "views.json" in result.stdout
+        assert "Installed technology views" not in result.stdout
+        assert manifest.read_bytes() == original
+        data = client.execute(*args, action, "--json").require().json()
+        assert data["details"]["views"] == str(manifest)
 
 
 def test_corners_and_relative_models(platform, tmp_path, monkeypatch):
@@ -114,8 +137,9 @@ def test_consumers_use_central_selection(platform, tmp_path):
     """Keep stage settings technology-independent and generate the same Liberty for ORFS."""
     run = tmp_path / "run"
     CLIClient().execute("config", "--init", "--name", "demo", "--ws", run, "--isolated").require()
-    assert set(SynTask(ASICRequest("setup", run)).defaults()) == {"profile", "repair_jobs", "parameters"}
-    assert set(SignoffTask(ASICRequest("setup", run)).defaults()) == {"test", "seed", "proof_depth", "activity", "duty"}
+    assert set(SynTask(SynRequest("setup", run)).defaults()) == {"strategy", "profile", "repair_jobs", "parameters"}
+    assert set(EqyTask(EqyRequest("setup", run)).defaults()) == {"proof_depth", "proof_timeout", "partition_timeout"}
+    assert set(PowerEstimateTask(PowerEstimateRequest("setup", run)).defaults()) == {"activity", "duty", "instance_power"}
     tech = Technology.read(Technology.defaults())
     config = physical_config(tech, "demo", run / "mapped.v", run / "constraints.sdc", tmp_path / "config.mk", DEFAULT_PHYSICAL)
     assert f"export LIB_FILES := {tech.liberty}" in config.read_text()
@@ -202,3 +226,114 @@ def test_fetch_exact_local_git_commit(platform, tmp_path, monkeypatch):
     assert result.status == "FETCHED"
     assert source_revision(destination) == revision
     assert Technology.read(Technology.defaults()).inventory() == Technology.read(Technology.defaults(), orfs_root=platform).inventory()
+
+
+def test_extra_sta_views_are_explicit_and_sealed(platform, tmp_path, monkeypatch):
+    """Accept compatible installed timing views and reject wrong pins or changed bytes."""
+    import gzip
+    import json
+    root = tmp_path / "pdks"
+    root.mkdir()
+    monkeypatch.setenv("PDK_ROOT", str(root))
+    run = tmp_path / "run"
+    CLIClient().execute("config", "--init", "--name", "demo", "--ws", run, "--isolated").require()
+    api = PDKAPI()
+    api.execute(PDKRequest("setup", run, "nangate45"))
+    settings = run / "pdk/settings.json"
+    data = json.loads(settings.read_text())
+    lib = 'library (example) { cell (BUF_X1) { pin (A) { direction : input; } pin (Z) { direction : output; } } }'
+    Technology.read(data).liberty.write_text(lib)
+    candidate = root / "corner.lib.gz"
+    with gzip.open(candidate, "wt") as stream:
+        stream.write(lib)
+    data["extra_sta_corners"] = {"ss_125c": "PDK_ROOT:corner.lib.gz"}
+    settings.write_text(json.dumps(data))
+    assert api.execute(PDKRequest("validate", run)).status == "ACCEPTED"
+    tech = accepted_technology(EvidenceStore(run))
+    assert tech.timing_corners["ss_125c"] == candidate
+    assert set(tech.corners) == {"typical"}
+    assert "PDK_ROOT:corner.lib.gz" in tech.inventory()["files"]
+    with gzip.open(candidate, "wt") as stream:
+        stream.write(lib.replace("pin (Z)", "pin (Y)"))
+    assert api.execute(PDKRequest("show", run)).freshness == "STALE"
+    with pytest.raises(ValueError, match="incompatible mapping-cell interfaces"):
+        api.execute(PDKRequest("validate", run))
+    for key, reference in (("typical", "PDK_ROOT:corner.lib.gz"), ("../bad", "PDK_ROOT:corner.lib.gz"),
+                           ("escaped", "PDK_ROOT:../corner.lib.gz")):
+        with pytest.raises(ValueError, match="extra STA"):
+            Technology.read({**data, "extra_sta_corners": {key: reference}})
+
+
+def test_ihp_covers_catalogue_even_with_typical_only_mapping(tmp_path):
+    """Separate timing coverage from the physical optimization corner set."""
+    spec = CATALOGUE["ihp-sg13g2"]
+    root = tmp_path / "orfs"
+    folder = root / "flow/platforms" / spec.platform
+    for path in (root / "flow/Makefile", folder / "config.mk", folder / "rcx_patterns.rules",
+                 folder / "gds/cells.gds", *(folder / filename for filename in spec.lef),
+                 *(folder / filename for _, filename in spec.corners)):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("resolver fixture\n")
+    data = Technology.defaults("ihp-sg13g2")
+    assert (data["setup_corner"], data["hold_corner"]) == ("slow", "fast")
+    data.update(setup_corner="typical", hold_corner="typical")
+    tech = Technology.read(data, orfs_root=root)
+    assert set(tech.corners) == {"typical"}
+    assert set(tech.timing_corners) == {"typical", "slow", "fast"}
+    tech.timing_corners["fast"].unlink()
+    with pytest.raises(ValueError, match="missing technology input"):
+        Technology.read(data, orfs_root=root)
+
+
+def test_installed_ciel_discovery_is_read_only(tmp_path, monkeypatch):
+    """Discover versioned local files through the public CLI without invoking Ciel."""
+    from flexsoc.tasks.core.pdk.install import installed
+    root = tmp_path / "pdks"
+    monkeypatch.setenv("PDK_ROOT", str(root))
+    revision = "a" * 40
+    path = root / "ciel/sky130/versions" / revision / "sky130A/libs.ref/sky130_fd_sc_hd/lib/corner.lib"
+    path.parent.mkdir(parents=True)
+    path.write_text("local discovery fixture\n")
+    before = path.read_bytes()
+    result = CLIClient().execute("pdk", "--views", "--name", "sky130", "--provider", "ciel",
+                                 "--revision", revision, "--json", "--isolated").require().json()
+    assert result["details"]["views"]["liberty"] == ["PDK_ROOT:" + path.relative_to(root).as_posix()]
+    text = CLIClient().execute("pdk", "--views", "--name", "sky130", "--provider", "ciel",
+                               "--revision", revision, "--isolated").require().stdout
+    assert "Installed technology views" in text and "corner.lib" in text
+    assert installed("sky130") == {"ciel": [revision]}
+    assert path.read_bytes() == before and not (root / "sky130A").exists()
+    with pytest.raises(ValueError, match="full lowercase"):
+        PDKAPI().execute(PDKRequest("fetch", name="sky130", provider="ciel", revision="latest"))
+
+
+def test_git_provider_exact_revision(tmp_path, monkeypatch):
+    """Fetch an actual local Git source through the public PDK API, without overwriting revisions."""
+    import subprocess
+    from flexsoc.tasks.core.pdk import install
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "cell.lib").write_text("library (fixture) {}\n")
+    def git(*args):
+        """Return the observed local repository command output."""
+        return subprocess.run(["git", "-C", str(source), *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+    git("init")
+    git("add", ".")
+    git("-c", "user.name=FlexSoC Test", "-c", "user.email=test@example.invalid", "commit", "-m", "test source")
+    revision = git("rev-parse", "HEAD")
+    monkeypatch.setitem(install.GIT_REPOSITORIES, "ihp-sg13g2", str(source))
+    root = tmp_path / "pdks"
+    monkeypatch.setenv("PDK_ROOT", str(root))
+    request = PDKRequest("fetch", name="ihp-sg13g2", revision=revision, provider="git")
+    result = PDKAPI().execute(request)
+    assert result.status == "FETCHED"
+    assert result.details["views"]["liberty"] == [f"PDK_ROOT:git/ihp-sg13g2/{revision}/cell.lib"]
+    assert PDKAPI().execute(request).details == result.details
+    text = CLIClient().execute("pdk", "--fetch", "--name", "ihp-sg13g2", "--provider", "git",
+                               "--revision", revision, "--isolated").require().stdout
+    assert "Installed technology views" in text and revision in text
+    (root / "git/ihp-sg13g2" / revision / "cell.lib").write_text("local edit\n")
+    with pytest.raises(ValueError, match="local changes"):
+        PDKAPI().execute(request)
+    assert not (root / "ihp-sg13g2").exists()

@@ -7,6 +7,7 @@ import shutil
 from dataclasses import replace
 from pathlib import Path
 
+from flexsoc.tasks.config.context import Workspace
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.core.evidence.store import EvidenceStore, evidence_state
 from flexsoc.tasks.core.evidence.sources import rtl_tb_files, rtl_model_inventory
@@ -98,14 +99,17 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
         if not names:
             raise ValueError("no authored RTL scenario factories")
         clocks = {item["clock"] for item in self.verification.config.get("clock_domains", ())} or None
+        vector_dependencies = {}
         for name in names:
-            load_scenario(self.verification.scenarios, name).validate(clocks=clocks,
-                interfaces=self.verification.config.get("verification_interfaces", {}))
-        dependencies = (*sources, self.verification.run_dir / ".flexsoc/settings.json", *((self.verification.regmap,) if self.verification.has_csr() else ()))
+            case = load_scenario(self.verification.scenarios, name)
+            case.validate(clocks=clocks, interfaces=self.verification.config.get("verification_interfaces", {}))
+            vector_dependencies[name] = case.vector_dependencies
+        dependencies = (*sources, Workspace(self.verification.run_dir).metadata / "settings.json", *((self.verification.regmap,) if self.verification.has_csr() else ()))
         dependencies += rtl_model_inventory(self.verification.run_dir)
         EvidenceStore(self.verification.run_dir).publish("accept", "dv/rtl/functional", self.verification.inputs(*sources))
-        for name in names:
-            EvidenceStore(self.verification.run_dir).publish("accept", f"dv/rtl/functional/scenario/{name}", self.verification.inputs(*dependencies))
+        for name, vector_files in vector_dependencies.items():
+            EvidenceStore(self.verification.run_dir).publish("accept", f"dv/rtl/functional/scenario/{name}",
+                self.verification.inputs(*dependencies, *vector_files))
 
     def run(self) -> RTLTestsResult:
         """Dispatch one operation without implicit setup or acceptance."""
@@ -185,13 +189,21 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
             raise ValueError("obsolete TB scaffold; migrate authored edits to build_tb explicitly")
         scenario_files = self.verification.source_files()
         inputs = self.verification.inputs(*rtl_tb_files(target), rtl, *scenario_files, *((self.verification.regmap,) if self.verification.has_csr() else ()),
-                             run_root / ".flexsoc/settings.json", rtl.parent / "flist/rtl.f",
+                             Workspace(run_root).metadata / "settings.json", rtl.parent / "flist/rtl.f",
                              rtl.parent / "flist/rtl.f.json")
         dependencies = rtl_model_inventory(run_root)
         for path in (*closure.sources, *closure.includes, *dependencies):
             if path.is_file() and not path.is_symlink() and path.is_relative_to(run_root):
                 inputs.update(self.verification.inputs(path))
         evidence = EvidenceStore(run_root)
+        if scenario.vector_dependencies:
+            vector_inputs = self.verification.inputs(*scenario.vector_dependencies)
+            accepted = evidence.inspect_one(f"dv/rtl/functional/scenario/{req.test}")
+            if ((accepted.state, accepted.freshness, accepted.integrity)
+                    != ("ACCEPTED", "CLEAN", "VERIFIED")
+                    or not vector_inputs.keys() <= accepted.inputs.keys()):
+                raise ValueError("Model vector provenance not accepted; run fx rtest --validate")
+            inputs.update(vector_inputs)
         before = evidence.fingerprint(inputs)
         input_hashes = {path.relative_to(self.verification.scenarios).as_posix(): before[path.relative_to(run_root).as_posix()]
                         for path in scenario_files}
@@ -200,6 +212,7 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
                                    filelist=filelist, closure=closure, input_hashes=input_hashes)
         record = target.parent.parent / "results" / req.test / "run.json"
         if (filelist.inspect().status != "CLEAN" or evidence.fingerprint(inputs) != before or
+                (scenario.vector_dependencies and self.verification.evidence("dv/model") != "CLEAN") or
                 set(self.verification.inputs(*self.verification.source_files(), *rtl_model_inventory(run_root), *rtl_tb_files(target))) - set(inputs)):
             data = json.loads(record.read_text(encoding="utf-8"))
             data.update(status="FAIL", reason="Accepted simulation inputs changed during execution")

@@ -103,18 +103,18 @@ def test_scoped_l2_csr_release(tmp_path):
                                   "--library", str(library)], cwd=REPOSITORY, env=environment,
                                  capture_output=True, text=True, timeout=600)
     assert publication.returncode == 0, (publication.stdout, publication.stderr)
-    assert (run.with_name(f"{run.name}_l2_reloaded") / ".flexsoc/qualification/L2/qualification.json").is_file()
+    assert (run.with_name(f"{run.name}_l2_reloaded") / ".fx/qualification/L2/qualification.json").is_file()
     release = library / "demo/1.0.0"
-    manifest = json.loads((release / ".flexsoc/manifest.json").read_text())
+    manifest = json.loads((release / ".fx/manifest.json").read_text())
     assert manifest["interfaces"] == ["reg_iface"]
     attestation = json.loads((release / manifest["attestation"]).read_text())
     assert attestation["policy"] == "flexsoc-l2-v4"
-    assert ".flexsoc/trace/L2/reg_iface/summary.json" in manifest["files"]
-    assert ".flexsoc/evidence/trace_l2/reg_iface/evidence.json" in manifest["files"]
+    assert ".fx/trace/L2/reg_iface/summary.json" in manifest["files"]
+    assert ".fx/evidence/trace_l2/reg_iface/evidence.json" in manifest["files"]
     for scope in reviewed:
         stage = f"dv/rtl/{scope}/reg_iface"
         assert f"{stage}/reviews.json" in manifest["files"]
-        assert f".flexsoc/evidence/{stage}/reviews/evidence.json" in manifest["files"]
+        assert f".fx/evidence/{stage}/reviews/evidence.json" in manifest["files"]
     proof_paths = [name for name in manifest["files"] if name.startswith("dv/rtl/formal/results/")]
     assert proof_paths and all(name.startswith("dv/rtl/formal/results/reg_iface/csr_") for name in proof_paths)
     restored = tmp_path / "restored"
@@ -125,7 +125,7 @@ def test_scoped_l2_csr_release(tmp_path):
     # The original run must not be a fallback for any native result or source.
     hardware = {name: digest for name, digest in manifest["files"].items()
                 if name.startswith(("design/rtl/core/", "design/rtl/interfaces/", "dv/rtl/",
-                                    ".flexsoc/evidence/dv/rtl/"))}
+                                    ".fx/evidence/dv/rtl/"))}
     for source in (restored / "design/rtl/csr/sw").glob("*.c"):
         source.unlink()
     stale = execute("evidence", "--show", "--ws", restored)

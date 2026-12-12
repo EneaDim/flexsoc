@@ -8,7 +8,7 @@ from flexsoc.tasks.spec.documents import SpecDocuments
 from flexsoc.tasks.dv.rtl.functional.tests import load_scenario, scenario_sources
 
 
-@pytest.mark.parametrize("profile,count", (("gpio", 9), ("rv_timer", 10), ("uart", 20), ("ethernet", 20)))
+@pytest.mark.parametrize("profile,count", (("gpio", 9), ("rv_timer", 10), ("uart", 20), ("ethernet", 21)))
 def test_peripheral_sources(tmp_path, monkeypatch, profile, count):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     root = FIXTURES / profile

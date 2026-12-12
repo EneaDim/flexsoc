@@ -35,7 +35,7 @@ def log_directory(args: list[str]) -> Path:
 
     chosen = option("--ws") or option("--workdir")
     run = Workspace(Path(chosen) if chosen else None).root
-    directory = run / ".flexsoc/logs"
+    directory = Workspace(run).metadata / "logs"
     if directory.is_symlink():
         raise ValueError(f"unsafe command log directory: {directory}")
     return directory
@@ -98,7 +98,7 @@ def log_invocation(args: list[str]):
             stream.write(f"\nFinished: {dt.datetime.now(dt.timezone.utc).isoformat()}\n")
 
 
-def append_external(argv: tuple[str, ...], returncode: int, stdout: str, stderr: str) -> None:
+def append_external(argv: tuple[str, ...], returncode: int | None, stdout: str, stderr: str) -> None:
     """Keep complete captured external-tool output, even when the task summarizes it."""
     path = active_log()
     if path is None:
@@ -109,3 +109,30 @@ def append_external(argv: tuple[str, ...], returncode: int, stdout: str, stderr:
             stream.write(f"[stdout]\n{stdout}\n")
         if stderr:
             stream.write(f"[stderr]\n{stderr}\n")
+
+
+def latest_log(args: list[str]) -> Path:
+    """Select the newest regular transcript for a command and explicit scope."""
+    directory = log_directory(args)
+    def selection(values):
+        """Extract the common explicit result selectors from recorded arguments."""
+        result = {"--test": "smoke"} if values and values[0] in ("gls", "power_analysis", "fusion") else {}
+        for index, item in enumerate(values):
+            for name in ("--itf", "--stage", "--test", "--analysis"):
+                if item == name and index + 1 < len(values):
+                    result[name] = values[index + 1]
+                elif item.startswith(name + "="):
+                    result[name] = item.split("=", 1)[1]
+        return result
+    wanted = selection(args)
+    for path in sorted(directory.glob(f"*-{args[0]}-*.log"), reverse=True):
+        if path.is_symlink() or not path.is_file():
+            continue
+        with path.open(encoding="utf-8", errors="replace") as stream:
+            first = stream.readline()
+        if not first.startswith("Command: fx "):
+            continue
+        recorded = selection(shlex.split(first.removeprefix("Command: fx ")))
+        if all(recorded.get(name) == value for name, value in wanted.items()):
+            return path
+    raise FileNotFoundError(f"no recorded {args[0]} transcript in {directory}")

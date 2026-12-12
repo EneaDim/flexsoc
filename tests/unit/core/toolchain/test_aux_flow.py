@@ -25,7 +25,7 @@ def test_doctor_probes_installed_toolchain_without_writing(tmp_path):
             assert not tool["executable"]
         elif tool["executable"]:
             assert Path(tool["executable"]).exists()
-    assert not (tmp_path / ".flexsoc").exists()
+    assert not (tmp_path / ".fx").exists()
 
 
 def test_doctor_ref_only_lock_cannot_claim_unverified_revision(tmp_path):

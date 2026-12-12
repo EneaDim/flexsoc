@@ -1,12 +1,12 @@
 """Measure accepted-edge latency and initiation interval in both equalizer modes."""
 from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation
-from ..common import EqualizerConfig, FixedAdaptiveEqualizer, configuration, program, check_snapshot
+from ..equalizer import EqualizerConfig, FixedAdaptiveEqualizer, configuration, program, check_snapshot
 
 
 def build(seed=1):
     """With ready high, measure FIR-only and always-adapting eight-tap epochs."""
 
-    period = 10000  # ps; an explicit reproducible scenario clock
+    period = 20000  # ps; the 50 MHz reference fixture clock
     samples = (16000, -12000, 8000, -10000)
     vectors = tuple({'sample': value & 0xffff} for value in samples)
     configs = (EqualizerConfig(adapt=False), EqualizerConfig(power_threshold=0))

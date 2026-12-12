@@ -13,7 +13,8 @@ from flexsoc.tasks.dv.rtl.functional.tests import is_scenario_module, scenario_s
 def test_rtl_scenarios_define_real_case_builders(profile):
     """A scenario file defines data and test-case constructors, not only names."""
     folder = FIXTURES / profile / "dv/rtl/functional/scenarios"
-    assert not is_scenario_module(folder / "common.py")
+    helper = "equalizer.py" if profile == "single" else "timing.py"
+    assert not is_scenario_module(folder / helper)
     sources = {path.stem: path for path in scenario_sources(folder)}
     for name in ("smoke", "backpressure", *(("frequency_tracking", "tx_loopback") if profile == "multi" else ("blind_acquisition", "impulse_response"))):
         case = ast.parse(sources[name].read_text())
@@ -71,3 +72,40 @@ def test_fixture_relative_imports_resolve_after_reorganization(profile):
                 target = package.joinpath(*node.module.split("."))
                 assert target.with_suffix(".py").is_file() or (target / "__init__.py").is_file(), (
                     path.relative_to(root), node.lineno, node.module)
+
+
+def test_single_stream_sequences_are_authored_in_each_scenario():
+    """Keep the transfer sequence visible rather than hiding it in a shared factory."""
+    folder = FIXTURES / "single/dv/rtl/functional/scenarios"
+    names = {"smoke", "impulse_response", "saturation", "tap_count", "low_signal",
+             "blind_acquisition", "backpressure"}
+    sources = {path.stem: path for path in scenario_sources(folder)}
+    for name in names:
+        tree = ast.parse(sources[name].read_text())
+        build = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "build")
+        sequence = next(node for node in build.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "sequence")
+        calls = {node.attr for node in ast.walk(sequence) if isinstance(node, ast.Attribute)}
+        assert {"send", "wait_checked"} <= calls
+        if name == "backpressure":
+            assert {"set_backpressure", "wait_event", "hold"} <= calls
+        assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                   and node.func.id == "check_snapshot" for node in ast.walk(sequence))
+
+
+def test_multi_stream_sequences_are_authored_in_each_scenario():
+    """Keep ADC/TX selection, stream operations and checks in the actual test."""
+    folder = FIXTURES / "multi/dv/rtl/functional/scenarios"
+    names = {"smoke", "async_clocks", "gearbox_order", "tx_loopback", "backpressure",
+             "interpolation", "frequency_tracking"}
+    sources = {path.stem: path for path in scenario_sources(folder)}
+    assert not (folder / "common.py").exists()
+    for name in names:
+        tree = ast.parse(sources[name].read_text())
+        build = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "build")
+        sequence = next(node for node in build.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "sequence")
+        calls = {node.attr for node in ast.walk(sequence) if isinstance(node, ast.Attribute)}
+        assert {"send", "wait_checked"} <= calls
+        if name == "backpressure":
+            assert {"set_backpressure", "wait_event", "hold"} <= calls
+        assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                   and node.func.id == "check_snapshot" for node in ast.walk(sequence))

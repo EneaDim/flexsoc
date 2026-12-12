@@ -21,7 +21,7 @@ def test_published_scenario_acceptance(tmp_path):
         return cli.execute(*args, "--ws", tmp_path, "--isolated", "--json").require(expected).json()
 
     execute("config", "--init", "--name", "fsm_ip")
-    shutil.copyfile(FIXTURE / "config/settings.json", tmp_path / ".flexsoc/settings.json")
+    shutil.copyfile(FIXTURE / "config/settings.json", tmp_path / ".fx/settings.json")
     execute("config", "--validate")
     for section in ("design/rtl/fsm", "design/model", "dv/rtl/functional"):
         shutil.copytree(FIXTURE / section, tmp_path / section, dirs_exist_ok=True)
@@ -48,12 +48,12 @@ def test_published_scenario_acceptance(tmp_path):
     accepted = execute("rtest", "--validate")
     assert accepted["status"] == "VALIDATED"
     assert accepted["scenarios"] == {"controller_contract": "CLEAN",
-                                    "fsm_controller_transitions": "CLEAN"}
+                                    "fsm_controller_transitions": "CLEAN", "smoke": "CLEAN"}
     assert not (tmp_path / "dv/rtl/functional/interfaces").exists()
     # JSON is an actual accepted DV dependency, not an external unsealed file.
     data.write_text(data.read_text() + "\n")
     assert execute("rtest", "--summary")["scenarios"] == {
-        "controller_contract": "STALE", "fsm_controller_transitions": "STALE"}
+        "controller_contract": "STALE", "fsm_controller_transitions": "STALE", "smoke": "STALE"}
     assert execute(*args, "--summary")["generation"]["freshness"] == "STALE"
     rejected = cli.execute(*args, "--run", "--publish-rtl", "--publish-dv",
                            "--ws", tmp_path, "--isolated")

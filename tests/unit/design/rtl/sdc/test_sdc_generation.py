@@ -55,9 +55,10 @@ def test_clock_and_unique_io_cones(tmp_path, monkeypatch):
     assert coverage == {"top_ports": 8, "mapped_data_ports": 2,
                         "exempt_control_ports": 3, "unresolved_ports": 3,
                         "coverage": "PARTIAL"}
-    assert len(issues) == 4
+    assert len(issues) == 5
     assert any(item["code"] == "UNCONFIGURED_RESET" for item in issues)
-    assert "set_clock_groups -asynchronous" in content
+    assert "set_clock_groups -asynchronous" not in content
+    assert any(item["code"] == "UNKNOWN_CLOCK_RELATIONSHIP" for item in issues)
     assert "# Port  : mixed_i\n# Status: UNTIMED" in content
     assert "# Port  : loose_o\n# Status: UNTIMED" in content
     assert "# INOUT UNTIMED: gpio" in content
@@ -177,7 +178,7 @@ def test_default_async_and_configurable_uncertainty(tmp_path, monkeypatch):
         {"name": "dsp", "clock": "dsp_clk_i", "period_ns": 4.0}],
         "sdc_defaults": {"clock_uncertainty_ratio": 0.1}}
     sdc, _, issues, checks = task.generate(config, graph)
-    assert "set_clock_groups -asynchronous" in sdc
+    assert "set_clock_groups -asynchronous" not in sdc
     assert "set_clock_uncertainty 0.8 [get_clocks {cfg_clk_i}]" in sdc
     assert "set_clock_uncertainty 0.4 [get_clocks {dsp_clk_i}]" in sdc
     assert sdc.count("# Reset: cfg_rst_ni") == 1
@@ -186,4 +187,4 @@ def test_default_async_and_configurable_uncertainty(tmp_path, monkeypatch):
     assert "# Port  : dsp_axi_lite_o\n# Status: TIMED" in sdc
     assert checks["top_ports"] == 5
     assert checks["unresolved_ports"] == 1
-    assert [issue["code"] for issue in issues] == ["UNRESOLVED_IO"]
+    assert [issue["code"] for issue in issues] == ["UNKNOWN_CLOCK_RELATIONSHIP", "UNRESOLVED_IO"]

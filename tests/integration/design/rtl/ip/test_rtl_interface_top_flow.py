@@ -25,7 +25,7 @@ def test_rtl_tops_have_distinct_evidence_and_one_authored_core(tmp_path, monkeyp
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
     assert cli(["config", "--init", "--ws", str(run), "--name", name, "--version", "1.0.0"]) == 0
     seed_fixture(run, profile, 'design/rtl/csr', 'design/rtl/core', name=name)
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     data = json.loads(settings.read_text())
     data.update(csr_banks=fixture_settings(profile, name=name)["csr_banks"])
     if not data.get("clock_domains"):

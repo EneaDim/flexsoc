@@ -13,7 +13,7 @@ def test_public_pdk_cli(tmp_path, monkeypatch):
     client = CLIClient(external=True)
     run = tmp_path / "run"
     help_text = client.execute("pdk", "-h").require().stdout
-    assert "PRODUCTION" in help_text and "--revision" in help_text
+    assert "PRODUCTION" in help_text and all(flag in help_text for flag in ("--revision", "--revisions", "--views", "--provider"))
     result = client.execute("pdk", "--list", "--json", "--isolated").require().json()
     assert len(result["details"]) == 5
     assert not any(item["available"] for item in result["details"].values())

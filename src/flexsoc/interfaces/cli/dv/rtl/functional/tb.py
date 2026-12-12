@@ -10,7 +10,7 @@ import click
 from flexsoc.api.dv.rtl.functional.tb import TBAPI
 from flexsoc.interfaces.cli.help import FlowHelpCommand
 from flexsoc.interfaces.cli.output import render_table
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.context import Workspace, repository_root
 from flexsoc.tasks.dv.rtl.functional.tb import TBRequest
 
 
@@ -23,11 +23,12 @@ class TBCLI:
                    "WORKFLOW: SETUP -> EDIT -> VALIDATE -> SHOW.\n\n"
                    "QUICK START: fx config --itf reg_iface; fx flist --run; fx graph --run; fx tb --setup; "
                    "fx tb --validate.\n\n"
-                   "FILES: editable SV wrapper, explicit Python assembly and Makefile under "
-                   "dv/rtl/functional/interfaces/<itf>/tb/cocotb. Existing files are preserved. "
+                   "FILES / RESULTS: editable SV wrapper, explicit Python assembly and Makefile under "
+                   "dv/rtl/functional/interfaces/<itf>/tb/cocotb. Existing files are preserved.\n\n"
+                   "LIMITATIONS / PREREQUISITES: "
                    "Setup of missing sources requires a current Graph with symbolic boundary and Config bindings. Validation requires a current Filelist and native Slang wrapper elaboration. No CSR map is copied. Use fx rtest for simulation.")
     @click.option("--ws", type=click.Path(path_type=Path), help="Workspace (default: selected).")
-    @click.option("--project-root", type=click.Path(path_type=Path), default=Path.cwd, help="Repository root.")
+    @click.option("--project-root", type=click.Path(path_type=Path), default=repository_root, help="Repository root.")
     @click.option("--setup", is_flag=True, help="Create missing editable TB sources.")
     @click.option("--validate", is_flag=True, help="Elaborate the wrapper with Slang and accept sources.")
     @click.option("--summary", is_flag=True, help="Read structural acceptance (default).")

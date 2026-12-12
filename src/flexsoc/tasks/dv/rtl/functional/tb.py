@@ -5,6 +5,7 @@ import ast
 from dataclasses import dataclass
 from pathlib import Path
 
+from flexsoc.tasks.config.context import Workspace
 from flexsoc.executors.process import ExecutionContext
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.config.configuration import Configuration
@@ -168,7 +169,7 @@ class TBTask(InternalTask[TBResult]):
         closure = filelist.inspect()
         if closure.status != "CLEAN":
             raise ValueError("TB validation requires a current RTL filelist; run fx flist --run")
-        dependencies = (*rtl_tb_files(self.target), self.rtl, self.run_root / ".flexsoc/settings.json",
+        dependencies = (*rtl_tb_files(self.target), self.rtl, Workspace(self.run_root).metadata / "settings.json",
                         filelist.path, filelist.manifest,
                         *(p for p in (*closure.sources, *closure.includes)
                           if p.is_file() and p.is_relative_to(self.run_root)))

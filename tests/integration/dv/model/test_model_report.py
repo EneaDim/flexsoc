@@ -53,7 +53,7 @@ def test_double():
     assert not (tests / "results").exists()
     execution = invoke(run, "--run")
     assert execution["status"] == "PASS"
-    evidence = run / ".flexsoc/evidence/dv/model/evidence.json"
+    evidence = run / ".fx/evidence/dv/model/evidence.json"
     original_evidence = evidence.read_bytes()
     original_summary = (tests / "results/summary.json").read_bytes()
     report = invoke(run, "--report")
@@ -64,7 +64,7 @@ def test_double():
     assert '<script>bad()' not in path.read_text()
     assert evidence.read_bytes() == original_evidence
     assert (tests / "results/summary.json").read_bytes() == original_summary
-    assert (run / ".flexsoc/evidence/dv/reports/model/evidence.json").is_file()
+    assert (run / ".fx/evidence/dv/reports/model/evidence.json").is_file()
     source.write_text(source.read_text() + "# edited\n")
     stale = invoke(run, "--report")
     assert stale["freshness"] == "STALE" and payload(path)["executed"]
@@ -92,7 +92,7 @@ def test_qualified_snapshot_is_independent_of_report(tmp_path):
         completed = subprocess.run(["fx", stage, "--ws", str(run), "--isolated", *args],
                                    text=True, capture_output=True)
         assert completed.returncode == 0, (stage, completed.stdout, completed.stderr)
-    qualification = run / ".flexsoc/qualification/L1/qualification.json"
+    qualification = run / ".fx/qualification/L1/qualification.json"
     original = qualification.read_bytes()
     assert invoke(run, "--report")["execution_status"] == "PASS"
     observed = subprocess.run(["fx", "qualify", "--show", "--ws", str(run), "--isolated", "--json"],

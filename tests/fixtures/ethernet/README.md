@@ -30,7 +30,7 @@ in the provided archive for historical comparison.
 428028ce5d6ccf5692a9d1a67b1880eecff2fc956910df912017d14a8a2df2c4  spec/cds.md
 0346d32ce941f0986a0b965e0cd97f4ddd22df4931319fefe27d727bef32e770  spec/requirements.yaml
 bd5e0cae8e76c009b28b0146f7e36150b45458484b03f93ebc67f35655516df3  spec/tds.md
-d21867d619a12873fa06470f7d0555c55fda22873d357f3e06f593b8dccf22d8  spec/testplan.yaml
+0eaa7c82d446dea94b7f486b062a60be0f676aaa4343fcbc4ee62ff92d0c45b3  spec/testplan.yaml
 ```
 
 ## RTL architecture and RTL Tests — distinct from the Model
@@ -103,7 +103,7 @@ obligations.
 | `mailbox_update` | Pending during long frame, rapid legal IFG writes, post-ACK wire gap | GMII 1000 |
 | `reset_pending` | PHY-only reset of pending IFG request, retained IRQ, reset counters, replay and fresh frames | MII 10 |
 
-The 20 scenarios are intended to run on all three CSR interfaces. The shared
+The 21 scenarios are intended to run on all three CSR interfaces. The shared
 packet oracle uses Python `binascii.crc32`, not RTL outputs. The underflow
 scenario uses an explicit passive-wire subscriber for the abort and recovery
 checks, since bytes after starvation are unspecified; other packet checks
@@ -121,6 +121,6 @@ scenarios with the native command, for example:
 fx rtest --run --itf reg_iface --test mailbox_update --seed 1 --coverage --ws "$RUN" --isolated
 ```
 
-Use the full Ethernet workflow to regenerate all 60 simulation Evidence
+Use the full Ethernet workflow to regenerate all 63 simulation Evidence
 records. Shared scenario sources are part of each scenario's accepted
 inputs, so existing runs cannot be reused as evidence for this revision.

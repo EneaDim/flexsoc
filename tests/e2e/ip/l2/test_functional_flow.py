@@ -48,7 +48,7 @@ def test_full_workflow_with_real_dv(tmp_path, profile):
     run = original.with_name(f"{original.name}_l1_reloaded")
     # Full continues in the checkpoint, not in the original L1 workspace.
     assert not (original / "design/rtl").exists()
-    assert (run / ".flexsoc/qualification/L1/qualification.json").is_file()
+    assert (run / ".fx/qualification/L1/qualification.json").is_file()
     name = fixture_settings(profile)["name"]
     assert sorted(p.name for p in (run / "design/rtl/csr/py").iterdir() if p.is_file()) == [f"{name}_regmap.py"]
     scenarios = {p.stem for p in scenario_sources(run / "dv/rtl/functional/scenarios")}
@@ -66,10 +66,11 @@ def test_full_workflow_with_real_dv(tmp_path, profile):
             trace = [json.loads(line) for line in (folder / "control.jsonl").read_text().splitlines()]
             assert trace[-1]["op"] == "complete" and trace[-1]["status"] == "PASS"
             # CSR-only scenarios have native control events/checks, not packet vectors.
-            if scenario not in {"reset_defaults", "control_rw", "ifg_rw", "irq_enable_rw"}:
+            if not (profile == "ethernet" and scenario in {
+                    "smoke", "reset_defaults", "control_rw", "ifg_rw", "irq_enable_rw"}):
                 for category in ("inputs", "requested", "accepted", "expected", "actual"):
                     assert any((folder / category).iterdir()), (profile, interface, scenario, category)
-        l2_trace = json.loads((run / ".flexsoc/trace/L2" / interface / "summary.json").read_text())
+        l2_trace = json.loads((run / ".fx/trace/L2" / interface / "summary.json").read_text())
         assert l2_trace["interface"] == interface
         assert l2_trace["scenarios"] == dict.fromkeys(scenarios, "PASS")
         # Ethernet has declared allocations without implemented scenarios; preserve
@@ -79,7 +80,7 @@ def test_full_workflow_with_real_dv(tmp_path, profile):
         coverage = json.loads((run / "dv/rtl/functional/coverage" / interface / "summary.json").read_text())
         assert coverage["status"] == "PASS" and coverage["total"]["total"] > 0
         assert set(coverage["scenarios"]) == scenarios
-    steps = json.loads((run / ".flexsoc/workflow_summary.json").read_text())["steps"]
+    steps = json.loads((run / ".fx/workflow_summary.json").read_text())["steps"]
     assert all(step["workspace"] == str(run) for step in steps
                if step["command"][1] in {"csr", "rtl", "flist", "graph", "sdc", "lint", "cdc", "rdc", "tb", "rtest", "coverage"})
     for interface in ("reg_iface", "tlul", "axi_lite"):
@@ -98,8 +99,8 @@ def test_full_workflow_with_real_dv(tmp_path, profile):
 
 
 @pytest.mark.e2e
-@pytest.mark.parametrize("profile,count", (("single", 11), ("multi", 11), ("ethernet", 20),
-                                                   ("gpio", 9), ("rv_timer", 10), ("uart", 19)))
+@pytest.mark.parametrize("profile,count", (("single", 11), ("multi", 11), ("ethernet", 21),
+                                                   ("gpio", 9), ("rv_timer", 10), ("uart", 20)))
 def test_dv_setup_only(tmp_path, profile, count):
     """Use actual generators and Slang without launching functional simulation."""
     missing = [name for name in ("fx", "slang") if not shutil.which(name)]

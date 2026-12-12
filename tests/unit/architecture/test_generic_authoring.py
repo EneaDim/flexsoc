@@ -14,7 +14,7 @@ def test_generic_authoring_preserves_edits_and_rejects_unfinished_tests(tmp_path
     monkeypatch.setenv("FLEXSOC_WS", str(run))
     cli = FlexSoCCLI()
     assert cli(["config", "--init", "--ws", str(run), "--name", "packetizer"]) == 0
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     values.update(clock_domains=[{"name": "transport", "clock": "link_clk_i", "reset": "clear_i",
                                  "reset_polarity": "active_high"},
@@ -53,7 +53,7 @@ def test_generic_authoring_preserves_edits_and_rejects_unfinished_tests(tmp_path
     qualification = json.loads(capsys.readouterr().out)
     assert qualification["status"] == "FAILED" and qualification["issues"]
     assert qualification["checks"]["L1 coverage"] == "FAIL"
-    assert not (run / ".flexsoc/qualification/L1/qualification.sha256").exists()
+    assert not (run / ".fx/qualification/L1/qualification.sha256").exists()
 
 
 @pytest.mark.parametrize("bad", ({"direction": "inout", "width": 1},

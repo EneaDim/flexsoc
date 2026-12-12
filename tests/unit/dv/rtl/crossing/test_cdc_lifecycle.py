@@ -17,7 +17,11 @@ def test_missing_graph(tmp_path, capsys):
         assert data["upstream"] == "MISSING"
         assert cli([scope, "--validate", "--ws", str(run), "--json"]) == 1
         capsys.readouterr()
-        assert {p: p.read_bytes() for p in run.rglob("*") if p.is_file()} == before
+        # A failed command may retain its transcript, never technical Evidence.
+        logs = run / ".fx/logs"
+        assert {p: p.read_bytes() for p in run.rglob("*")
+                if p.is_file() and not p.is_relative_to(logs)} == {
+                    p: value for p, value in before.items() if not p.is_relative_to(logs)}
         assert cli([scope, "--run", "--ws", str(run)]) == 1
         assert not (run / "dv/rtl" / scope).exists()
         capsys.readouterr()

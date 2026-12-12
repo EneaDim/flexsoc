@@ -10,7 +10,7 @@ def test_ethernet_rtl_scenarios_are_executable_plans(tmp_path):
     for source in (FIXTURES / "ethernet/dv/rtl/functional/scenarios").glob("*.py"):
         (tmp_path / source.name).write_bytes(source.read_bytes())
     names = sorted(p.stem for p in tmp_path.glob("*.py") if is_scenario_module(p))
-    original = {"reset_defaults", "control_rw", "ifg_rw", "irq_enable_rw",
+    original = {"smoke", "reset_defaults", "control_rw", "ifg_rw", "irq_enable_rw",
                 "gmii_min_1000", "gmii_pad_1000", "gmii_no_pad", "gmii_long",
                 "gmii_ifg_20", "gmii_bad_fcs", "mii_100", "mii_10", "mii_phy_error"}
     additions = {"gmii_full_duplex", "mii_full_duplex", "event_burst", "tx_underflow",
@@ -24,7 +24,7 @@ def test_ethernet_rtl_scenarios_are_executable_plans(tmp_path):
         if name in additions:
             assert case.requirements and case.inputs
             continue
-        if name in {"reset_defaults", "control_rw", "ifg_rw", "irq_enable_rw"}:
+        if name in {"smoke", "reset_defaults", "control_rw", "ifg_rw", "irq_enable_rw"}:
             assert case.expected == {"wire_tx": (), "packet_rx": ()}
             continue
         assert case.rtl_parameters["PHY_MII_MODE"] == int(name.startswith("mii"))

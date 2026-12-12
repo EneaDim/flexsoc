@@ -9,6 +9,8 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from flexsoc.tasks.config.context import Workspace, repository_root
+
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.config.configuration import Configuration
 from flexsoc.tasks.core.evidence.store import EvidenceEntry, EvidenceStore
@@ -228,7 +230,7 @@ class SocTask(InternalTask[SocResult]):
             raise ValueError("--import requires an explicit --library")
         composition = Composition.parse(read_hjson(self.soc), settings)
         with tempfile.TemporaryDirectory(prefix=".soc-release-", dir=self.run_dir) as temporary:
-            resolver = ReleaseResolver(self.request.library, self.request.project_root or Path.cwd(),
+            resolver = ReleaseResolver(self.request.library, repository_root(self.request.project_root),
                                        Path(temporary))
             data = resolver.resolve(composition)
             data["definitions"] = dict(sorted(resolver.definitions.items()))
@@ -323,15 +325,15 @@ class SocTask(InternalTask[SocResult]):
             raise ValueError("missing clean, verified SoC import")
         ports = validate_bindings(composition, topology, data, settings)
         interface = topology.protocol
-        project = safe_path(self.request.project_root or Path.cwd())
+        project = safe_path(repository_root(self.request.project_root))
         generator = FabricGenerator(self.run_dir, project, topology, settings)
         images = rom_images(self.directory, composition, topology)
         top = generator.render_top(composition, ports, images)
         variant = safe_path(self.run_dir / "design/rtl/interfaces" / interface)
         # Keep RTL in design and technical inputs/diagnostics in workspace metadata.
-        metadata = safe_path(self.run_dir / ".flexsoc/soc" / interface)
-        seed = safe_path(self.run_dir / ".flexsoc/rtl" / interface / "inputs.f")
-        logs = safe_path(self.run_dir / ".flexsoc/soc/logs")
+        metadata = safe_path(Workspace(self.run_dir).metadata / "soc" / interface)
+        seed = safe_path(Workspace(self.run_dir).metadata / "rtl" / interface / "inputs.f")
+        logs = safe_path(Workspace(self.run_dir).metadata / "soc/logs")
         destinations = (variant / f"{settings['name']}.sv", variant / "xbar", metadata, seed)
         previous = self.evidence("design/soc/generation")
         for path in (*destinations, previous.record, previous.record.with_suffix(".sha256")):

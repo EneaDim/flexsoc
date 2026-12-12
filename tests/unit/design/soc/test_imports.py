@@ -131,8 +131,8 @@ def test_materialize_and_reimport_verified_outputs(verified_inputs, tmp_path):
     """Exercise real publication, read-only inventory inspection and safe replacement."""
     settings, _, _, _, resolver, data = verified_inputs
     run = tmp_path / "run"
-    (run / ".flexsoc").mkdir(parents=True)
-    (run / ".flexsoc/settings.json").write_text(json.dumps(settings))
+    (run / ".fx").mkdir(parents=True)
+    (run / ".fx/settings.json").write_text(json.dumps(settings))
     (run / "design/soc").mkdir(parents=True)
     task = SocTask(SocRequest("import", run))
     task.materialize_import(data, resolver)
@@ -231,7 +231,7 @@ def test_relocated_library_and_working_directory(verified_inputs, tmp_path, monk
 def test_compact_selected_closure_matches_directory_release(verified_inputs, tmp_path):
     """Import the same real qualified RTL and AST from a compact release without restoring DV."""
     from flexsoc.tasks.core.package.package import PackageRequest, PackageTask
-    from flexsoc.tasks.core.package.release import Release, PAYLOAD
+    from flexsoc.tasks.core.package.release import Release
 
     settings, _, xbar, composition, original, expected = verified_inputs
     library = tmp_path / "compact-library"
@@ -245,7 +245,7 @@ def test_compact_selected_closure_matches_directory_release(verified_inputs, tmp
             shutil.copytree(source, library / ip / "1.0.0")
         compact = Release(library / ip / "1.0.0")
         assert compact.manifest["files"] == verified.manifest["files"]
-        assert (compact.directory / PAYLOAD).is_file()
+        assert (compact.directory / compact.payload_name).is_file()
         assert not (compact.directory / "design").exists()
         assert not (compact.directory / "dv").exists()
     scratch = tmp_path / "selected"
@@ -263,8 +263,8 @@ def test_compact_selected_closure_matches_directory_release(verified_inputs, tmp
     assert len(list(scratch.rglob("ast.json"))) == 3
     assert not any("axi_lite" in path.relative_to(scratch).parts for path in scratch.rglob("*"))
     run = tmp_path / "run"
-    (run / ".flexsoc").mkdir(parents=True)
-    (run / ".flexsoc/settings.json").write_text(json.dumps(settings))
+    (run / ".fx").mkdir(parents=True)
+    (run / ".fx/settings.json").write_text(json.dumps(settings))
     (run / "design/soc").mkdir(parents=True)
     task = SocTask(SocRequest("import", run))
     data["definitions"] = resolver.definitions

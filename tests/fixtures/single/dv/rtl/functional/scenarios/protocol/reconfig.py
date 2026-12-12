@@ -1,6 +1,6 @@
 """Commit a new independent filter epoch after the old output is checked."""
 from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation
-from ..common import EqualizerConfig, FixedAdaptiveEqualizer, configuration, program, check_snapshot
+from ..equalizer import EqualizerConfig, FixedAdaptiveEqualizer, configuration, program, check_snapshot
 
 
 def build(seed=1):

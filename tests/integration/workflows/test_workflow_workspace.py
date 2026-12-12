@@ -27,12 +27,12 @@ def test_workflow_explicit_workspace_is_independent(tmp_path, monkeypatch):
         output = runner.run_cli(run, "config", "--show", "--json", capture=True)
         data = json.loads(output.stdout)
         assert data["freshness"] == "CLEAN"
-        expected = json.loads((run / ".flexsoc/settings.json").read_text())
+        expected = json.loads((run / ".fx/settings.json").read_text())
         expected.setdefault("kind", "ip")  # Config read normalizes the default.
         assert data["values"] == expected
     assert not ambient.exists()
     assert first.is_dir() and second.is_dir()
-    assert len(json.loads((first / ".flexsoc/settings.json").read_text())["clock_domains"]) != len(json.loads((second / ".flexsoc/settings.json").read_text())["clock_domains"])
+    assert len(json.loads((first / ".fx/settings.json").read_text())["clock_domains"]) != len(json.loads((second / ".fx/settings.json").read_text())["clock_domains"])
 
 
 def test_publish_requires_l1_and_load_scope_is_explicit(tmp_path, monkeypatch):

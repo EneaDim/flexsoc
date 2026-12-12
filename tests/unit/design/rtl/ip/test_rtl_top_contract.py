@@ -137,7 +137,7 @@ def test_custom_top_uses_selected_slang_module_and_source(tmp_path):
     common = ("--ws", run, "--isolated")
     cli.execute("config", "--init", "--name", "widget", "--core-file", "custom/entry.sv",
                 "--core-module", "engine", *common).require()
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     # The authored domain is intentional, independent of conventional signal names.
     values.update(csr_banks={}, clock_domains=[{

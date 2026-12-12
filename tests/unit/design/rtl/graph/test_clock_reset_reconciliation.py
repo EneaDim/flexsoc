@@ -68,3 +68,21 @@ def test_reset_polarity_reconciles_observed_assertion_edge():
     assert len(issues) == 1 and issues[0].code == "RESET_POLARITY_CONFLICT"
     with pytest.raises(ValueError, match="RESET_POLARITY_CONFLICT"):
         require_consistent_domains([domain("main", "oscillator", "clear")], ports, events)
+
+
+def test_discover_only_observed_unambiguous_input_bindings():
+    """Suggest a shared reset only with proven usage and a single assertion edge."""
+    from flexsoc.tasks.design.rtl.graph.clock_reset import discovered_domains
+
+    ports = [port("a", role="clock-candidate"), port("b", role="clock-candidate"),
+             dict(port("rst", role="reset-candidate"), reset_sources=["a", "b"]),
+             port("forwarded", "output", "clock-candidate"), port("unknown", role="edge-ambiguous")]
+    events = [{"port": "rst", "edge": "negedge", "role": "reset-candidate"}]
+    candidates = discovered_domains(ports, events)
+    assert candidates == tuple({"name": clk, "clock": clk, "reset": "rst", "reset_polarity": "active_low"}
+                               for clk in ("a", "b"))
+    assert {issue.code for issue in reconcile_domains(list(candidates), ports, events)} == {"AMBIGUOUS_EDGE"}
+    assert any(issue.code == "RESET_ASSOCIATION_CONFLICT"
+               for issue in reconcile_domains([domain("a", "a")], ports, events))
+    events.append(dict(events[0], edge="posedge"))
+    assert discovered_domains(ports, events) == tuple({"name": clk, "clock": clk} for clk in ("a", "b"))

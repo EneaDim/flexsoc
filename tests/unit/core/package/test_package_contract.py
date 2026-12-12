@@ -22,7 +22,7 @@ def test_l1_scopes_and_package(common, tmp_path):
     library = tmp_path / "library"
     release = Path(command("package", "--save", "--library", library, "--level", "L1", "--itf", "axi_lite").require().json()["path"])
     assert release.name == "1.0.0"
-    manifest = json.loads((release / ".flexsoc/manifest.json").read_text())
+    manifest = json.loads((release / ".fx/manifest.json").read_text())
     assert manifest["interfaces"] == ["axi_lite"]
     for flags, reason in (((), "exists"), (("--force",), "different identity or scope")):
         rejected = command("package", "--save", "--library", library, "--level", "L1", "--itf", "tlul", *flags)
@@ -55,7 +55,7 @@ def test_compact_rejects_invalid_payload(common, tmp_path, case):
     release = Path(cli.execute("package", "--save", "--ws", common, "--library", tmp_path / "lib",
                                "--level", "L1", "--itf", "axi_lite", "--isolated", "--json").require().json()["path"])
     payload = release / PAYLOAD
-    manifest_path = release / ".flexsoc/manifest.json"
+    manifest_path = release / ".fx/manifest.json"
     manifest = json.loads(manifest_path.read_text())
     selected = "design/model/tiny_model.py"
     with zipfile.ZipFile(payload) as archive:
@@ -102,7 +102,7 @@ def test_compact_preserves_logical_scope_and_provenance(common, tmp_path):
     original.materialize(legacy)
     metadata = {key: value for key, value in original.manifest.items() if key != "storage"}
     metadata["schema"] = 2
-    (legacy / ".flexsoc/manifest.json").write_text(json.dumps(metadata))
+    (legacy / ".fx/manifest.json").write_text(json.dumps(metadata))
     historical = Release(legacy)
     rejected = cli.execute("package", "--compact", legacy, "--library", tmp_path / "legacy", "--isolated")
     assert rejected.exit_code != 0 and "overlaps" in rejected.stderr
@@ -119,7 +119,7 @@ def test_compact_preserves_logical_scope_and_provenance(common, tmp_path):
         restored = cli.execute("package", "--load", source, "--ws", destination, "--isolated", "--json").require().json()
         assert restored["qualification"] == "QUALIFIED"
         assert not (destination / PAYLOAD).exists()
-        assert (destination / ".flexsoc/manifest.json").read_bytes() == Release(source).manifest_bytes
+        assert (destination / ".fx/manifest.json").read_bytes() == Release(source).manifest_bytes
         assert {path.relative_to(destination).as_posix(): EvidenceStore.sha256(path)
                 for path in destination.rglob("*") if path.is_file() and
-                path.relative_to(destination).as_posix() != ".flexsoc/manifest.json"} == metadata["files"]
+                path.relative_to(destination).as_posix() != ".fx/manifest.json"} == metadata["files"]

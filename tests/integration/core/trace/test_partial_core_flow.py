@@ -30,7 +30,7 @@ def test_partial_trace_and_transitive_freshness(tmp_path, monkeypatch, capsys):
     assert snapshot_files(run) == before
     result = invoke("trace", "--run", "--level", "L2", "--itf", "tlul")
     assert result["issues"] and result["rtl_covered"] == 0
-    assert not (run / ".flexsoc/trace/summary.json").exists()
+    assert not (run / ".fx/trace/summary.json").exists()
     seed_fixture(run, "single", "spec", "design/model", "dv/model")
     for stage in ("spec", "model", "mtest"):
         invoke(stage, "--validate")
@@ -53,7 +53,7 @@ def test_partial_trace_and_transitive_freshness(tmp_path, monkeypatch, capsys):
     with pytest.raises(ValueError, match="unlisted"):
         Release(release)
     unexpected.unlink()
-    manifest = release / ".flexsoc/manifest.json"
+    manifest = release / ".fx/manifest.json"
     original = manifest.read_text()
     manifest.write_text('{"schema":2,' + original.lstrip()[1:])
     with pytest.raises(ValueError, match="duplicate"):
@@ -97,4 +97,4 @@ def test_partial_trace_and_transitive_freshness(tmp_path, monkeypatch, capsys):
     # Mandatory qualification gates are not weakened by partial Trace.
     denied = invoke("qualify", "--run", expected=1)
     assert denied["status"] == "FAILED" and denied["issues"]
-    assert not (run / ".flexsoc/qualification/L1/qualification.sha256").exists()
+    assert not (run / ".fx/qualification/L1/qualification.sha256").exists()

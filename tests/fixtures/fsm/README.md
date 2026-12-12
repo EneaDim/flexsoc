@@ -16,6 +16,6 @@ active-low reset is an integration obligation.
 
 No generated RTL, DOT, patterns, results or package are stored here. The native
 transition scenario is produced by `fx fsm --run --publish-rtl --publish-dv`.
-Follow the [complete FSM lab](../../../docs/e2e/ip/fsm.md) or run its E2E test.
+Follow the [complete FSM lab](../../../docs/reference/04_rtl_design.md#worked-project-generated-fsm-controller) or run its E2E test.
 The L1 checkpoint is supported; CSR-free L2 remains blocked by the current
 formal eligibility policy. This fixture is not a profile of the CSR IP runner.

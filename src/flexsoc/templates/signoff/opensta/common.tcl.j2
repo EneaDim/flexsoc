@@ -52,6 +52,9 @@ link_design $top
 puts "=== Step 4/7: Read SDC ==="
 puts "sdc=$sdc"
 # Apply clocks, I/O delays, uncertainties, exceptions, and electrical constraints from the SDC.
+# FlexSoC-generated SDC expresses periods and delays in nanoseconds.
+# Retain the Liberty capacitance units unless the authored SDC changes them.
+set_cmd_units -time ns
 read_sdc $sdc
 
 puts "=== Step 5/7: Read parasitics / establish clock model ==="
@@ -105,5 +108,5 @@ proc flexsoc_append_opensta {path args} {
 
 puts "=== Step 6/7: Validate timing setup ==="
 # Validate clocks, endpoints, constraints, and timing relationships before generating reports.
-check_setup -verbose
-<<: final_block :>>
+<<% if analysis != "sta" %>>check_setup -verbose
+<<% endif %>>

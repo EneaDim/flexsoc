@@ -59,10 +59,10 @@ QUICK START
 FILES / RESULTS
   Authored: RUN/design/rtl/csr/*.hjson
   Generated: RUN/design/rtl/csr/{rtl,sw,doc,rdl,py}/
-  Evidence: RUN/.flexsoc/evidence/design/rtl/csr/
+  Evidence: RUN/.fx/evidence/design/rtl/csr/
 
 \b
-LIMITATIONS
+LIMITATIONS / PREREQUISITES
   Setup does not accept sources. Generation requires valid HJSON, not prior acceptance.
   Generation requires vendored OpenTitan RegGen and its dependencies.
   C/Python register access supports 32-bit maps; C uses a caller-supplied base.

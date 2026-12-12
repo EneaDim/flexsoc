@@ -39,7 +39,7 @@ def test_generic_bank_and_clock_binding(tmp_path, monkeypatch, capsys, interface
         capsys.readouterr()
 
     execute("config", "--init", "--ws", run, "--name", "widget")
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     domains = [{"name": name, "clock": clock, "reset": "clear_i",
                 "reset_polarity": "active_high", "period_ns": period}
@@ -137,7 +137,7 @@ def test_two_streams_ignore_pipeline_depth(tmp_path, depth, capsys, monkeypatch)
         assert status == 0, (args, captured.out, captured.err)
 
     execute("config", "--init", "--ws", run, "--name", "dual")
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     values.update(csr_banks={}, clock_domains=[
         {"name": name, "clock": clock, "reset": "rst_ni", "reset_polarity": "active_low", "period_ns": period}

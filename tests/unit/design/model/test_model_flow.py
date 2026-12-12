@@ -18,7 +18,7 @@ def test_model_setup_edit_validate_read_and_force(tmp_path):
     invoke("model", "--ws", run, "--validate")
     source = run / "design/model/uart_model.py"
     assert source.is_file()
-    evidence = run / ".flexsoc/evidence/design/model/evidence.json"
+    evidence = run / ".fx/evidence/design/model/evidence.json"
     source.write_text(source.read_text() + "\n# User edit\n")
     assert json.loads(invoke("model", "--ws", run, "--summary", "--json"))["freshness"] == "STALE"
     previous = evidence.read_bytes()

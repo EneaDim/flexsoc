@@ -51,9 +51,9 @@ def test_axi_full_native_elaboration(tmp_path, width, buffered, single):
         target = run / "design/rtl/dependencies" / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
-    seed = run / ".flexsoc/rtl/axi/inputs.f"
+    seed = run / ".fx/rtl/axi/inputs.f"
     seed.parent.mkdir(parents=True)
-    (run / ".flexsoc/settings.json").write_text(json.dumps(settings))
+    (run / ".fx/settings.json").write_text(json.dumps(settings))
     seed.write_text("\n".join([*(f"+incdir+design/rtl/dependencies/{name}" for name in imported["include_dirs"]),
                               *(f"design/rtl/dependencies/{name}" for name in imported["sources"]),
                               *(f"design/rtl/interfaces/axi/xbar/{name}" for name in render_crossbar(topology, settings))]) + "\n")
@@ -75,7 +75,7 @@ def test_axi_full_native_elaboration(tmp_path, width, buffered, single):
         assert len(lint.records) == 1 and lint.records[0]["status"] == "PASS"
     sdc = SdcTask(SdcRequest("run", run, "axi", project_root=ROOT)).run()
     assert sdc.status in {"GENERATED", "PARTIAL"}
-    assert not (run / ".flexsoc/evidence/config").exists()
+    assert not (run / ".fx/evidence/config").exists()
 
 
 def test_axi_memory_scenario_contract():
@@ -91,7 +91,7 @@ def test_axi_full_public_scaffold(tmp_path, capsys):
 
     run = tmp_path / "run"
     assert app(["config", "--init", "--name", "demo_soc", "--kind", "soc", "--ws", str(run), "--isolated"]) == 0
-    shutil.copyfile(FIXTURE / "settings.json", run / ".flexsoc/settings.json")
+    shutil.copyfile(FIXTURE / "settings.json", run / ".fx/settings.json")
     assert app(["config", "--validate", "--ws", str(run), "--isolated"]) == 0
     assert app(["soc", "--setup", "--itf", "axi", "--ws", str(run), "--isolated"]) == 0
     assert "external_hosts" in (run / "design/soc/soc.hjson").read_text()
@@ -115,7 +115,7 @@ def test_axi_full_public_lifecycle(tmp_path, capsys):
         return captured.out
 
     invoke("config", "--init", "--name", "demo_soc", "--kind", "soc")
-    shutil.copyfile(FIXTURE / "settings.json", run / ".flexsoc/settings.json")
+    shutil.copyfile(FIXTURE / "settings.json", run / ".fx/settings.json")
     invoke("config", "--validate")
     invoke("soc", "--setup", "--itf", "axi")
     for name in ("soc.hjson", "xbar.hjson"):
@@ -128,4 +128,4 @@ def test_axi_full_public_lifecycle(tmp_path, capsys):
     assert generated["generation_evidence"]["integrity"] == "VERIFIED"
     assert generated["qualification"] == "NOT_RUN"
     assert {path.name for path in (run / "design/rtl/interfaces/axi/xbar").iterdir()} == {"xbar_main.sv", "axi_main_pkg.sv"}
-    assert (run / ".flexsoc/rtl/axi/inputs.f").is_file()
+    assert (run / ".fx/rtl/axi/inputs.f").is_file()

@@ -30,10 +30,9 @@ def test_l1_release_and_reload(tmp_path, monkeypatch, profile, case_count):
     version = config["version"]
     status, stdout, stderr = command("config", "--init", "--name", name, "--version", version)
     assert status == 0, (stdout, stderr)
-    (source / ".flexsoc/settings.json").write_text(json.dumps(config), encoding="utf-8")
+    (source / ".fx/settings.json").write_text(json.dumps(config), encoding="utf-8")
     commands = [
         ("config", "--validate"),
-        ("config", "--level", "L1"),
         ("spec", "--validate"),
         ("model", "--validate"),
         ("mtest", "--validate"), ("mtest", "--run"),
@@ -52,7 +51,7 @@ def test_l1_release_and_reload(tmp_path, monkeypatch, profile, case_count):
     status, stdout, stderr = command("package", "--save", "--library", library)
     assert status == 0, (stdout, stderr)
     release = library / name / version
-    assert (release / ".flexsoc/manifest.json").is_file()
+    assert (release / ".fx/manifest.json").is_file()
     assert not list(release.glob("*.zip"))
     restored = tmp_path / "runs/restored_demo"
     status, stdout, stderr = command("package", "--load", release, "--ws", restored)
@@ -111,7 +110,7 @@ def test_package_rejects_tampered_release(tmp_path, monkeypatch):
     # An explicit save --force may replace a verified library release.
     assert command("package", "--save", "--library", library)[0] != 0
     assert command("package", "--save", "--library", library, "--force")[0] == 0
-    with (release / ".flexsoc/payload.zip").open("ab") as payload:
+    with (release / ".fx/payload.zip").open("ab") as payload:
         payload.write(b"TAMPERED")
     assert command("package", "--load", release, "--ws", tmp_path / "runs/imported")[0] != 0
     assert not (tmp_path / "runs/imported").exists()
@@ -136,7 +135,7 @@ def test_ethernet_l1_qualification_from_fixture(tmp_path, monkeypatch):
     assert not report["unmapped"]
     library = tmp_path / "hw/ips"
     assert command("package", "--save", "--library", library)[0] == 0
-    assert (library / "ethernet/1.0.0/.flexsoc/qualification/L1/qualification.json").is_file()
+    assert (library / "ethernet/1.0.0/.fx/qualification/L1/qualification.json").is_file()
 
 
 

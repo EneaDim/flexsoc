@@ -40,7 +40,7 @@ def test_l1_and_rtl_sdc_full_workflow(tmp_path, monkeypatch, profile):
 
     # L1 inputs: Config, authored Spec/Model, real Python Model Tests.
     execute("config", "--init", "--ws", run, "--name", ip, "--version", "1.0.0")
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text(encoding="utf-8"))
     values.update(fixture_settings(profile))
     domains = values["clock_domains"]
@@ -55,7 +55,7 @@ def test_l1_and_rtl_sdc_full_workflow(tmp_path, monkeypatch, profile):
     assert len(model_tests["cases"]) == {"single": 6, "multi": 5, "ethernet": 60}[profile]
     execute("trace", "--run")
     execute("qualify", "--level", "L1", "--run")
-    assert (run / ".flexsoc/qualification/L1/qualification.json").is_file()
+    assert (run / ".fx/qualification/L1/qualification.json").is_file()
 
     # RTL producers stay independent of Qualification L1.
     execute("csr", "--validate")
@@ -123,9 +123,9 @@ def test_l1_and_rtl_sdc_full_workflow(tmp_path, monkeypatch, profile):
     library = tmp_path / "hw/ips"
     execute("package", "--save", "--library", library)
     release = library / ip / "1.0.0"
-    assert (release / ".flexsoc/qualification/L1/qualification.json").is_file()
+    assert (release / ".fx/qualification/L1/qualification.json").is_file()
     assert not any(name.startswith("design/rtl/") for name in
-                   json.loads((release / ".flexsoc/manifest.json").read_text())["files"])
+                   json.loads((release / ".fx/manifest.json").read_text())["files"])
 
     restored = tmp_path / "runs" / "restored"
     execute("package", "--load", release, "--ws", restored)

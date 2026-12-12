@@ -1,0 +1,38 @@
+# DELAY 4 ABC profile
+# Clock target: <<: clk_ns :>> ns (<<: delay_ps :>> ps).
+# Convert the current logic network to a structurally hashed AIG.
+strash
+# Compute don't-care information so later optimization can simplify more logic.
+dch
+# Balance AIG depth to shorten long Boolean logic chains.
+balance
+# Rewrite local AIG cones to reduce logic while preserving function.
+rewrite
+# Refactor larger logic cones into alternative equivalent structures.
+refactor
+# Rewrite again allowing zero-cost moves that can expose later improvements.
+rewrite -z
+# Balance AIG depth to shorten long Boolean logic chains.
+balance
+# Rewrite local AIG cones to reduce logic while preserving function.
+rewrite
+# Refactor larger logic cones into alternative equivalent structures.
+refactor
+# Rewrite again allowing zero-cost moves that can expose later improvements.
+rewrite -z
+# Compute don't-care information so later optimization can simplify more logic.
+dch
+# Map to standard cells against the explicit delay target in picoseconds.
+map -D <<: delay_ps :>>
+# Recompute topological order before timing-driven sizing and buffering.
+topo
+# Recompute mapped-network timing using the active library constraints.
+stime -c
+# Insert timing-aware buffers and cap each buffered branch at the requested fanout.
+buffer -c -N 16
+# Upsize timing-critical cells toward the explicit delay target in picoseconds.
+upsize <<: delay_ps :>>
+# Print final mapped timing so the synthesis log records the achieved delay.
+stime -p
+# Print final mapped network statistics for area/profile comparison.
+print_stats -m

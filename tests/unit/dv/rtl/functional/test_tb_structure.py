@@ -21,7 +21,7 @@ def scaffold(tmp_path: Path) -> Path:
     run = tmp_path / "run"
     config = ConfigTask(ConfigRequest("init", run, {"name": "demo", "version": "1.0.0"}))
     config.run()
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     values["clock_domains"] = [{"name": "main", "clock": "clk_i", "reset": "rst_ni",
                                  "reset_polarity": "active_low"}]
@@ -77,7 +77,7 @@ def test_setup_validate_and_read_only(tmp_path):
     created = task("setup", period=10)
     assert created.status == "CREATED"
     assert created.outputs
-    assert not (run / ".flexsoc/evidence/dv/rtl/tb/reg_iface" / "cocotb" / "evidence.json").exists()
+    assert not (run / ".fx/evidence/dv/rtl/tb/reg_iface" / "cocotb" / "evidence.json").exists()
     assert {path.name for path in created.outputs} == {"demo_tb.sv", "demo_tb.py", "Makefile"}
     assert {path.name for path in created.root.iterdir()} == {"demo_tb.sv", "demo_tb.py", "Makefile"}
     assert "from flexsoc.tasks.dv.rtl.functional.tests import Testbench" in (created.root / "demo_tb.py").read_text()
@@ -104,7 +104,7 @@ def test_setup_validate_and_read_only(tmp_path):
 def test_cocotb_clock_periods_use_config_per_domain(tmp_path):
     """Honor independent domain periods from accepted Config, not guessed names."""
     run = scaffold(tmp_path)
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     values["clock_domains"] = [
         {"name": name, "clock": f"{name}_clk_i", "reset": f"{name}_rst_ni",
@@ -140,7 +140,7 @@ endmodule
 def test_generated_multi_stream_driver_uses_port_contract(tmp_path):
     """Generated hold checker follows output-valid metadata, not a fixed signal."""
     run = scaffold(tmp_path)
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     values["clock_domains"] = [
         {"name": name, "clock": f"{name}_clk_i", "reset": f"{name}_rst_ni",
@@ -317,7 +317,7 @@ def test_scenario_checks_explicit_capabilities():
 def test_generic_tb_uses_native_symbolic_boundary(tmp_path, interface):
     """Create a generic IP/SoC harness with arbitrary names and no implicit bus."""
     run = scaffold(tmp_path)
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     values.update(kind="soc" if interface == "axi" else "ip", csr_banks={}, clock_domains=[
         {"name": "transport", "clock": "oscillator", "reset": "clear", "reset_polarity": "active_high", "period_ns": 8},
@@ -464,7 +464,7 @@ def test_stream_tb_is_protocol_neutral(tmp_path):
 def test_tb_clock_domains_can_share_reset_and_omit_reset(tmp_path):
     """Render a real Cocotb harness with three clocks and one physical reset."""
     run = scaffold(tmp_path)
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     values = json.loads(settings.read_text())
     values["clock_domains"] = [
         {"name": "a", "clock": "a_clk_i", "reset": "shared_rst_ni",

@@ -12,14 +12,18 @@ class QualifyRenderer:
         """Return one text table or stable JSON qualification report."""
         data = {"status": result.status, "level": result.level, "report": str(result.report),
                 "interfaces": list(result.interfaces), "checks": result.checks, "issues": list(result.issues)}
+        if result.workload is not None:
+            data["workload"] = result.workload
         if as_json:
             return json.dumps(data, indent=2)
         lines = [("Qualification", result.status), ("Level", result.level),
                  ("Interfaces", ", ".join(result.interfaces)),
                  ("Out of scope", ", ".join(bus for bus in ("reg_iface", "tlul", "axi_lite") if bus not in result.interfaces) or "None"),
                  ("Attestation", str(result.report))]
+        if result.workload is not None:
+            lines.append(("Workload", result.workload))
         tables = [render_table("FlexSoC Qualification", ("Field", "Value"), lines)]
-        if view == "show" or result.status != "QUALIFIED":
+        if view == "show" or result.status != "QUALIFIED" or result.level in ("L3", "L4"):
             rows = []
             for label, outcome in result.checks.items():
                 scope, _, gate = label.partition(" / ")

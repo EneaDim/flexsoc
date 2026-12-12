@@ -30,8 +30,8 @@ def test_init_select_validate_update_read(tmp_path, monkeypatch):
     assert updated["status"] == "UPDATED"
     assert updated["changed"]
     assert updated["freshness"] == "STALE"
-    config = run / ".flexsoc" / "settings.json"
-    evidence = run / ".flexsoc" / "evidence" / "config" / "evidence.json"
+    config = run / ".fx" / "settings.json"
+    evidence = run / ".fx" / "evidence" / "config" / "evidence.json"
     before = {str(p): p.stat().st_mtime_ns for p in (config, evidence, evidence.with_suffix('.sha256'))}
     shown = json.loads(invoke("--show", "--json"))
     assert shown["status"] == "READ" and shown["values"]["version"] == "0.2.0"
@@ -56,7 +56,7 @@ def test_two_independent_runs_and_override(tmp_path, monkeypatch):
     assert json.loads(invoke("--show", "--json"))["values"]["name"] == "beta"
     monkeypatch.setenv("FLEXSOC_WS", selected)
     assert json.loads(invoke("--show", "--json"))["values"]["name"] == "alpha"
-    assert not (run_b / ".flexsoc" / "evidence").exists()
+    assert not (run_b / ".fx" / "evidence").exists()
 
 
 def test_existing_invalid_and_corrupt(tmp_path):
@@ -65,7 +65,7 @@ def test_existing_invalid_and_corrupt(tmp_path):
     from io import StringIO
     run = tmp_path / "runs" / "dev"
     invoke("--init", "--ws", run, "--name", "uart")
-    config = run / ".flexsoc" / "settings.json"
+    config = run / ".fx" / "settings.json"
     original = config.read_bytes()
     for args in (("--init", "--ws", run, "--name", "duplicate"),
                  ("--name", "invalid/name", "--ws", run),
@@ -74,7 +74,7 @@ def test_existing_invalid_and_corrupt(tmp_path):
             assert app(["config", *map(str, args)]) != 0
     assert config.read_bytes() == original
     invoke("--validate", "--ws", run)
-    record = run / ".flexsoc" / "evidence" / "config" / "evidence.json"
+    record = run / ".fx" / "evidence" / "config" / "evidence.json"
     record.write_text("{}", encoding="utf-8")
     assert json.loads(invoke("--summary", "--ws", run, "--json"))["integrity"] == "CORRUPT"
 
@@ -96,7 +96,7 @@ def test_malformed_json_and_unsafe_config_symlink(tmp_path):
     from io import StringIO
     run = tmp_path / "runs" / "dev"
     invoke("--init", "--ws", run, "--name", "uart")
-    config = run / ".flexsoc" / "settings.json"
+    config = run / ".fx" / "settings.json"
     config.write_text('{"name": 22}', encoding="utf-8")
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
         assert app(["config", "--validate", "--ws", str(run)]) != 0
@@ -106,7 +106,7 @@ def test_malformed_json_and_unsafe_config_symlink(tmp_path):
     config.symlink_to(external)
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
         assert app(["config", "--show", "--ws", str(run)]) != 0
-    assert not (run / ".flexsoc" / "evidence").exists()
+    assert not (run / ".fx" / "evidence").exists()
 
 
 def test_help_does_not_touch_files(tmp_path):
@@ -146,3 +146,68 @@ def test_failed_init_keeps_existing_selection(tmp_path, monkeypatch):
     with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
         assert app(["config", "--init", "--ws", str(first), "--name", "duplicate"]) != 0
     assert json.loads(invoke("--show", "--json"))["saved_values"]["name"] == "second"
+
+
+def test_directory_context_and_explicit_precedence(tmp_path, monkeypatch):
+    """Use the nearest configured directory without changing the shell or another run."""
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    monkeypatch.chdir(first)
+    assert json.loads(invoke("--init", "--name", "first", "--json"))["run_dir"] == str(first)
+    invoke("--validate")
+    invoke("--init", "--ws", second, "--name", "second")
+    child = first / "design/model"
+    child.mkdir(parents=True)
+    monkeypatch.chdir(child)
+    assert json.loads(invoke("--show", "--json"))["run_dir"] == str(first)
+    assert json.loads(invoke("--show", "--ws", second, "--json"))["run_dir"] == str(second)
+    monkeypatch.setenv("FLEXSOC_WS", str(second))
+    assert json.loads(invoke("--show", "--json"))["run_dir"] == str(first)
+    assert json.loads(invoke("--show", "--ws", second, "--json"))["run_dir"] == str(second)
+    monkeypatch.setenv("FLEXSOC_WS", str(tmp_path / "deleted"))
+    invoke("--validate")
+    assert json.loads(invoke("--show", "--json"))["run_dir"] == str(first)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("FLEXSOC_WS", str(second))
+    assert json.loads(invoke("--show", "--json"))["run_dir"] == str(second)
+    monkeypatch.chdir(child)
+    monkeypatch.delenv("FLEXSOC_WS")
+    assert json.loads(invoke("--show", "--isolated", "--json"))["run_dir"] == str(first)
+    assert not (second / ".fx/evidence").exists()
+    assert not (child / ".fx").exists()
+
+
+def test_directory_context_rejects_missing_and_unsafe_markers(tmp_path, monkeypatch):
+    """Never discover an unrelated workspace or follow a symlinked settings marker."""
+    import pytest
+    from flexsoc.tasks.config.context import Workspace
+
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(FileNotFoundError, match="no workspace"):
+        Workspace()
+    (tmp_path / ".fx").mkdir()
+    target = tmp_path / "external.json"
+    target.write_text('{"name":"external"}')
+    (tmp_path / ".fx/settings.json").symlink_to(target)
+    with pytest.raises(ValueError, match="unsafe workspace marker"):
+        Workspace()
+
+
+def test_repository_root_resolution_from_nested_workspace(tmp_path, monkeypatch):
+    """Anchor shared hardware paths at the enclosing checkout, not the run directory."""
+    from flexsoc.tasks.config.context import repository_root
+    from flexsoc.tasks.design.rtl.flist.flist import Filelist
+
+    root = tmp_path / "checkout"
+    (root / "src/flexsoc").mkdir(parents=True)
+    (root / "src/flexsoc/__init__.py").touch()
+    (root / "pyproject.toml").touch()
+    (root / "hw").mkdir()
+    run = root / "workspace/demo"
+    invoke("--init", "--ws", run, "--name", "demo")
+    monkeypatch.chdir(run)
+    assert repository_root() == root
+    assert Filelist(None, "tlul").project == root
+    assert Filelist(None, "tlul", tmp_path).project == tmp_path
+    monkeypatch.chdir(tmp_path)
+    assert repository_root() == tmp_path

@@ -18,7 +18,7 @@ def test_l2_trace_missing_execution_and_independent_l1(tmp_path, capsys, monkeyp
         assert code == expected, (args, output.out, output.err)
         return json.loads(output.out) if "--json" in args and code == 0 else output.out
 
-    invoke("config", "--init", "--ws", str(run), "--name", "demo")
+    invoke("config", "--init", "--ws", str(run), "--name", "demo", "--version", "1.0.0")
     invoke("config", "--validate")
     seed_fixture(run, "single", "spec", "design/model", "dv/model")
     for stage in ("spec", "model", "mtest"):
@@ -58,7 +58,7 @@ def test_l2_trace_missing_execution_and_independent_l1(tmp_path, capsys, monkeyp
     assert invoke("trace", "--summary", "--level", "L2", "--itf", "reg_iface", "--json")["freshness"] == "STALE"
     assert invoke("qualify", "--show", "--level", "L1", "--itf", "all", "--json")["status"] == "QUALIFIED"
     # Tampering with the published report cannot create a valid current Trace.
-    report = run / ".flexsoc/trace/L2/tlul/summary.json"
+    report = run / ".fx/trace/L2/tlul/summary.json"
     report.write_text(report.read_text() + "\n")
     assert invoke("trace", "--summary", "--level", "L2", "--itf", "tlul", "--json")["integrity"] == "INVALID"
     assert invoke("qualify", "--show", "--level", "L1", "--itf", "all", "--json")["status"] == "QUALIFIED"
@@ -69,9 +69,24 @@ def test_l2_trace_missing_execution_and_independent_l1(tmp_path, capsys, monkeyp
     assert invoke("trace", "--show", "--level", "L1", "--json")["level"] == "L1"
     assert invoke("trace", "--run", "--level", "L2", "--json")["interface"] == "axi_lite"
     invoke("trace", "--run", "--level", "L2", "--itf", "tlul")
-    current = invoke("trace", "--show", "--json")
+    current = invoke("trace", "--show", "--level", "L2", "--json")
     assert (current["level"], current["interface"]) == ("L2", "tlul")
-    saved = json.loads((run / ".flexsoc/cli_settings.json").read_text())
+    prefs = run / ".fx/cli_settings.json"
+    saved = json.loads(prefs.read_text())
     assert saved["shared"]["itf"] == "tlul"
-    assert saved["shared"]["level"] == "L2"
+    assert "level" not in saved["shared"]
     assert "level" not in saved.get("trace", {})
+    assert invoke("trace", "--show", "--json")["level"] == "L1"
+    # Old preference files are read without implicit migration; a legacy level
+    # must neither change a command default nor prevent an L1 inspection.
+    saved["shared"]["level"] = "L3"
+    prefs.write_text(json.dumps(saved))
+    before = prefs.read_bytes()
+    assert invoke("trace", "--show", "--json")["level"] == "L1"
+    assert invoke("qualify", "--show", "--json")["level"] == "L1"
+    assert prefs.read_bytes() == before
+    result = invoke("package", "--save", "--itf", "all", "--library", str(tmp_path / "library"), "--json")
+    assert result["level"] == "L1"
+    assert json.loads(prefs.read_text())["shared"]["level"] == "L3"
+    invoke("config", "--unset-option", "shared.level")
+    assert "level" not in json.loads(prefs.read_text())["shared"]

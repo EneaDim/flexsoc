@@ -13,4 +13,6 @@ class PackageRenderer:
         data = {"status": result.status, "path": str(result.path), "name": result.name,
                 "version": result.version, "level": result.level,
                 "interfaces": list(result.interfaces), "qualification": result.qualification}
+        if result.workload is not None:
+            data["workload"] = result.workload
         return json.dumps(data, indent=2) if as_json else render_table("FlexSoC Package", ("Field", "Value"), data.items())

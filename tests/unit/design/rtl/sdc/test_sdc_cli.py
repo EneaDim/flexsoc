@@ -14,7 +14,7 @@ def test_sdc_read_only_and_missing_clock_contract(tmp_path, monkeypatch, capsys)
     monkeypatch.setenv("FLEXSOC_WS", str(run))
     assert cli(["config", "--init", "--ws", str(run), "--name", "demo"]) == 0
     assert cli(["config", "--validate"]) == 0
-    metadata = run / ".flexsoc"
+    metadata = run / ".fx"
     before = {path.relative_to(metadata): path.read_bytes()
               for path in metadata.rglob("*") if path.is_file()}
     capsys.readouterr()
@@ -23,10 +23,14 @@ def test_sdc_read_only_and_missing_clock_contract(tmp_path, monkeypatch, capsys)
     assert result["status"] == "NOT_RUN"
     assert result["interface"] == "reg_iface"
     assert result["authored_integrity"] == "MISSING"
+    assert {path.relative_to(metadata): path.read_bytes()
+            for path in metadata.rglob("*") if path.is_file()} == before
     assert cli(["sdc", "--run"]) != 0
     after = {path.relative_to(metadata): path.read_bytes()
              for path in metadata.rglob("*") if path.is_file()}
-    assert before == after
+    # A rejected execution may write a command transcript, never technical state.
+    assert before == {path: data for path, data in after.items() if path.parts[0] != "logs"}
+    assert any(path.parts[0] == "logs" for path in after.keys() - before.keys())
     assert not (run / "design/rtl/interfaces").exists()
 
 

@@ -3,10 +3,13 @@ import json
 import re
 import sys
 from pathlib import Path
+
+from flexsoc.tasks.config.context import repository_root
 import click
 from flexsoc.api.dv.rtl.cdc.api import CdcAPI
 from flexsoc.tasks.dv.rtl.cdc.cdc import CdcRequest
-from flexsoc.interfaces.cli.help import FlowHelpCommand
+from flexsoc.interfaces.cli.review import ReviewCommand
+from flexsoc.interfaces.cli.help import workflow_help
 from flexsoc.interfaces.cli.dv.rtl.crossing_output import render_screening
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 
@@ -27,14 +30,19 @@ class CdcCLI:
             return exc.exit_code
 
 
-@click.command(cls=FlowHelpCommand, context_settings={"help_option_names": ["-h", "--help"]},
-               help="Screen CDC using the persisted Slang graph.",
+@click.command(cls=ReviewCommand, review_stage="cdc", context_settings={"help_option_names": ["-h", "--help"]},
+               help=workflow_help(
+                   'Screen CDC using the persisted Slang graph.',
+                   'RUN structural checks → VALIDATE → REVIEW findings → SHOW / REPORT.',
+                   'fx cdc --run --itf tlul\nfx cdc --validate --itf tlul\nfx cdc --view --itf tlul',
+                   'RUN/dv/rtl/cdc/<itf>/: summary.json, cdc.rpt, explicit reviews.json.',
+                   'Requires current Graph and Filelist. Structural screening is not a proof; reviews require explicit justification.'),
                epilog="Examples: fx cdc --docs; fx cdc --debug CDC-009; fx cdc --accept CDC-009-F001 -m 'Engineering justification'.")
 @click.option("--ws", type=click.Path(path_type=Path))
-@click.option("--project-root", type=click.Path(path_type=Path), default=Path.cwd)
+@click.option("--project-root", type=click.Path(path_type=Path), default=repository_root)
 @click.option("--itf", type=click.Choice(RTL_INTERFACES), default="reg_iface")
 @click.option("--run", "produce", is_flag=True, help="Execute supported structural checks.")
-@click.option("--validate", is_flag=True, help="Inspect recorded Evidence without rewriting it.")
+@click.option("--validate", is_flag=True, help="Validate and renew current recorded Evidence; rerun stale analysis explicitly.")
 @click.option("--summary", is_flag=True, help="Summarize recorded checks (default).")
 @click.option("--show", is_flag=True, help="Show rule inventory and bounded finding previews.")
 @click.option("--debug", metavar="ID", help="Inspect one rule, finding, crossing or review target.")
@@ -44,7 +52,7 @@ class CdcCLI:
 @click.option("-m", "--message", help="Required engineering justification for a decision.")
 @click.option("--reviewer", help="Responsible reviewer (default: local account).")
 @click.option("--reference", help="Optional supporting verification reference.")
-@click.option("--require-closed", is_flag=True, help="With --summary: exit nonzero unless engineering closure is complete.")
+@click.option("--require-closed/--no-require-closed", default=False, help="With --summary: exit nonzero unless engineering closure is complete.")
 @click.option("--json", "as_json", is_flag=True, help="Return the structured result, including the complete technical report.")
 def command(ws, project_root, itf, produce, validate, summary, show, debug, docs, accept, revoke,
             message, reviewer, reference, require_closed, as_json):

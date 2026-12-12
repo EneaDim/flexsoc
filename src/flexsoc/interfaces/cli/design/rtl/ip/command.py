@@ -56,10 +56,10 @@ QUICK START
 \b
 FILES / RESULTS
   Authored: RUN/design/rtl/core/ (authored source tree)
-  Evidence: RUN/.flexsoc/evidence/design/rtl/
+  Evidence: RUN/.fx/evidence/design/rtl/
 
 \b
-LIMITATIONS
+LIMITATIONS / PREREQUISITES
   Top generation requires Slang and current generated CSR RTL where applicable.
   Prior core acceptance is not required for generation.
   Core selection: fx config --core-file PATH --core-module MODULE

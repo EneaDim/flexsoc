@@ -9,11 +9,15 @@ SCENARIO = "frequency_tracking"
 
 def verify():
     """Check fixed-point phase error, decisions, frequency estimate, and float oracle."""
-    for seed in (1, 7, 23):
-        for offset, ppm in ((1,1000), (-1,-1000), (1,-1000), (-1,1000), (0,0)):
+    seeds = (1, 7, 23)
+    impairments = ((1, 1000), (-1, -1000), (1, -1000), (-1, 1000), (0, 0))
+    # Independent QPSK source clock supplies the actual phase/frequency truth.
+    for seed in seeds:
+        for offset, ppm in impairments:
             symbols, samples, true = qpsk(seed, offset, ppm)
             quantized = np.clip(np.rint(np.column_stack([samples.real, samples.imag])*32768),
                                 -32768, 32767).astype(int)
+            # Track one fresh fixed-point loop per independent impairment.
             model = FixedTiming()
             outputs, positions, frequencies, errors = [], [], [], []
             for i, q in quantized:
@@ -23,7 +27,8 @@ def verify():
                     positions.append(model.position/2**20)
                     frequencies.append(model.integral/2**20)
                     errors.append(model.error/2**30)
-            output = np.asarray(outputs)/32768
+            # Compare recovered symbols and timing against independent source truth.
+            output = np.asarray(outputs) / 32768
             actual = output[:,0]+1j*output[:,1]
             pos, freq = np.asarray(positions), np.asarray(frequencies)
             err, ref = pos-true[:len(pos)], symbols[:len(pos)]
@@ -31,10 +36,13 @@ def verify():
                                 (np.sign(actual.imag[-256:]) != np.sign(ref.imag[-256:]))))
             rms = float(np.sqrt(np.mean(err[-256:]**2)))
             ferr = abs(float(np.mean(freq[-256:]))-4*ppm/1e6)
+            # Floating-point recovery is a second oracle; tail metrics are
+            # steady-state checks, while the maximum bound covers acquisition.
             _, fpos, _ = float_recovery(samples)
             assert len(pos)==len(fpos) and np.max(np.abs(pos[-256:]-fpos[-256:])) < .02
             assert rms < .08 and ferr < .001 and ser == 0
             assert np.max(np.abs(err[1000:])) < .5
+            # Publish the full checked numeric trajectory, not just tail metrics.
             save(f"tracking_{seed}_{offset}_{ppm}",
                  {"residual_samples_rms": rms, "frequency_error_samples": ferr, "ser": ser},
                  {"symbol": np.arange(len(pos)), "timing_error_samples": err,

@@ -5,10 +5,13 @@ import json
 import sys
 from pathlib import Path
 
+from flexsoc.tasks.config.context import repository_root
+
 import click
 
 from flexsoc.api.design.rtl.graph.api import GraphAPI
-from flexsoc.interfaces.cli.help import FlowHelpCommand
+from flexsoc.interfaces.cli.review import ReviewCommand
+from flexsoc.interfaces.cli.help import workflow_help
 from flexsoc.interfaces.cli.output import render_table
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 from flexsoc.tasks.design.rtl.graph.graph import GraphRequest
@@ -33,13 +36,18 @@ class GraphCLI:
             return exc.exit_code
 
 
-@click.command(cls=FlowHelpCommand, context_settings={"help_option_names": ["-h", "--help"]},
-               help="Elaborate a saved Slang filelist into a reusable per-interface graph and symbolic boundary.")
+@click.command(cls=ReviewCommand, review_stage="graph", context_settings={"help_option_names": ["-h", "--help"]},
+               help=workflow_help(
+                   'Elaborate a saved Slang filelist into a reusable per-interface graph and symbolic boundary.',
+                   'VALIDATE or RUN → SHOW / REPORT. Inspect clocks, resets and I/O associations.',
+                   'fx graph --run --itf tlul\nfx graph --validate --itf tlul\nfx graph --view --itf tlul',
+                   'RUN/design/rtl/interfaces/<itf>/graph/: ast.json, graph.json, slang.log.',
+                   'Requires a current filelist and Slang for production. The report does not elaborate RTL.'))
 @click.option("--ws", type=click.Path(path_type=Path), help="Run directory, otherwise selected run.")
-@click.option("--project-root", type=click.Path(path_type=Path), default=Path.cwd,
+@click.option("--project-root", type=click.Path(path_type=Path), default=repository_root,
               help="Repository root containing pinned RTL libraries.")
 @click.option("--run", "produce", is_flag=True, help="Run Slang once and publish AST plus symbolic boundary index.")
-@click.option("--validate", is_flag=True, help="Verify the saved graph without running Slang.")
+@click.option("--validate", is_flag=True, help="Renew current Evidence or elaborate a changed, current Filelist.")
 @click.option("--summary", is_flag=True, help="Read the saved graph status (default).")
 @click.option("--show", is_flag=True, help="Show elaborated boundary pins and events.")
 @click.option("--itf", type=click.Choice(RTL_INTERFACES), default="reg_iface", help="Select one interface.")
@@ -69,6 +77,13 @@ def command(ctx: click.Context, ws: Path | None, project_root: Path, produce: bo
             ("Reason", result.reason or "—"),
             ("AST", result.ast),
             ("Index", result.index))))
+        if result.clock_reset_issues:
+            click.echo(render_table("Clock/reset intent — REVIEW", ("Diagnostic",),
+                                    ((issue,) for issue in result.clock_reset_issues)))
+        if show and result.clock_candidates:
+            click.echo(render_table("Observed clock/reset candidates", ("Clock", "Reset", "Polarity"),
+                                    ((d["clock"], d.get("reset", "—"), d.get("reset_polarity", "—"))
+                                     for d in result.clock_candidates)))
         if show and result.ports:
             click.echo(render_table("Boundary ports", ("Port", "Direction", "Role", "Symbolic type"),
                                     ((port["name"], port["direction"], port["role"],

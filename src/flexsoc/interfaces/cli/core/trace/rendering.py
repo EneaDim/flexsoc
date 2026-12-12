@@ -12,13 +12,15 @@ class TraceRenderer:
 
     def render(self, result: TraceResult, view: str, as_json: bool) -> str:
         """Render summary or requirement detail from a saved report."""
-        rows = list(result.rows)
+        rows = list(result.scoped_rows)
+        model_required = (rows if result.level == "L1" else
+                          [row for row in rows if row["model_cases"]])
         current = (result.freshness, result.integrity) == ("CLEAN", "VERIFIED")
-        covered = sum(1 for row in rows if row["model_cases"] and
+        covered = sum(1 for row in model_required if row["model_cases"] and
                       all(value == "PASS" for value in row["model_cases"].values())) if current else 0
         data = {"status": result.status, "report": str(result.report),
                 "freshness": result.freshness, "integrity": result.integrity,
-                "testplan_items": len(rows), "model_covered": covered,
+                "testplan_items": len(rows), "model_required": len(model_required), "model_covered": covered,
                 "unmapped": list(result.unmapped), "issues": list(result.issues)}
         data["level"] = result.level
         if result.level == "L2":
@@ -40,9 +42,11 @@ class TraceRenderer:
         unmapped = str(len(result.unmapped))
         if result.unmapped and view == "show":
             unmapped += "\n" + "\n".join(str(item) for item in result.unmapped)
+        model_coverage = (f"{covered} / {len(model_required)}" if model_required or result.level == "L1"
+                          else "N/A (no model allocations)")
         output = render_table(f"FlexSoC Trace — {result.level}", ("Field", "Value"), (
             ("Report", result.report), ("Testplan items", len(rows)),
-            ("Current model covered", f"{covered} / {len(rows)}"), ("Unmapped", unmapped),
+            ("Current model covered", model_coverage), ("Unmapped", unmapped),
             ("Evidence", data["evidence_state"])))
         if result.level == "L2":
             if view == "show":
@@ -56,10 +60,17 @@ class TraceRenderer:
         if result.issues:
             output += "\n" + "\n".join(result.issues)
         if view == "show":
-            output += "\n\n" + render_table("Requirement links", ("CDS", "TDS", "Requirements", "Testplan", "Level", "Model cases", "RTL tests"),
-                       (("\n".join(row["cds"]), "\n".join(row["tds"]), "\n".join(row["requirements"]),
-                         row["testplan"], str(row["level"] or "UNALLOCATED"),
-                         "\n".join(f"{name}={state}" for name, state in row["model_cases"].items()),
-                         "\n".join(f"{name}={state}" for name, state in row["rtl_results"].items())
-                         if result.level == "L2" else "\n".join(row["rtl_tests"])) for row in rows))
+            columns = ("CDS", "TDS", "Requirements", "Testplan")
+            details = []
+            for row in rows:
+                link = ("\n".join(row["cds"]), "\n".join(row["tds"]),
+                        "\n".join(row["requirements"]), row["testplan"])
+                model = "\n".join(f"{name}={state}" for name, state in row["model_cases"].items())
+                if result.level == "L2":
+                    rtl = "\n".join(f"{name}={state}" for name, state in row["rtl_results"].items())
+                    details.append((*link, row["level"], model, rtl))
+                else:
+                    details.append((*link, model))
+            columns += ("Level", "Model cases", "RTL tests") if result.level == "L2" else ("Model cases",)
+            output += "\n\n" + render_table("Requirement links", columns, details)
         return output

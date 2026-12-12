@@ -37,7 +37,7 @@ def test_model_tests_python_full_lifecycle(tmp_path, profile, expected):
     assert {p.name for p in result_dir.iterdir()} == {"summary.json", "python"}
     assert (result_dir / "python/junit.xml").is_file()
     assert not (result_dir / "attempts").exists()
-    record = run / ".flexsoc/evidence/dv/model/evidence.json"
+    record = run / ".fx/evidence/dv/model/evidence.json"
     snapshot = {p: (p.read_bytes(), p.stat().st_mtime_ns)
                 for p in (record, result_dir / "summary.json", result_dir / "python/junit.xml")}
     invoke("mtest", "--ws", run, "--show")
@@ -91,12 +91,12 @@ def test_mtest_can_run_without_prior_accepted_evidence(tmp_path):
     seed_fixture(run, "single", "design/model", "dv/model", name="uart", languages=("python",))
     invoke("model", "--ws", run, "--setup")
     invoke("mtest", "--ws", run, "--setup")
-    assert not (run / ".flexsoc/evidence/design/model/evidence.json").exists()
-    assert not (run / ".flexsoc/evidence/dv/model/accepted/evidence.json").exists()
+    assert not (run / ".fx/evidence/design/model/evidence.json").exists()
+    assert not (run / ".fx/evidence/dv/model/accepted/evidence.json").exists()
     invoke("mtest", "--ws", run, "--run")
     data = json.loads(invoke("mtest", "--ws", run, "--show", "--json"))
     assert data["status"] == "PASS" and len(data["cases"]) == 6
-    assert not (run / ".flexsoc/evidence/design/model/evidence.json").exists()
+    assert not (run / ".fx/evidence/design/model/evidence.json").exists()
 
 
 @pytest.mark.skipif(not shutil.which("octave"), reason="GNU Octave not installed")
@@ -157,8 +157,8 @@ def test_authored_python_expected_value_failure_is_reported(tmp_path):
     invoke("mtest", "--ws", run, "--setup")
     scenarios = run / "dv/model/scenarios/components/impulse_response.py"
     original = scenarios.read_text(encoding="utf-8")
-    assert "[8192, -4096, 2048, 0]" in original
-    scenarios.write_text(original.replace("[8192, -4096, 2048, 0]", "[8193, -4096, 2048, 0]", 1), encoding="utf-8")
+    assert "[8192, -4096, 2048, *([0] * 7)]" in original
+    scenarios.write_text(original.replace("[8192, -4096, 2048, *([0] * 7)]", "[8193, -4096, 2048, *([0] * 7)]", 1), encoding="utf-8")
     invoke("mtest", "--ws", run, "--validate")
     invoke("mtest", "--ws", run, "--run", expected=2)
     result = json.loads(invoke("mtest", "--ws", run, "--show", "--json"))

@@ -19,7 +19,7 @@ class RTLVerification:
         """Resolve the selected run and scenario inputs."""
         self.request = request
         self.run_dir = Workspace(request.run_dir).root
-        settings = self.run_dir / ".flexsoc/settings.json"
+        settings = Workspace(self.run_dir).metadata / "settings.json"
         if not settings.is_file() or settings.is_symlink():
             raise FileNotFoundError(f"run Config is missing: {settings}")
         self.config = json.loads(settings.read_text(encoding="utf-8"))
@@ -73,7 +73,7 @@ class RTLVerification:
             interfaces[name] = {**binding,
                                 "protocol": "ready_valid" if binding.get("ready") else "valid",
                                 "record_example": {key: 0 for key in binding["fields"]}}
-        contract = {"config": str(self.run_dir / ".flexsoc/settings.json"),
+        contract = {"config": str(Workspace(self.run_dir).metadata / "settings.json"),
                     "clock_domains": self.config.get("clock_domains", []),
                     "csr_banks": self.config.get("csr_banks", {}),
                     "interfaces": interfaces}

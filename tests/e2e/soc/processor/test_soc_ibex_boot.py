@@ -71,7 +71,7 @@ def test_ibex_boot(tmp_path, buffered, interface):
         return result.stdout
 
     execute("config", "--init", "--name", "demo_soc", "--kind", "soc")
-    shutil.copyfile(FIXTURE / "settings.json", run / ".flexsoc/settings.json")
+    shutil.copyfile(FIXTURE / "settings.json", run / ".fx/settings.json")
     execute("config", "--validate")
     execute("soc", "--setup", "--itf", interface, "--ip", "uart0=uart/1.0.0",
             "--ip", "gpio0=gpio/1.0.0", "--ip", "timer0=rv_timer/1.0.0", "--host", "uart0")

@@ -38,7 +38,7 @@ def test_scaffolds_are_small_and_unaccepted(tmp_path, lang, extension, model_cou
     assert invoke(run, "model", "--setup", "--lang", lang)["integrity"] == "MISSING"
     assert len(list((run / "design/model").iterdir())) == model_count
     assert (run / f"design/model/demo_model.{extension}").is_file()
-    assert not (run / ".flexsoc/evidence").exists()
+    assert not (run / ".fx/evidence").exists()
 
 
 def test_missing_model_and_acceptance_only(tmp_path):

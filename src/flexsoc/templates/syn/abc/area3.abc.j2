@@ -1,0 +1,22 @@
+# AREA 3 ABC profile
+# Clock target: <<: clk_ns :>> ns (<<: delay_ps :>> ps).
+# Convert the current logic network to a structurally hashed AIG.
+strash
+# Compute don't-care information so later optimization can simplify more logic.
+dch
+# Map to standard cells with an explicit delay-weight bias.
+map -B 0.9
+# Recompute topological order before timing-driven sizing and buffering.
+topo
+# Recompute mapped-network timing using the active library constraints.
+stime -c
+# Insert timing-aware buffers and cap each buffered branch at the requested fanout.
+buffer -c -N 24
+# Upsize timing-critical cells while honoring the active constraints.
+upsize -c
+# Recover area by downsizing cells while honoring the active constraints.
+dnsize -c
+# Print final mapped timing so the synthesis log records the achieved delay.
+stime -p
+# Print final mapped network statistics for area/profile comparison.
+print_stats -m

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from flexsoc.tasks.config.context import Workspace
 
 LANGUAGE_SUFFIXES = {"python": {".py"}, "c": {".c", ".h"}, "octave": {".m"}}
 DATA_SUFFIXES = {".json", ".yaml", ".yml", ".hjson", ".toml", ".txt", ".csv", ".npy", ".npz"}
@@ -117,7 +118,7 @@ def authored_inventory(run: Path, stage: str, state: str) -> tuple[Path, ...]:
         return rtl_core_files(run / "design/rtl/core")
     if stage.startswith("design/rtl/interfaces/") and state == "RECORDED":
         interface = stage.rsplit("/", 1)[-1]
-        seed = run / ".flexsoc/rtl" / interface / "inputs.f"
+        seed = Workspace(run).metadata / "rtl" / interface / "inputs.f"
         if any(path.is_symlink() for path in (seed, *seed.parents) if path.is_relative_to(run)):
             raise ValueError(f"unsafe RTL source seed: {seed}")
         return (rtl_core_files(run / "design/rtl/core") + csr_files(run / "design/rtl/csr")

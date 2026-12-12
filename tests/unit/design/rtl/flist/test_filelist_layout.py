@@ -13,7 +13,7 @@ from tests.support.cli import CLIClient
 def test_filelist_has_dedicated_artifact_folder(tmp_path):
     """Locate filelist, manifest, and log without running another Task."""
     run = tmp_path / "run"
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     settings.parent.mkdir(parents=True)
     settings.write_text(json.dumps({"name": "demo"}), encoding="utf-8")
     task = Filelist(run, "reg_iface")
@@ -21,7 +21,7 @@ def test_filelist_has_dedicated_artifact_folder(tmp_path):
     assert task.path == folder / "rtl.f"
     assert task.manifest == folder / "rtl.f.json"
     assert task.log == folder / "slang.log"
-    assert task.seed == run / ".flexsoc/rtl/reg_iface/inputs.f"
+    assert task.seed == run / ".fx/rtl/reg_iface/inputs.f"
     assert task.inspect().status == "MISSING"
     assert not folder.exists()
 
@@ -34,7 +34,7 @@ def test_filelist_consumes_actual_inputs(tmp_path, mode):
     run = tmp_path / "run"
     project = tmp_path / "empty_project"
     project.mkdir()
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     settings.parent.mkdir(parents=True)
     config = {"name": "demo"}
     variant = run / "design/rtl/interfaces/reg_iface"
@@ -50,7 +50,7 @@ def test_filelist_consumes_actual_inputs(tmp_path, mode):
             core = run / "design/rtl/core/custom/entry.sv"
         else:
             core = run / "other_sources/unrelated.sv"
-            seed = run / ".flexsoc/rtl/reg_iface/inputs.f"
+            seed = run / ".fx/rtl/reg_iface/inputs.f"
             seed.parent.mkdir(parents=True)
             seed.write_text(core.relative_to(run).as_posix() + "\n")
         core.parent.mkdir(parents=True)
@@ -62,7 +62,7 @@ def test_filelist_consumes_actual_inputs(tmp_path, mode):
     assert result["status"] == "CLEAN" and str(top) in result["sources"]
     if core:
         assert str(core) in result["sources"]
-    assert not (run / ".flexsoc/evidence/design/rtl/interfaces").exists()
+    assert not (run / ".fx/evidence/design/rtl/interfaces").exists()
     assert not (variant / "sources.f").exists()
     before = task.path.read_bytes()
     assert task.inspect().status == "CLEAN" and task.path.read_bytes() == before
@@ -83,7 +83,7 @@ def test_filelist_consumes_actual_inputs(tmp_path, mode):
 def test_seed_rejects_traversal(tmp_path):
     """Reject seed entries that are not confined to the selected workspace."""
     run = tmp_path / "run"
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     settings.parent.mkdir(parents=True)
     settings.write_text('{"name":"demo"}')
     task = Filelist(run, "reg_iface")
@@ -96,7 +96,7 @@ def test_seed_rejects_traversal(tmp_path):
 def test_seed_rejects_symlinked_directory(tmp_path):
     """Reject an ordered input file reached through a symlinked metadata directory."""
     run = tmp_path / "run"
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     settings.parent.mkdir(parents=True)
     settings.write_text('{"name":"demo"}')
     task = Filelist(run, "reg_iface")
@@ -119,7 +119,7 @@ def test_filelist_retains_native_include_root(tmp_path):
     header.parent.mkdir(parents=True)
     header.write_text("`define DRIVE assign q_o = d_i;\n")
     run = tmp_path / "run"
-    settings = run / ".flexsoc/settings.json"
+    settings = run / ".fx/settings.json"
     settings.parent.mkdir(parents=True)
     settings.write_text('{"name":"demo"}')
     top = run / "design/rtl/interfaces/reg_iface/demo.sv"
@@ -131,3 +131,29 @@ def test_filelist_retains_native_include_root(tmp_path):
     assert result["status"] == "CLEAN"
     assert f"+incdir+{root}" in Path(result["path"]).read_text().splitlines()
     assert str(header) in result["include_dirs"]
+
+
+def test_source_seed_setup_is_editable_and_non_destructive(tmp_path):
+    """Setup authors only an ordered seed and never claims a Slang result."""
+    run = tmp_path / 'run'
+    settings = run / '.fx/settings.json'
+    settings.parent.mkdir(parents=True)
+    settings.write_text('{"name":"demo"}')
+    closure = Filelist(run, 'reg_iface')
+    closure.core.parent.mkdir(parents=True)
+    closure.core.write_text('module demo_core; endmodule\n')
+    top = closure.variant / 'demo.sv'
+    top.parent.mkdir(parents=True)
+    top.write_text('module demo; demo_core u_core(); endmodule\n')
+    args = ('--ws', run, '--itf', 'reg_iface', '--isolated')
+    result = CLIClient().execute('flist', '--setup', *args, '--json').require().json()
+    assert result['status'] == 'MISSING'
+    assert result['seed'] == str(closure.seed)
+    assert closure.core.relative_to(run).as_posix() in closure.seed.read_text().splitlines()
+    assert top.relative_to(run).as_posix() not in closure.seed.read_text().splitlines()
+    assert not closure.path.exists()
+    assert not (run / '.fx/evidence/design/rtl/flist').exists()
+    closure.seed.write_text('# Authored edit\n' + closure.seed.read_text())
+    before = (closure.seed.read_bytes(), closure.seed.stat().st_mtime_ns)
+    CLIClient().execute('flist', '--setup', *args).require()
+    assert (closure.seed.read_bytes(), closure.seed.stat().st_mtime_ns) == before

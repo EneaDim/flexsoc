@@ -49,7 +49,7 @@ def test_axi_memory_soc(tmp_path, width, buffered):
         assert result.returncode == 0, (args, result.stdout, result.stderr)
 
     execute("config", "--init", "--name", "demo_soc", "--kind", "soc")
-    shutil.copyfile(fixture / "settings.json", run / ".flexsoc/settings.json")
+    shutil.copyfile(fixture / "settings.json", run / ".fx/settings.json")
     execute("config", "--validate")
     execute("soc", "--setup", "--itf", "axi")
     authored = run / "design/soc"

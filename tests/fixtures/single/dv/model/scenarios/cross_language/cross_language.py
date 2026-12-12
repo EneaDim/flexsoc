@@ -8,10 +8,15 @@ SCENARIO = "cross_language"
 
 def verify():
     """Check every output and tap update, not just the final coefficient vector."""
-    m=FixedAdaptiveEqualizer()
-    with (Path(__file__).parents[2]/"known_vectors.csv").open() as f:
-        data=list(csv.reader(f))
-    assert len(data)==1024
+    model = FixedAdaptiveEqualizer()
+    vectors = Path(__file__).parents[2] / "known_vectors.csv"
+    with vectors.open() as stream:
+        data = list(csv.reader(stream))
+    assert len(data) == 1024
+
+    # Each authored row contains one input code, expected output and eight
+    # expected coefficients. Model state must carry across all rows in order.
     for row in data:
-        x,y,*taps=map(int,row)
-        assert m.compute(x)==y and m.taps==taps
+        sample, expected_output, *expected_taps = map(int, row)
+        assert model.compute(sample) == expected_output
+        assert model.taps == expected_taps

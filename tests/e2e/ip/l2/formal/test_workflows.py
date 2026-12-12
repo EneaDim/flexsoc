@@ -30,7 +30,7 @@ def test_csr_access_workflow(profile, interface, scope, tmp_path, capsys, monkey
     monkeypatch.setenv("FLEXSOC_WS", str(run))
     assert cli(["config", "--init", "--ws", str(run), "--name", settings["name"]]) == 0
     seed_fixture(run, profile, "design/rtl/csr", "design/rtl/core")
-    (run / ".flexsoc/settings.json").write_text(json.dumps(settings))
+    (run / ".fx/settings.json").write_text(json.dumps(settings))
     authored = repo / "tests/fixtures" / profile / "dv/rtl/formal"
     if authored.is_dir():
         shutil.copytree(authored, run / "dv/rtl/formal")

@@ -50,8 +50,8 @@ QUICK START
 \b
 FILES / RESULTS
   Library: hw/ips/<name>/<version>/ (scope is recorded in the manifest)
-  Metadata: <release>/.flexsoc/manifest.json
-  Payload:  <release>/.flexsoc/payload.zip (schema 3)
+  Metadata: <release>/.fx/manifest.json
+  Payload:  <release>/.fx/payload.zip (schema 3)
 
 \b
 LIMITATIONS / PREREQUISITES
@@ -61,8 +61,9 @@ LIMITATIONS / PREREQUISITES
   Load and compact do not inherit save scope or change shell context.
   Compact requires an explicit distinct library. Existing releases/runs are not replaced by default.
 """)
-@click.option("--level", type=click.Choice(("L1", "L2"), case_sensitive=False), help="Save level (default L1) or expected load level.")
+@click.option("--level", type=click.Choice(("L1", "L2", "L3", "L4"), case_sensitive=False), help="Save level (default L1) or expected load level.")
 @click.option("--itf", type=click.Choice(("all", "reg_iface", "tlul", "axi_lite")), help="Save scope (default all) or expected load scope.")
+@click.option("--test", help="ASIC workload to save (default smoke) or expected load workload.")
 @click.option("--save", is_flag=True, help="Save the active qualified run as a compact release.")
 @click.option("--load", type=click.Path(path_type=Path), help="Load one qualified release directory.")
 @click.option("--compact", type=click.Path(path_type=Path), help="Convert a schema-2 release to a distinct library.")
@@ -72,19 +73,19 @@ LIMITATIONS / PREREQUISITES
 @click.option("--json", "as_json", is_flag=True, help="Emit machine-readable JSON.")
 @click.pass_context
 def command(ctx: click.Context, level: str | None, itf: str | None, save: bool, load: Path | None, compact: Path | None, ws: Path | None,
-            library: Path | None, force: bool, as_json: bool) -> None:
+            library: Path | None, force: bool, as_json: bool, test: str | None) -> None:
     """Construct one typed request and render exactly one Task result."""
     if sum((save, load is not None, compact is not None)) != 1:
         raise click.UsageError("choose --save, --load PATH or --compact PATH")
     if library is not None and load is not None:
         raise click.UsageError("--library is only valid with --save or --compact")
-    if compact is not None and (library is None or ws is not None or level is not None or itf is not None):
-        raise click.UsageError("--compact requires --library and does not accept --ws, --level or --itf")
+    if compact is not None and (library is None or ws is not None or level is not None or itf is not None or test is not None):
+        raise click.UsageError("--compact requires --library and does not accept --ws, --level, --itf or --test")
     if force and not save:
         raise click.UsageError("--force is only valid with --save")
     try:
         result = ctx.obj.api.execute(PackageRequest("save" if save else "load" if load is not None else "compact",
-                                                     ws, load if load is not None else compact, library, force, level, itf))
+                                                     ws, load if load is not None else compact, library, force, level, itf, test))
         click.echo(ctx.obj.renderer.render(result, as_json))
     except (ValueError, OSError, KeyError, TypeError, json.JSONDecodeError) as exc:
         raise click.ClickException(str(exc)) from exc

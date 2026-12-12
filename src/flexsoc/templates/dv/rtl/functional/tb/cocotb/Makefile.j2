@@ -24,7 +24,9 @@ else
   export WAVES ?= 1
   ifeq ($(WAVES),1)
     ifeq ($(WAVE_FORMAT),vcd)
-      COMPILE_ARGS += --trace-vcd --trace-structs
+      # GLS uses VCD for native pin activity. Mapped instances often have
+      # leading underscores; Verilator otherwise omits those declarations.
+      COMPILE_ARGS += --trace-vcd --trace-structs --trace-underscore
     else
       COMPILE_ARGS += --trace-fst --trace-structs
       export IVERILOG_DUMPER := fst

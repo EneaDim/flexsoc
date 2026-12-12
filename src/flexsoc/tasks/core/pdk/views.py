@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.core.pdk.catalogue import CATALOGUE, PDKSpec
+from flexsoc.tasks.core.pdk.liberty import cell_interfaces
 
 
 def absolute_path(value: str) -> Path:
@@ -79,6 +80,22 @@ def model_path(reference: str, orfs: Path) -> Path:
     return absolute_path(str(root / path))
 
 
+def timing_liberty(reference: str, orfs: Path) -> Path:
+    """Resolve an explicitly selected extra Liberty view within an installation root."""
+    if not isinstance(reference, str) or ":" not in reference:
+        raise ValueError("extra STA Liberty must be a root-relative reference")
+    variable, name = reference.split(":", 1)
+    path = PurePosixPath(name)
+    if (variable not in {"ORFS_ROOT", "PDK_ROOT"} or not name or path.is_absolute()
+            or path.as_posix() != name or ".." in path.parts or not name.endswith((".lib", ".lib.gz"))):
+        raise ValueError(f"invalid extra STA Liberty: {reference}")
+    root = orfs if variable == "ORFS_ROOT" else installation_root(variable)
+    result = absolute_path(str(root / path))
+    if not result.is_file() or not result.stat().st_size or not result.resolve().is_relative_to(root.resolve()):
+        raise ValueError(f"missing or escaped extra STA Liberty: {reference}")
+    return result
+
+
 @dataclass(frozen=True)
 class Technology:
     """Resolve one portable PDK selection into consistent native tool inputs."""
@@ -92,6 +109,8 @@ class Technology:
     hold_corner: str
     cell_models: tuple[Path, ...]
     model_references: tuple[str, ...]
+    timing_corners: dict[str, Path]
+    extra_timing_references: dict[str, str]
 
     @classmethod
     def defaults(cls, name: str = "nangate45") -> dict:
@@ -99,12 +118,15 @@ class Technology:
         if name not in CATALOGUE or not CATALOGUE[name].corners:
             raise ValueError(f"technology {name!r} has no configured digital views")
         return {"pdk": name, "library": CATALOGUE[name].library, "mapping_corner": "typical",
-                "setup_corner": "typical", "hold_corner": "typical", "cell_models": []}
+                "setup_corner": "slow" if name == "ihp-sg13g2" else "typical",
+                "hold_corner": "fast" if name == "ihp-sg13g2" else "typical", "cell_models": [],
+                "extra_sta_corners": {}}
 
     @classmethod
     def read(cls, data: dict, *, orfs_root: Path | None = None) -> Technology:
         """Require explicit existing Liberty, LEF and physical platform views."""
-        if not isinstance(data, dict) or set(data) != {"pdk", "library", "mapping_corner", "setup_corner", "hold_corner", "cell_models"}:
+        required_keys = {"pdk", "library", "mapping_corner", "setup_corner", "hold_corner", "cell_models"}
+        if not isinstance(data, dict) or not required_keys <= data.keys() or data.keys() - required_keys - {"extra_sta_corners"}:
             raise ValueError("invalid PDK settings; use fx pdk --setup")
         name = data["pdk"]
         if not isinstance(name, str) or name not in CATALOGUE or not CATALOGUE[name].corners:
@@ -124,8 +146,18 @@ class Technology:
         models = tuple(model_path(ref, root) for ref in data["cell_models"])
         if len(set(models)) != len(models):
             raise ValueError("duplicate cell model references")
-        tech = cls(name, spec, root, corners, *selected, models, tuple(data["cell_models"]))
-        required = (tech.makefile, platform / "config.mk", *corners.values(),
+        # Signoff covers every catalogue view; physical implementation remains
+        # limited to its explicitly selected, coherent ORFS library set.
+        timing = {key: platform / value for key, value in available.items()}
+        extras = data.get("extra_sta_corners", {})
+        if not isinstance(extras, dict) or any(not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", key)
+                or key in available for key in extras):
+            raise ValueError("extra STA corner names must be distinct from catalogue corners")
+        timing.update({key: timing_liberty(value, root) for key, value in extras.items()})
+        if len(set(timing.values())) != len(timing):
+            raise ValueError("duplicate STA Liberty references")
+        tech = cls(name, spec, root, corners, *selected, models, tuple(data["cell_models"]), timing, extras)
+        required = (tech.makefile, platform / "config.mk", *timing.values(),
                     *(platform / name for name in spec.lef), platform / "rcx_patterns.rules", *models)
         for path in required:
             if not path.is_file() or path.stat().st_size == 0:
@@ -133,6 +165,17 @@ class Technology:
         if not any(path.is_file() and path.stat().st_size for path in (platform / "gds").glob("*.gds")):
             raise ValueError(f"missing technology input: {platform / 'gds'}/*.gds")
         return tech
+
+    def validate_extra_timing_views(self) -> None:
+        """Require matching mapping-cell signal interfaces before accepting extra STA corners."""
+        if not self.extra_timing_references:
+            return
+        baseline = cell_interfaces(self.liberty)
+        for name in self.extra_timing_references:
+            candidate = cell_interfaces(self.timing_corners[name])
+            incompatible = sorted(cell for cell, pins in baseline.items() if candidate.get(cell) != pins)
+            if incompatible:
+                raise ValueError(f"STA corner {name} has incompatible mapping-cell interfaces: {', '.join(incompatible[:10])}")
 
     @property
     def platform(self) -> str:
@@ -162,7 +205,7 @@ class Technology:
     def files(self) -> tuple[Path, ...]:
         """Inventory platform views and native flow scripts consumed by ASIC stages."""
         flow = self.makefile.parent
-        paths = {self.makefile, *self.corners.values(), *self.cell_models}
+        paths = {self.makefile, *self.timing_corners.values(), *self.cell_models}
         paths.update(path for root in (self.platform_dir, flow / "scripts", flow / "util")
                      for path in root.rglob("*") if path.is_file())
         paths.update(path for path in flow.glob("*.mk") if path.is_file())
@@ -170,7 +213,8 @@ class Technology:
 
     def inventory(self) -> dict:
         """Fingerprint actual files with root-relative keys and no host paths."""
-        references = dict(zip(self.cell_models, self.model_references))
+        references = {**dict(zip(self.cell_models, self.model_references)),
+                      **{self.timing_corners[key]: ref for key, ref in self.extra_timing_references.items()}}
         hashes = {}
         for path in self.files():
             key = references.get(path)

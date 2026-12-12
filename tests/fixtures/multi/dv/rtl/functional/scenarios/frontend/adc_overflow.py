@@ -1,6 +1,6 @@
 """Prove loss accounting with a real valid-only ADC and a stopped DSP."""
 from flexsoc.tasks.dv.rtl.functional.tests import Scenario
-from ..common import ADC, DSP, FixedTiming, TimingConfig, configuration, program, check_snapshot, encode
+from ..timing import ADC, DSP, FixedTiming, TimingConfig, configuration, program, check_snapshot, encode
 
 
 def build(seed=1):

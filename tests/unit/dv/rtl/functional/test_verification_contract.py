@@ -22,7 +22,7 @@ def test_native_allocations_preserve_gate_ownership():
     """Every scenario is allocated; historical comparisons and native gates are distinct."""
     plan = SpecDocuments(ROOT / "spec").read()["testplan"]
     names = {path.stem for path in scenario_sources(SCENARIOS)}
-    assert len(names) == 20 and NEW <= names
+    assert len(names) == 21 and NEW <= names
     assert {name for row in plan.values() for name in row["rtl_tests"]} == names
     assert {key for key, row in plan.items() if row["level"] == "L2" and not row["rtl_tests"]} == GATE_ALLOCATIONS
     assert plan["TP-CDC"]["qualification_gates"] == ["cdc", "rdc"]
