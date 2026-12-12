@@ -1,4 +1,50 @@
-# 08 — Technology, synthesis and PPA exploration
+<a name="08--technology-synthesis-and-ppa-exploration"></a>
+
+# 🏭 08 — Technology, synthesis and PPA exploration
+
+[📚 Documentation](../readme.md) · [📖 Reference](readme.md)
+
+*Technology views · Logical synthesis · PPA*
+
+**🎯 At a glance.** Understand how technology selection and mapping change the implementation without changing its intended behavior.
+
+**🎓 Learning objectives.** Distinguish logical and physical library views; interpret mapped QoR and timing constraints; design a fair multi-candidate experiment.
+
+## 🧭 In this chapter
+
+- [🏭 PDK](#pdk)
+  - [Engineering meaning of the technology views](#engineering-meaning-of-the-technology-views)
+  - [Public actions and options](#public-actions-and-options)
+  - [Locate the installation](#locate-the-installation)
+  - [Acquire and discover additional technology distributions](#acquire-and-discover-additional-technology-distributions)
+  - [Select, validate and inspect](#select-validate-and-inspect)
+  - [Migrate a workspace created before centralized PDK selection](#migrate-a-workspace-created-before-centralized-pdk-selection)
+- [🏭 SYN](#syn)
+  - [Synthesis theory and actual execution](#synthesis-theory-and-actual-execution)
+  - [Mapped QoR](#mapped-qor)
+  - [Timing exploration](#timing-exploration)
+  - [Public Python contract and templates](#public-python-contract-and-templates)
+  - [ABC optimization recipes](#abc-optimization-recipes)
+- [🏭 PPA](#ppa)
+  - [Experiment contract](#experiment-contract)
+  - [Controlled Single Clock DSP exercise](#controlled-single-clock-dsp-exercise)
+  - [Public options](#public-options)
+  - [Extending activity scenarios](#extending-activity-scenarios)
+  - [Handoff](#handoff)
+  - [Troubleshooting setup timing before changing RTL](#troubleshooting-setup-timing-before-changing-rtl)
+
+---
+
+## 🧠 Engineering map
+
+| Boundary | What to understand and inspect |
+| --- | --- |
+| **PDK / technology** | Choose compatible logical, physical and timing views; record the selected corner. |
+| **SYN / mapping** | Inspect the accepted RTL and SDC, mapped netlist and native QoR. |
+| **PPA / exploration** | Compare feasible candidates using a fixed experiment contract; retain the selected native attempt. |
+
+> [!IMPORTANT]
+> Each operation has its own inputs, result and acceptance boundary. Follow the actual lifecycle and inspect Evidence; the map does not imply automatic execution or qualification.
 
 Technology selection, logical synthesis and controlled mapping experiments
 turn an accepted RTL design into independently measurable mapped candidates.
@@ -16,7 +62,9 @@ flowchart LR
     C --> I[Physical implementation]
 ```
 
-## PDK
+<a name="pdk"></a>
+
+## 🏭 PDK
 
 Select one digital technology for the ASIC stages. RTL and its verification
 remain independent of PDK installation. No synthesis, implementation or
@@ -29,6 +77,7 @@ cells and physical implementations. Liberty supplies Boolean functions, pin
 capacitance, timing arcs, slew/load-dependent delay tables, leakage and internal
 power. LEF supplies abstract cell geometry, pin access and routing obstructions;
 GDS supplies layout geometries; RC extraction views describe interconnect.
+
 These are complementary views, not interchangeable files. Mapping needs a
 consistent logical library; routing and extraction need a matching physical
 platform. A PVT corner denotes a characterized process, voltage and temperature
@@ -136,7 +185,9 @@ responsibility of the toolchain installation.
 An ORFS platform is a curated implementation view, not the complete PDK.
 The separately installed PDK may contain many more Liberty corners, transistor
 models, verification decks and physical views. The existing pinned Ciel 2.6.1
-(from `uv.lock`) can fetch SKY130, IHP SG13G2 and GF180MCU. Fetch requests all
+(from `uv.lock`) can fetch SKY130, IHP SG13G2 and GF180MCU.
+
+Fetch requests all
 available libraries for the explicitly selected build, without changing Ciel's
 active aliases. Source-only exact Git checkouts are available for IHP and ASAP7.
 Git acquisition does not build the PDK or initialize submodules. Inspect the
@@ -184,6 +235,7 @@ names/directions in each extra Liberty, and seals the actual file bytes in
 PDK Evidence. This is a conservative structural check, not characterization,
 functional equivalence, or a full physical library compatibility proof. The
 native timing engine must also link the actual mapped/implemented netlist.
+
 The original ORFS corner names cannot be overridden. Additional STA corners
 are not passed into the ORFS physical configuration; physical and RC corners
 need a coherent technology-specific platform contract before use. GF180 and
@@ -253,6 +305,7 @@ models where supported. Explicit models must be complete inputs for the
 selected technology. Validation checks required Liberty/LEF/GDS/RC views,
 records hashes of the selected platform and native ORFS flow files, and
 seals the selection and `pdk/views.json` through the shared Evidence store.
+
 It records the observed source revision from a normal Git checkout or the
 frozen toolchain's ORFS provenance marker, if available. A missing revision
 is reported as null, not inferred. This validates inputs and content identity;
@@ -263,6 +316,7 @@ Changing a view or source inventory makes PDK inspection and downstream ASIC
 results stale. An identical installation at a different root can have the
 same accepted PDK identity. Native attempts retain absolute execution paths
 and require new execution on relocation, even if the old root still exists.
+
 Do not edit `views.json` or native attempt files. Review changes and explicitly
 validate new inputs before running downstream stages again. A plain shared
 Evidence inspection checks the sealed workspace manifest; `fx pdk --show`
@@ -271,6 +325,7 @@ also compares the current external bytes.
 Synthesis uses the mapping Liberty. Physical implementation uses the same
 mapped library and selected ORFS corners. STA independently analyzes every
 configured catalogue Liberty, plus explicitly accepted additional corners.
+
 For new IHP selections, mapping defaults to typical, setup to slow and hold
 to fast. Existing authored selections are preserved. Power uses the selected
 setup corner. Stage settings contain only their own optimization, geometry or
@@ -311,7 +366,9 @@ yosys -p 'slang_version; help read_slang'
 If the installed executable lacks the frontend, correct that installation;
 do not silently choose another RTL frontend.
 
-## SYN
+<a name="syn"></a>
+
+## 🏭 SYN
 
 Map the current RTL source closure to a technology netlist. Pre-placement
 electrical repair is an explicit optional strategy, not the default. Synthesis does not implicitly execute RTL,
@@ -333,6 +390,7 @@ Inputs: recorded current Filelist, accepted SDC, accepted
 mapping and repair Liberty, optional cell models, and driving/tie/buffer cells.
 Synthesis settings select `strategy` (`logical` by default, or `electrical`),
 the ABC profile (`area3` for newly created settings), repair jobs and integer specialization.
+
 The specialization must agree with the selected DV Scenario. The ABC target
 uses the fastest configured clock period (with the existing SDC default).
 The baseline uses ideal clocks and no extracted interconnect.
@@ -340,7 +398,9 @@ The baseline uses ideal clocks and no extracted interconnect.
 The native flow uses the built-in Yosys 0.69 `read_slang` frontend (no plugin load), reset distribution preservation, Liberty
 clock-gate mapping when applicable and ABC. Only `electrical` invokes
 OpenROAD repair in an ORFS floorplan context. Logical synthesis still uses the
-ORFS-backed technology resolver and requires its accepted physical views. It records `<top>.v`, `<top>.json`, `<top>_gold.json`, scripts,
+ORFS-backed technology resolver and requires its accepted physical views.
+
+It records `<top>.v`, `<top>.json`, `<top>_gold.json`, scripts,
 logs and a reference to the exact accepted SDC consumed. `--show --json` exposes the recorded artifact
 paths under `syn/<interface>/attempts/<number>/`. Intermediates are in `work/`,
 scripts in `scripts/` and logs in `logs/`. `GENERATED` is not a proof.
@@ -386,7 +446,9 @@ JSON is retained as a logical reference, not a formal proof. Reset-distribution
 preservation first identifies structural reset distribution; when no cells are
 identified, it falls back to asynchronous sequential preservation. Explicit
 clock-gating intent uses compatible Liberty integrated clock-gate metadata where
-applicable. These transformations do not authorize a change in RTL behavior.
+applicable.
+
+These transformations do not authorize a change in RTL behavior.
 The Yosys mapping template prepares flip-flops, invokes `abc -keepff`, maps
 prepared FFs, checks connectivity, inserts catalogue tie cells/minimum buffers
 where configured, normalizes escaped identifiers, verifies mapped connectivity
@@ -456,7 +518,9 @@ these quantities without re-running synthesis.
 Use the default logical strategy first. Inspect setup paths and electrical checks
 with `fx sta --show --stage post_syn --itf tlul`. If load-driven problems justify
 repair, edit `syn/tlul/settings.json` to select `electrical`, validate explicitly,
-and run `fx syn --run --itf tlul --new-attempt`. Re-run STA and downstream
+and run `fx syn --run --itf tlul --new-attempt`.
+
+Re-run STA and downstream
 analyses on the new candidate. Synthesis does not select a winning candidate automatically. Existing settings are preserved: changing the default does not
 change an already authored profile. Existing synthesis settings need an explicit `strategy` field.
 
@@ -494,7 +558,9 @@ trade loading, delay and area. ABC timing estimates are not OpenSTA analysis.
 The clock target for parameterized recipes comes from the fastest authored
 Config clock period (falling back to `sdc_defaults.clock_period_ns`, then
 10 ns where absent). `delay_ps = round(period_ns * 1000)`; a 20 ns period
-renders 20000 ps. This is a mapping target, not a new SDC constraint. The
+renders 20000 ps. This is a mapping target, not a new SDC constraint.
+
+The
 constraints file provides the catalogue input driving cell and a load derived
 from Config `sdc_defaults.output_load` (default 0.1) converted from the
 Liberty capacitance unit into fF. ABC does not consume complete SDC timing
@@ -532,7 +598,22 @@ pinned version determine exact flag semantics.
 Use [PPA](#ppa) to compare independently measured candidates. Do not
 change the clock period merely to obtain a passing timing result.
 
-## PPA
+## 🧪 Plan a controlled mapping experiment
+
+Use the existing PPA exercise below to practice experimental design. Before running candidates, record the accepted design, selected interface, technology, timing target and workload. Change one recipe or one constraint at a time when investigating causality; a multi-dimensional sweep is useful for exploration but harder to interpret.
+
+| Record | Why it matters |
+| --- | --- |
+| Independent variable | Identifies the recipe or constraint deliberately changed. |
+| Fixed inputs | Prevents accidental comparison of different designs, libraries or workloads. |
+| Measured outputs | Area, slack and power are observations of the selected implementation context. |
+| Eligibility and limitations | Prevents an incomplete or infeasible result from being promoted. |
+
+Do not invent values for candidates that did not produce the required observations.
+
+<a name="ppa"></a>
+
+## 🏭 PPA
 
 This explicit workflow compares ABC profiles before physical implementation.
 It invokes the existing public SynAPI, StaAPI and PowerEstimateAPI. No Task
@@ -571,7 +652,9 @@ results are not required and are never overwritten.
 Use the authored Single fixture from the repository root in the active
 pinned environment. This is a new, independent TL-UL/SKY130 experiment with
 the fixture's authored 20 ns clock. It does not require Model execution,
-L2 qualification, a previous mapped netlist, GLS or IMPL. The commands
+L2 qualification, a previous mapped netlist, GLS or IMPL.
+
+The commands
 below create and accept the consumed prerequisites and the structural inputs
 needed to produce them. Inspect any error
 before continuing; do not copy existing generated outputs or Evidence.
@@ -638,7 +721,9 @@ Run each preparation command only after the previous one succeeds. Reuse an
 existing accepted workspace by selecting its actual path instead. PPA never
 initializes or accepts the source implicitly. An omitted `--itf` uses the remembered interface or the
 sole interface with SYN settings; if none or several exist, prepare/select
-an explicit interface. The default profile set is the complete catalogue,
+an explicit interface.
+
+The default profile set is the complete catalogue,
 with activity 0.1, duty cycle 0.5, and path limit 10. Explicit `--profile`
 values are repeatable and remembered. Clear `ppa.profiles` to restore all
 profiles; `--no-require-complete` disables the saved strict policy. All trials run sequentially to bound resource usage.
@@ -697,7 +782,9 @@ matching profile, complete mapped area coverage and a finite cell-area value.
 Timing completeness requires current STA Evidence for every accepted timing
 corner and finite setup/hold slack, WNS, TNS and endpoint counts. Feasibility
 requires core constraint checks and setup PASS at every corner, nonnegative
-worst setup slack, zero WNS/TNS and zero violating endpoints. Hold/electrical
+worst setup slack, zero WNS/TNS and zero violating endpoints.
+
+Hold/electrical
 review remain visible. Vectorless power must have a current generated result,
 matching scenario context and finite nonnegative component/total values.
 Strict completeness checks every requested candidate; it does not require
@@ -714,7 +801,9 @@ Open `index.html` in a browser. It works offline and uses FlexSoC's shared
 palette, interactive axes and filters, sortable candidate matrix, synchronized profile selection, reference-relative
 QoR details, corner and critical path details, power decomposition and mapped
 hierarchy. The plot supports wheel/button zoom, pan controls and reset; changing
-axes or filters restores the full data extent. Pareto
+axes or filters restores the full data extent.
+
+Pareto
 membership is based on area and selected power minimization and worst setup
 slack maximization, with feasible setup and current verified metrics only.
 Hold and electrical review remain visible, not evidence of physical closure.
@@ -734,7 +823,9 @@ first producer supplies `vectorless` with input activity, duty and corner.
 A future workload producer must execute the existing GLS and Power Analysis
 APIs explicitly on each candidate. Require a passing candidate-specific GLS
 record; record workload/test and activity artifact identity (path, SHA-256,
-scope, trace window, annotation coverage and exact netlist hash). Do not use
+scope, trace window, annotation coverage and exact netlist hash).
+
+Do not use
 one gate VCD for different mapped netlists, or compare VCD and vectorless
 power as one Pareto scenario. The result model and report already accept
 multiple scenario IDs, but automatic workload execution is not implemented.
@@ -774,7 +865,9 @@ requirements. This comparison is not L3/L4 qualification.
 Prepare a source with accepted Model Tests and identical Config using the
 [Model reference](03_model_and_model_tests.md) and the [Single DSP tutorial](../tutorials/02_single_clock_dsp.md).
 The selected PPA workspace contains only the synthesis prerequisite closure,
-not a complete L2/DV project. The explicit `transfer_verified_vectors` helper
+not a complete L2/DV project.
+
+The explicit `transfer_verified_vectors` helper
 copies only the verified Model closure for the case and seed; it refuses
 nonidentical Config or conflicting destination files, and does not execute a
 Model or create qualification Evidence. Use the actual selected profile and
@@ -801,6 +894,7 @@ inputs using the original fixture or reviewed project sources, never unrelated
 generated Evidence. Select the candidate workspace; regenerate only missing
 CSR Python map and structural Graph as needed, then explicitly prepare and
 accept TB/RTest using the [functional reference](06_functional_verification.md).
+
 Verify that the original accepted RTL, Filelist, SDC and SYN remain current;
 do not rebuild them merely to run GLS. Run the independent GLS, Power Analysis
 and Fusion lifecycle and evaluate the selected workload. Keep the candidate in
@@ -828,3 +922,16 @@ place and retain the saved PPA report as the historical comparison.
 5. A selected setup-feasible netlist is only a starting point for physical
    implementation, GLS, equivalence and post-route STA. Do not claim L3 or L4
    merely because PPA exits zero.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. Why is a Liberty file not sufficient for physical routing?
+2. Why can two candidates at different clock targets have incomparable slack?
+3. What must remain constant when comparing area and workload power between mapping recipes?
+4. Can a Pareto-optimal candidate fail an acceptance constraint? Explain.
+
+[↑ Return to the chapter index](readme.md)

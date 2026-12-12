@@ -1,4 +1,41 @@
-# Gate verification and signoff
+<a name="gate-verification-and-signoff"></a>
+
+# 🛡️ Gate verification and signoff
+
+[📚 Documentation](../readme.md) · [📖 Reference](readme.md)
+
+*Gate simulation · Equivalence · Scoped signoff*
+
+**🎯 At a glance.** Check the behavior and equivalence of a selected implementation and review independent analysis results.
+
+**🎓 Learning objectives.** Distinguish gate simulation from equivalence proof; inspect workload activity and netlist provenance; interpret signoff without confusing it with final technology signoff.
+
+## 🧭 In this chapter
+
+- [🛡️ GLS](#gls)
+  - [Compilation benchmark](#compilation-benchmark)
+  - [Gate activity tracing](#gate-activity-tracing)
+  - [Authored GLS settings](#authored-gls-settings)
+- [🛡️ EQY](#eqy)
+  - [Authored EQY settings](#authored-eqy-settings)
+- [🛡️ Signoff](#signoff)
+  - [Analysis guides and source ownership](#analysis-guides-and-source-ownership)
+  - [Result interpretation](#result-interpretation)
+  - [Remaining limitations](#remaining-limitations)
+  - [Explicit gate verification exercise](#explicit-gate-verification-exercise)
+
+---
+
+## 🧠 Engineering map
+
+| Boundary | What to understand and inspect |
+| --- | --- |
+| **GLS** | Run an authored workload on the selected gate-level netlist. |
+| **EQY** | Prove the selected abstraction relationship under the native proof contract. |
+| **Signoff** | Read the independent analysis results for the selected scope; do not infer missing checks. |
+
+> [!IMPORTANT]
+> Each operation has its own inputs, result and acceptance boundary. Follow the actual lifecycle and inspect Evidence; the map does not imply automatic execution or qualification.
 
 Read [the independent analysis lifecycle](10_timing_and_power.md#independent-analysis-lifecycle)
 for the common settings, scope, Evidence and attempt contract. GLS and EQY
@@ -18,7 +55,9 @@ flowchart TD
     H --> P2[Post-IMPL workload power]
 ```
 
-## GLS
+<a name="gls"></a>
+
+## 🛡️ GLS
 
 `GlsTask` consumes the selected mapped or routed netlist, functional cell
 models and the already accepted RTL DV harness and Scenario. Use the
@@ -85,7 +124,9 @@ frequently use underscore-prefixed instance names. The normal RTL FST path
 is unchanged. An older accepted Makefile without this option must be updated
 and validated explicitly before a new GLS run; the producer never overwrites
 authored testbench sources. `trace_underscore_requested` describes the policy,
-not the actual observed pin coverage. Check the compile log, VCD declarations
+not the actual observed pin coverage.
+
+Check the compile log, VCD declarations
 and OpenSTA annotation in `fx power_analysis --show`. The native impact on
 build time, waveform size and annotation must be measured, not assumed.
 See [Verilator trace options](https://verilator.org/guide/latest/exe_verilator.html#cmdoption-trace-underscore).
@@ -98,7 +139,9 @@ See [Verilator trace options](https://verilator.org/guide/latest/exe_verilator.h
 
 Seed is a positive integer; the build profile must be one of the three above.
 
-## EQY
+<a name="eqy"></a>
+
+## 🛡️ EQY
 
 Use `fx eqy --stage post_syn --itf tlul` with the explicit actions from the
 [common lifecycle](10_timing_and_power.md#independent-analysis-lifecycle). `EqyTask` renders the EQY configuration and
@@ -125,7 +168,9 @@ equivalence are distinct activities. Deferring EQY is not a proof.
 
 All three fields are positive integers. A proof PASS requires the native PASS marker, a nonempty partition inventory and every partition proven.
 
-## Signoff
+<a name="signoff"></a>
+
+## 🛡️ Signoff
 
 The same native engines support `post_syn` (mapped netlist and accepted SDC)
 and `post_impl` (implemented netlist, final SDC and extracted SPEF). Each
@@ -253,7 +298,9 @@ fx eqy --show --stage post_syn --itf tlul --json --isolated
 
 For GLS, review actual executed checks and JUnit results, compile and simulation
 logs, VCD scope and time window. For EQY, inspect the native log, partition
-inventory, proof states and timeout diagnostics. A missing proof is not a
+inventory, proof states and timeout diagnostics.
+
+A missing proof is not a
 passing proof; a timeout is not proof of inequivalence. These commands do not
 launch power analysis. Execute the independent producers in the timing and
 power chapter before inspecting the aggregate:
@@ -269,3 +316,16 @@ verified outcomes; otherwise PARTIAL. The read action does not itself rerun
 any native tool. Repeat the explicit gate steps for post_impl only after
 implementation exists. A zero-delay GLS result cannot demonstrate hold,
 setup, clock tree or SDF timing behavior.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. Why can passing GLS miss an equivalence failure?
+2. What must match when replaying an RTL workload on a mapped netlist?
+3. What changes between post-synthesis and post-implementation analyses?
+4. Why does a successful scoped signoff review not establish final physical signoff?
+
+[↑ Return to the chapter index](readme.md)

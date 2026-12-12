@@ -1,10 +1,60 @@
-# 05 — Processor-based SoC: Ibex and bare-metal firmware
+<a name="05--processor-based-soc-ibex-and-bare-metal-firmware"></a>
+
+# 🖥️ 05 — Processor-based SoC: Ibex and bare-metal firmware
+
+[📚 Documentation](../readme.md) · [🎓 Tutorials](readme.md) · [📖 Engineering reference](../reference/readme.md)
+
+*RISC-V · Bare-metal firmware · Hardware/software integration*
+
+## 🎯 Laboratory overview
+
+| Learning profile | Details |
+| --- | --- |
+| Difficulty | Advanced |
+| Engineering focus | Ibex RV32 boot profile with actual firmware, BSP, imported peripheral drivers and native RTL simulation. |
+| Preparation | [Installation](../01_installation.md) · [Workspace and Config](../03_workspace.md) |
+| Evidence to retain | Authored inputs, native observations, reports and scoped decisions where applicable. |
+
+**🎓 Learning objectives**
+
+- Explain the reset vector, address map and linker/startup agreement.
+- Follow an ELF through ROM publication to actual CPU RTL execution.
+- Interpret timer interrupts, exception checks and external peripheral observations within the selected boot scope.
+
+> [!IMPORTANT]
+> Use a fresh workspace and follow the selected variant only. Keep the fixture read-only and stop on unexpected results. The lab describes an engineering exercise, not a guarantee of qualification.
+
+> [!TIP]
+> The command blocks are written for an activated Bash environment. In Docker, follow [Installation](../01_installation.md) to synchronize and activate the container-specific environment first; omit native `source .venv/bin/activate` lines if that environment is already active. For GUI actions in a headless container, use the generated report or waveform on the host. Do not treat a viewer launch failure as a passing or failing technical check.
+
+## 🧭 Laboratory checkpoints
+
+| Boundary | Review before continuing |
+| --- | --- |
+| **Acquire and configure** | Pinned CPU source, imported IP and accepted topology. |
+| **Build and generate** | ELF/map, ROM words, generated system and RTL closure. |
+| **Execute firmware** | Observed boot, traps, IRQs and external transaction checks. |
+| **Inspect and profile** | Native lint, timing/budget and workload diagnostics; record unresolved limits. |
+
+## 🗂️ In this laboratory
+
+- [System architecture and contract](#system-architecture-and-contract)
+- [Acquire the pinned CPU and configure a new workspace](#acquire-the-pinned-cpu-and-configure-a-new-workspace)
+- [Build actual firmware and generate the SoC](#build-actual-firmware-and-generate-the-soc)
+- [Optional application scaffold](#optional-application-scaffold)
+- [Execute firmware on the RTL](#execute-firmware-on-the-rtl)
+- [Native lint diagnostics](#native-lint-diagnostics)
+- [Observe a long native run](#observe-a-long-native-run)
+- [Serial timing and regression scope](#serial-timing-and-regression-scope)
+- [Workload profiling (native execution)](#workload-profiling-native-execution)
 
 Use the same authored fixture as the E2E. Requires the installed FlexSoC CLI, pinned
 Slang, Verilator, Cocotb and an RV32 GNU or LLVM bare-metal compiler, plus
 sealed UART, GPIO and RV Timer 1.0.0 releases in `hw/ips`.
 
-## System architecture and contract
+<a name="system-architecture-and-contract"></a>
+
+## 🏗️ System architecture and contract
 
 ```mermaid
 flowchart LR
@@ -32,7 +82,9 @@ than a software-only calculation, but it does not certify every instruction,
 interrupt or bus behavior. UART host-mode and CPU configurations carry their
 own integration scope gaps.
 
-## Acquire the pinned CPU and configure a new workspace
+<a name="acquire-the-pinned-cpu-and-configure-a-new-workspace"></a>
+
+## ⚙️ Acquire the pinned CPU and configure a new workspace
 
 Start from the repository root in one Bash shell. Stop on unexpected failures.
 Use `fx doctor --show` to inspect installed prerequisites; vendor acquisition
@@ -72,7 +124,11 @@ fx soc --show
 Review the imported instance scope and source closure before building ROM.
 Do not confuse a verified package import with qualification of the instantiated CPU/system.
 
-## Build actual firmware and generate the SoC
+<a name="build-actual-firmware-and-generate-the-soc"></a>
+
+## 🖥️ Build actual firmware and generate the SoC
+
+> **🔎 Engineering checkpoint.** Inspect the linker map and ROM input before running the SoC generator. The firmware and the hardware address map must agree.
 
 This tutorial uses the firmware's externally observed checks on the actual CPU RTL as its verification workload. It does not claim an independent instruction-set Model or an IP-style L1 qualification. The processorless tutorial contains the separate system Model and Model Tests workflow.
 
@@ -110,7 +166,9 @@ fx rdc --show
 physical signoff. The firmware scenario below is a separate verification
 objective, not a way to override a structural failure.
 
-## Optional application scaffold
+<a name="optional-application-scaffold"></a>
+
+## 💻 Optional application scaffold
 
 The existing fixture build above compiles the authored regression C source.
 It is not a mandatory application framework or a new `fx` stage. For a user
@@ -173,7 +231,11 @@ use `build.py` as a general application build tool: it builds the regression
 fixture and configures its serial timing. App scaffolding is never performed
 implicitly by `fx soc --import`, `--validate` or `--run`.
 
-## Execute firmware on the RTL
+<a name="execute-firmware-on-the-rtl"></a>
+
+## 🏗️ Execute firmware on the RTL
+
+> **🔎 Engineering checkpoint.** Record actual external observations and check counts. The optional smoke test is a diagnostic, not a substitute for the full boot workload.
 
 ```bash
 fx tb --setup --period-ns 10
@@ -218,7 +280,9 @@ links the imported CSR drivers; the external peer observes actual serial
 transactions. CPU UART console operation in peripheral mode and instruction
 tracing are different verification objectives.
 
-## Native lint diagnostics
+<a name="native-lint-diagnostics"></a>
+
+## 🔬 Native lint diagnostics
 
 Inspect the original tool output, not only aggregate counts:
 
@@ -231,7 +295,9 @@ Do not skip the failed tool or waive errors to reach RTest. The RAM/ROM
 and adapter sources are imported from `hw/ips/prim/`; use a new workspace
 after changing the source library.
 
-## Observe a long native run
+<a name="observe-a-long-native-run"></a>
+
+## 🖥️ Observe a long native run
 
 Run one configuration first (`test_ibex_boot[tlul-False]`) with pytest `-s`.
 Every public CLI invocation and firmware compilation reports its elapsed time.
@@ -241,7 +307,9 @@ the exact output directory; in a second shell use `tail -F` on its `sim.log`.
 `control.jsonl` remains the incremental record of actual simulation operations
 and simulation time, independent of the textual messages.
 
-## Serial timing and regression scope
+<a name="serial-timing-and-regression-scope"></a>
+
+## 📊 Serial timing and regression scope
 
 The native regression requires at least 1128 actual checks and zero failed
 checks. Measure simulated time and wall-clock duration on the selected run;
@@ -272,14 +340,20 @@ manual lab keeps it for debug. Functional checks and native timeouts remain
 active in both. Require current native results against the selected firmware
 and release inputs; do not reuse historical results.
 
-## Workload profiling (native execution)
+<a name="workload-profiling-native-execution"></a>
+
+## 📊 Workload profiling (native execution)
+
+> **🔎 Engineering checkpoint.** Separate observed wall time and simulated cycles from any claim about processor or system qualification.
 
 The full `ibex_boot` scenario also reads the firmware's cycle and retired
 instruction deltas from its actual RAM via the serial master. The signature
 keeps the original eight words; its authored object adds two words at offsets
 32 and 36. The BSP linker keeps the authored `.signature` section and reserves
 at least 32 bytes for default-trap diagnostics; no extra driver or build stage
-is needed. The C workload is measured from entry to `main` through the final
+is needed.
+
+The C workload is measured from entry to `main` through the final
 GPIO readback, including the timer interrupt and expected exceptions, but not
 startup, final signature publication, idle or serial traffic. Counter reads
 add a small boundary overhead. Unsigned 32-bit deltas are appropriate for the
@@ -299,3 +373,15 @@ and sealed trace artifacts. The current Filelist producer accepts source and
 include paths but not global defines. Do not equate fetch addresses or static
 ELF disassembly with retired instruction tracing. Do not enable RVFI secretly
 in the synthesis design or bypass Filelist/Graph to compile it.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. What can a valid ELF fail to establish about the hardware address map?
+2. Why is an observed timer interrupt stronger evidence than a software-only calculation?
+3. What additional evidence would a Linux-capable CPU/system require beyond this bare-metal exercise?
+
+[↑ Return to the tutorial index](readme.md)

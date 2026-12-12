@@ -1,4 +1,40 @@
-# 01 — Ethernet MAC: from packet contract to verified multi-clock IP
+<a name="01--ethernet-mac-from-packet-contract-to-verified-multi-clock-ip"></a>
+
+# 🌐 01 — Ethernet MAC: from packet contract to verified multi-clock IP
+
+[📚 Documentation](../readme.md) · [🎓 Tutorials](readme.md) · [📖 Engineering reference](../reference/readme.md)
+
+*Digital networking · Multi-clock RTL · L1/L2*
+
+## 🎯 Laboratory overview
+
+| Learning profile | Details |
+| --- | --- |
+| Difficulty | Intermediate / advanced |
+| Engineering focus | Packet contract, CRC, register access and asynchronous-domain verification. |
+| Preparation | [Installation](../01_installation.md) · [Workspace and Config](../03_workspace.md) |
+| Evidence to retain | Authored inputs, native observations, reports and scoped decisions where applicable. |
+
+**🎓 Learning objectives**
+
+- Explain the independent TX/RX model and the packet stream contract.
+- Identify the CSR and PHY clock/reset domains and review crossings.
+- Relate observed RTL scenarios and CSR proofs to a scoped L2 decision.
+
+> [!IMPORTANT]
+> Use a fresh workspace and follow the selected variant only. Keep the fixture read-only and stop on unexpected results. The lab describes an engineering exercise, not a guarantee of qualification.
+
+> [!TIP]
+> The command blocks are written for an activated Bash environment. In Docker, follow [Installation](../01_installation.md) to synchronize and activate the container-specific environment first; omit native `source .venv/bin/activate` lines if that environment is already active. For GUI actions in a headless container, use the generated report or waveform on the host. Do not treat a viewer launch failure as a passing or failing technical check.
+
+## 🧭 Laboratory checkpoints
+
+| Boundary | Review before continuing |
+| --- | --- |
+| **1–4 · Functional contract** | Accepted Spec, Model Tests, Trace and L1 decision; record the selected scope. |
+| **5–6 · Hardware structure** | CSR/RTL, Filelist, Graph, SDC and structural review; explain clock relationships. |
+| **7–8 · Verification** | Observed scenario checks, coverage, CSR proof and L2 decision. |
+| **9–11 · Handover** | Save and restore the qualified scope, inspect Evidence and run the prescribed regression. |
 
 **Project:** `ethernet/1.0.0`. **Goal:** develop and review a digital
 10/100/1000 Mb/s MAC with a software-visible CSR bank and separate packet
@@ -8,7 +44,9 @@ prebuilt release. The specification remains an engineering draft, not customer
 approval or IEEE compliance. The PHY analog interface, MDIO, autonegotiation,
 DMA, packet FIFO integration, half-duplex and physical signoff are outside scope.
 
-## Contents
+<a name="contents"></a>
+
+## 🧭 Contents
 
 1. [Environment and Config](#1-environment-and-config)
 2. [Establish the specification and allocations](#2-establish-the-specification-and-allocations)
@@ -22,7 +60,9 @@ DMA, packet FIFO integration, half-duplex and physical signoff are outside scope
 10. [Engineering handover](#10-engineering-handover)
 11. [Automated regression after manual review](#11-automated-regression-after-manual-review)
 
-## Design architecture and scope
+<a name="design-architecture-and-scope"></a>
+
+## 🏗️ Design architecture and scope
 
 ```mermaid
 flowchart LR
@@ -34,7 +74,9 @@ flowchart LR
     PHY --> RX --> OUT[Received byte stream]
 ```
 
-## 1. Environment and Config
+<a name="1-environment-and-config"></a>
+
+## ⚙️ 1. Environment and Config
 
 Start at the repository root in an activated Bash shell. Check the toolchain:
 
@@ -59,7 +101,9 @@ ports are introduced only in section 5. This tutorial starts with TL-UL;
 an aggregate qualification is an optional extension, not a physical interface.
 Use Vim for manual edits and stop on any unexpected status.
 
-## 2. Establish the specification and allocations
+<a name="2-establish-the-specification-and-allocations"></a>
+
+## 🌐 2. Establish the specification and allocations
 
 **Setup → Edit → Validate → Show — Spec**
 
@@ -73,12 +117,16 @@ fx spec --show
 Read CDS, TDS, requirements and testplan in that order. Draw a block diagram,
 identify interfaces and exceptions, select numerical representation and define
 observable acceptance criteria. A Testplan item allocates a requirement to a
-model or RTL case or an existing L2 gate; it is not an observed result. Select
+model or RTL case or an existing L2 gate; it is not an observed result.
+
+Select
 one requirement from this tutorial and follow it into a test source.
 Do not confuse an implementation detail with a measurable requirement. See
 [Specification tutorial](../reference/02_specification.md#specification).
 
-## 3. Implement an independent functional model and its tests
+<a name="3-implement-an-independent-functional-model-and-its-tests"></a>
+
+## 🧠 3. Implement an independent functional model and its tests
 
 **Setup → Edit → Validate → Show — Model**
 
@@ -125,7 +173,9 @@ At the packet level, preamble is seven `55` octets followed by `D5` SFD;
 minimum body length with padding is 60 octets before the four-octet FCS.
 CRC-32 uses reflected bit order; ASCII `123456789` gives `0xCBF43926`,
 transmitted as `26 39 F4 CB`. The Model accepts packet bodies, rather than
-inventing MAC addresses or parsing higher layer protocols. At MII, the low
+inventing MAC addresses or parsing higher layer protocols.
+
+At MII, the low
 nibble of each byte is sent first; IFG counts octet-times (two nibble cycles
 per octet in MII). The RX stream strips preamble/FCS and reports errors;
 there is no RX ready/backpressure signal in the fixture contract. The
@@ -145,7 +195,11 @@ PYTHONPATH="../../tests/fixtures/ethernet/design/model${PYTHONPATH:+:$PYTHONPATH
     python -m pytest -q ../../tests/fixtures/ethernet/dv/model/ethernet_model_tests.py
 ```
 
-## 4. Trace, qualify and checkpoint L1
+<a name="4-trace-qualify-and-checkpoint-l1"></a>
+
+## 🛡️ 4. Trace, qualify and checkpoint L1
+
+> **🔎 Engineering checkpoint.** Record the L1 decision and trace scope. If it is not qualified, diagnose the reported blockers before beginning RTL.
 
 **Run → Show — Trace**
 
@@ -195,7 +249,9 @@ L1 and L2 libraries separate, since both use the same name/version path.
 **All remaining steps operate on the L1-restored workspace.** See
 [Qualification and reuse](../reference/12_trace_qualification_release_and_reporting.md#qualification).
 
-## 5. Design the register contract and RTL microarchitecture
+<a name="5-design-the-register-contract-and-rtl-microarchitecture"></a>
+
+## 🏗️ 5. Design the register contract and RTL microarchitecture
 
 The following hardware intent is reviewed in section 5, not at project initialization.
 The remaining examples use TL-UL. Set the scope and catalogue interface list
@@ -221,7 +277,9 @@ individually for interface-specific operations.
 The remaining pairs are already explicit in the fixture. The three PHY
 periods remain nominal (8/8/40 ns). `--period` is shared by simulation defaults,
 SDC generation and SYN's ABC target; a relaxed ASIC experiment is not a
-nominal Ethernet qualification. Do not overwrite the fixture's protocol
+nominal Ethernet qualification.
+
+Do not overwrite the fixture's protocol
 periods merely to obtain timing closure. Review actual scenario overrides
 and generated SDC before changing any target. Editing only accepted SDC can
 change STA constraints, but does not change SYN's current Config-derived ABC
@@ -267,7 +325,9 @@ fx config --itf "$SCOPE"
 10 ns is a lab target, not a measured limit. Preserve the other authored
 fixture periods for nominal protocol verification. Config Evidence currently covers
 all settings bytes; accepting the hardware settings requires a new L1
-attestation for the restored workspace. Spec/Model/Model Tests do not need
+attestation for the restored workspace.
+
+Spec/Model/Model Tests do not need
 reruns merely because hardware settings were added when their Evidence is
 still CLEAN/VERIFIED. If any gate is stale, investigate and repeat only the
 necessary stage operations. The sealed L1 checkpoint remains unchanged.
@@ -294,7 +354,9 @@ HJSON fixes the software-visible register map and field access; RegGen produces
 register RTL and collateral. Inspect offsets, widths, access modes, reset values,
 write strobes, status updates and software drivers. The core connects local
 register structures to state machines and datapaths; it does not depend on a
-specific CSR transport. Separate combinational next-state, sequential updates,
+specific CSR transport.
+
+Separate combinational next-state, sequential updates,
 clock/reset ownership and handshake semantics. Evaluate widths, overflow,
 latency, storage and backpressure before accepting the source. Generated tops
 bind actual core ports to transport wrappers; never hand-copy generated
@@ -320,7 +382,11 @@ reset release guards; do not accept a crossing based on its name or a generic
 waiver. Use the [engineering review procedure](../reference/05_structural_verification.md#engineering-review-closure)
 for each actual finding and obligation. A native structural FAIL is a blocker.
 
-## 6. Elaborate, constrain and inspect every selected interface
+<a name="6-elaborate-constrain-and-inspect-every-selected-interface"></a>
+
+## 🌐 6. Elaborate, constrain and inspect every selected interface
+
+> **🔎 Engineering checkpoint.** Compare the Graph clock/reset observations with the authored Config. Review generated SDC before acceptance; do not use timing exceptions to hide unexplained crossings.
 
 ```bash
 itf="${INTERFACES[0]}"
@@ -381,7 +447,9 @@ source trace. Record a justified decision only for a reviewed target; see
 review procedure. Do not use a generic acceptance to hide unresolved design
 errors. A current closure is required on every selected interface before L2.
 
-## 7. Build the verification boundary and run authored scenarios
+<a name="7-build-the-verification-boundary-and-run-authored-scenarios"></a>
+
+## 🔬 7. Build the verification boundary and run authored scenarios
 
 ```bash
 fx config --itf "${INTERFACES[0]}"
@@ -402,7 +470,9 @@ interface before running the catalogue.
 The generated harness is based on the observed Graph, not guessed clock or
 port names. Model predictions and accepted scenario inputs are independent
 of the generated wrapper. Inspect the profile scenario factory, reset and
-configuration sequence, stimulus, expected transactions and timeout. Logical
+configuration sequence, stimulus, expected transactions and timeout.
+
+Logical
 fields map to real pins and the generated CSR map; accepted transfers obey the
 configured handshake. Each scenario must perform real checks, not just wait
 for simulation completion.
@@ -467,7 +537,9 @@ Use native JUnit and `control.jsonl` to distinguish a compile failure, simulated
 timeout, wrong expected value, missing input acceptance or scoreboard mismatch.
 Do not change the oracle to match an incorrect observed stream. Run the full
 catalogue and Trace/Coverage steps below. The authored inventory
-contains 21 named scenarios (63 interface/case combinations for `all`). All
+contains 21 named scenarios (63 interface/case combinations for `all`).
+
+All
 21 names are allocated in the current Testplan, but that does not establish
 complete requirement closure. The existing functional E2E deliberately does
 not require an issue-free Ethernet L2 Trace; inspect the real Trace blockers
@@ -501,7 +573,11 @@ coverage. Trace must record current results for every selected interface.
 See [Functional verification](../reference/06_functional_verification.md#rtest) and
 [Coverage](../reference/06_functional_verification.md#coverage).
 
-## 8. Formal verification and L2 decision
+<a name="8-formal-verification-and-l2-decision"></a>
+
+## 🛡️ 8. Formal verification and L2 decision
+
+> **🔎 Engineering checkpoint.** Read functional checks and formal results separately. An accepted CSR proof does not establish packet correctness.
 
 ```bash
 fx formal --setup
@@ -564,7 +640,11 @@ Require a current `QUALIFIED` attestation, not merely CLEAN records. Review
 all blockers and residual obligations; no qualification or publication may
 silently rerun a stage. The L1 checkpoint remains independently meaningful.
 
-## 9. Publish a private release and prove it is reusable
+<a name="9-publish-a-private-release-and-prove-it-is-reusable"></a>
+
+## 📦 9. Publish a private release and prove it is reusable
+
+> **🔎 Engineering checkpoint.** Save only the current qualified scope. Compare the restored release identity and inspect its Evidence before making further changes.
 
 ```bash
 fx package --save --level L2 --itf "$SCOPE" --library ../ethernet_fx_l2
@@ -605,19 +685,25 @@ To requalify a changed design, reaccept the affected inputs, rerun the
 required producers and Trace, then evaluate the exact scope again. Never
 replace a shared release merely because a smoke test passes.
 
-## 10. Engineering handover
+<a name="10-engineering-handover"></a>
+
+## 📦 10. Engineering handover
 
 Deliver reviewed specifications, model and RTL source, the register contract,
 interface/clock/reset requirements, measured scenario results, structural and
 formal limitations, and the scoped package manifest. Explain which checks are
 functional, which are structural, and which establish a specific proof
-objective. A qualified IP is not a qualified SoC or silicon signoff. Keep the
+objective.
+
+A qualified IP is not a qualified SoC or silicon signoff. Keep the
 private checkpoint and release until reviewed; delete only known disposable
 lab workspaces when they are no longer needed. For automated reproduction use
 the [single IP runner](../../scripts/readme.md), not a second hand-written
 orchestrator.
 
-## 11. Automated regression after manual review
+<a name="11-automated-regression-after-manual-review"></a>
+
+## 🔬 11. Automated regression after manual review
 
 ```bash
 cd ../..
@@ -630,3 +716,15 @@ python -m pytest -v -rs --require-eda tests/e2e/ip/l2/formal/test_workflows.py -
 These are distinct tests, not automatic engineering review or full native
 closure. Record actual command, scope, tool versions, exit status, artifact
 paths and remaining obligations. A passing test matrix is not silicon signoff.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. Explain why a CRC known-answer test alone does not verify framing and error recovery.
+2. Identify one data crossing and one control crossing; why are their safe structures different?
+3. Pick a requirement and trace it to an observed test and qualification gate.
+
+[↑ Return to the tutorial index](readme.md)

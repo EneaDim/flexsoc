@@ -1,4 +1,40 @@
-# 03 — Multi-clock DSP: receiver timing recovery
+<a name="03--multi-clock-dsp-receiver-timing-recovery"></a>
+
+# 📡 03 — Multi-clock DSP: receiver timing recovery
+
+[📚 Documentation](../readme.md) · [🎓 Tutorials](readme.md) · [📖 Engineering reference](../reference/readme.md)
+
+*DSP-intensive architecture · Asynchronous streams · ASIC boundaries*
+
+## 🎯 Laboratory overview
+
+| Learning profile | Details |
+| --- | --- |
+| Difficulty | Advanced |
+| Engineering focus | Complex I/Q receiver, Gardner timing recovery, elastic streams and multi-clock verification. |
+| Preparation | [Installation](../01_installation.md) · [Workspace and Config](../03_workspace.md) |
+| Evidence to retain | Authored inputs, native observations, reports and scoped decisions where applicable. |
+
+**🎓 Learning objectives**
+
+- Relate interpolation and timing recovery to accepted sample events.
+- Explain FIFO crossings, reset coordination and backpressure.
+- Qualify and restore one interface, then investigate the optional ASIC replay boundary.
+
+> [!IMPORTANT]
+> Use a fresh workspace and follow the selected variant only. Keep the fixture read-only and stop on unexpected results. The lab describes an engineering exercise, not a guarantee of qualification.
+
+> [!TIP]
+> The command blocks are written for an activated Bash environment. In Docker, follow [Installation](../01_installation.md) to synchronize and activate the container-specific environment first; omit native `source .venv/bin/activate` lines if that environment is already active. For GUI actions in a headless container, use the generated report or waveform on the host. Do not treat a viewer launch failure as a passing or failing technical check.
+
+## 🧭 Laboratory checkpoints
+
+| Boundary | Review before continuing |
+| --- | --- |
+| **1–4 · Functional design** | Specification, numerical model and L1 decision. |
+| **5–7 · RTL structure** | CSR banks, hierarchy, timing intent and crossing review. |
+| **8–10 · Verification** | RTL checks, Trace, coverage, CSR formal and scoped L2 release. |
+| **11–12 · Extension** | Separate authored properties, transport changes and ASIC replay; evaluate new evidence. |
 
 **Project:** `demo` 1.0.0, a complex RX front-end with Gardner timing recovery.
 **Goal:** develop a reusable IP from its specification, qualify a selected
@@ -15,7 +51,9 @@ before accepting them, and inspect the results before continuing. Nothing needs
 to be copied back into the fixture. The command blocks are intended for a Bash
 terminal at the repository root, not as one unattended script.
 
-## How to work through this tutorial
+<a name="how-to-work-through-this-tutorial"></a>
+
+## 🧭 How to work through this tutorial
 
 Each authored stage follows **setup → edit → validate**. `setup` creates
 starter files; open them before editing. The `cp` commands below simulate
@@ -64,7 +102,9 @@ flowchart TD
 Arrows indicate engineering dependencies, not implicit execution by a command.
 Work in one clean run; if a gate fails, inspect the issue before proceeding.
 
-## Contents
+<a name="contents"></a>
+
+## 🧭 Contents
 
 - [Meet the IP](#1-meet-the-ip-and-define-your-release-boundary)
 - [Workspace and configuration](#2-prepare-a-clean-workspace)
@@ -77,8 +117,11 @@ Work in one clean run; if a gate fails, inspect the issue before proceeding.
 - [FORMAL CSR](#9-formally-verify-csr-accessibility-and-top-connectivity)
 - [L2 qualification and publication](#10-evaluate-qualification-and-publish-a-scoped-l2-release)
 - [Extending the release](#11-extend-to-another-interface-or-change-the-design)
+- [ASIC replay](#12-replay-the-verified-interpolation-vector-through-the-asic-boundaries)
 
-## 1. Meet the IP and define your release boundary
+<a name="1-meet-the-ip-and-define-your-release-boundary"></a>
+
+## 📦 1. Meet the IP and define your release boundary
 
 The receiver accepts complex I/Q samples from an ADC or an external TX loopback
 stream, routes them through an elastic front-end, and recovers symbol timing.
@@ -147,7 +190,9 @@ structural analysis, engineering review, coverage and CSR formal verification.
 Neither implies synthesis, physical timing closure, full bus-standard
 certification, or functional proof of every allowed IP parameterization.
 
-## 2. Prepare a clean workspace
+<a name="2-prepare-a-clean-workspace"></a>
+
+## ⚙️ 2. Prepare a clean workspace
 
 Install the repository's pinned Python/EDA environment using the project
 installation instructions. This exercise needs Python, GCC, GNU Octave, Make,
@@ -202,7 +247,9 @@ interface and qualification-level options when the scope changes; for result
 views `--all` removes remembered filters. Use the same terminal for the shell
 variables below and avoid selecting another project halfway through.
 
-## 3. Turn the product needs into a verification contract
+<a name="3-turn-the-product-needs-into-a-verification-contract"></a>
+
+## 🔬 3. Turn the product needs into a verification contract
 
 ```bash
 fx spec --setup
@@ -227,6 +274,7 @@ Read the four files in this order:
 The CDS answers **what the SoC customer needs**: complex I/Q reception,
 blind timing recovery, independent clocks and a loss/restart contract. It
 also states exclusions (no carrier recovery, equalization or decoding).
+
 The TDS answers **how to implement and measure that behavior**: fixed-point
 widths and rounding, accepted-sample time, feedback equations, CSR and reset
 rules. `requirements.yaml` gives each testable obligation a durable ID,
@@ -266,7 +314,11 @@ numerical model. An allocation is a plan, not an observed passing test.
 > **Checkpoint:** Can you explain which requirement belongs to L1 and which
 > needs L2, and why? A valid specification alone cannot qualify either level.
 
-## 4. Build the reference models and qualify L1
+<a name="4-build-the-reference-models-and-qualify-l1"></a>
+
+## 🔗 4. Build the reference models and qualify L1
+
+> **🔎 Engineering checkpoint.** Explain the independent expected sample sequence before comparing any hardware output.
 
 ```bash
 fx model --setup --lang python
@@ -298,7 +350,9 @@ Read `dsp_model/config.py`, `arithmetic/fixed.py` and the timing recovery
 modules under `dsp_model/timing_recovery/` in `design/model`. Gardner uses
 previous/current symbols and the midpoint to calculate a timing error; the PI
 filter bounds the correction and the scheduler selects the next position.
-Follow the equivalent functions under `c/` and `octave/`. Compare them against
+Follow the equivalent functions under `c/` and `octave/`.
+
+Compare them against
 TDS-001 and TDS-002. In open loop the correction is zero; in closed loop it is
 bounded by the programmed limits. The algorithm must not use transmitted
 symbols; known transmitted symbols may be used as test oracles.
@@ -326,7 +380,9 @@ and `interpolate` from the modular implementation. Read the corresponding C
 and Octave entry points. The TDS defines signed S(16,15) I/Q samples, Q20
 sampling positions and rounding to nearest, ties-to-even. A simple independent
 oracle in `dv/model/scenarios/components/interpolation.py` checks that the
-midpoint of `(-100, 200)` and `(100, -200)` is `(0, 0)`. The model suite also
+midpoint of `(-100, 200)` and `(100, -200)` is `(0, 0)`.
+
+The model suite also
 checks the timing loop, open-loop behavior, tracking and known vectors. The
 seed-1 interpolation case additionally exports twelve signed I/Q inputs and
 three independently checked output symbols. Keep the sealed Model results
@@ -383,7 +439,9 @@ fx qualify --show --level L1 --itf "$ITF"
 The L1 checkpoint is separate from the final L2 library. Require current L1
 after Load before continuing.
 
-## 5. Design the software-visible register interface
+<a name="5-design-the-software-visible-register-interface"></a>
+
+## 📡 5. Design the software-visible register interface
 
 Inspect the authored fixture `$FIXTURE/config/settings.json` before copying it: find `clock_domains`, `clock_relationships`,
 `reset_groups`, `csr_banks` and `verification_interfaces`. Locate the logical
@@ -463,7 +521,9 @@ flowchart LR
 > trace it into the generated collateral. Why does a read-only status field
 > driven by hardware need different checks from a stored RW configuration bit?
 
-## 6. Implement and elaborate the hardware
+<a name="6-implement-and-elaborate-the-hardware"></a>
+
+## 📡 6. Implement and elaborate the hardware
 
 ```bash
 fx rtl --setup
@@ -504,7 +564,11 @@ priorities; successful execution does not imply a warning-free design.
 Inspect `design/rtl/interfaces/$ITF/flist/rtl.f` in your run. It must not
 contain the formal-only verification source set.
 
-## 7. Review CDC and RDC as an engineer
+<a name="7-review-cdc-and-rdc-as-an-engineer"></a>
+
+## 🔬 7. Review CDC and RDC as an engineer
+
+> **🔎 Engineering checkpoint.** Identify source/destination domains and reset assumptions for each crossing. Distinguish structural observations from protocol-level correctness.
 
 ```bash
 fx cdc --run
@@ -561,7 +625,9 @@ If review is open, record the remaining work. You may collect independent
 simulation and FORMAL Evidence next, provided their inputs are valid, but
 must return to close the review before qualifying or packaging L2.
 
-## 8. Verify actual RTL behavior
+<a name="8-verify-actual-rtl-behavior"></a>
+
+## 🔬 8. Verify actual RTL behavior
 
 ```bash
 fx tb --setup --period-ns 10
@@ -657,6 +723,7 @@ scenarios must have observed, current PASS records with positive executed
 checks; if even one is `NOT_RUN`, `FAILED`, `TIMEOUT`, `STALE` or `INVALID`,
 the allocation is not covered. Trace also checks that every authored scenario
 has a current passing execution, even if it is not linked to a Testplan item.
+
 The report can be recorded while issues remain; its Evidence can be CLEAN
 without all allocations being covered. Resolve the issue, rerun only the
 necessary tests, then explicitly regenerate Trace L2. The original L1 report
@@ -672,7 +739,9 @@ requires measured current coverage for the full scenario inventory; no numeric
 threshold is specified by the policy. A coverage percentage is not a proof of
 functional completeness.
 
-## 9. Formally verify CSR accessibility and top connectivity
+<a name="9-formally-verify-csr-accessibility-and-top-connectivity"></a>
+
+## 🛡️ 9. Formally verify CSR accessibility and top connectivity
 
 The register maps and generated interface/filelist are already in place. For
 L2, you do not need to author any assertion or harness: FlexSoC generates
@@ -738,6 +807,7 @@ absolute HDL paths and include directories with Slang-compatible quoting.
 The SBY script uses `read_slang --top ... -F ../../sources.f`. This is not the
 functional `flist/rtl.f` and not an authored workspace input; it combines the
 actual RTL closure and the appropriate generated or authored proof collateral.
+
 FlexSoC records it with the native job for reproducibility. Never copy or edit
 it in a tutorial. The small template avoids injecting quoted file paths into
 the Yosys script parser; it is not a second filelist stage.
@@ -754,7 +824,9 @@ A symbolic master executes legal aligned full-word accesses, with one
 outstanding transaction and immediate acceptance of the response. The default
 response deadline is 12 cycles. This is a useful access contract, not full bus
 protocol certification, partial-write verification or arbitrary concurrent
-master behavior. RegGen metadata supplies the expected field semantics;
+master behavior.
+
+RegGen metadata supplies the expected field semantics;
 FORMAL checks the real RTL, not a duplicate functional DUT. SBY executes
 SMT/Bitwuzla (ABC PDR for AXI-Lite transport prove); cover witnesses demonstrate
 reachability. BMC without a counterexample is not an unbounded proof.
@@ -769,7 +841,11 @@ for the precise supported register policies and limitations.
 > **Checkpoint:** Explain why a successful CSR access proof plus functional
 > RTL simulation is different from proving the entire timing recovery design.
 
-## 10. Evaluate qualification and publish a scoped L2 release
+<a name="10-evaluate-qualification-and-publish-a-scoped-l2-release"></a>
+
+## 🛡️ 10. Evaluate qualification and publish a scoped L2 release
+
+> **🔎 Engineering checkpoint.** Check the selected interface and current required Evidence. A release must not include unverified transports.
 
 Qualification consumes recorded results; it never runs the missing producers.
 First inspect evidence and close CDC/RDC using the genuine review process.
@@ -793,7 +869,9 @@ fx qualify --show --level L2 --itf "$ITF"
 The expected final status is `QUALIFIED` only when **every** L2 gate passes.
 Read the actual checks and issues, including L1, accepted CSR and RTL,
 Graph/Filelist, SDC, Lint, CDC/RDC closure, FORMAL CSR, RTL tests/Trace and
-measured coverage. Current policy is `flexsoc-l2-v4`. For example, even with FORMAL `ELIGIBLE`, CDC/RDC `REVIEW/OPEN`
+measured coverage.
+
+Current policy is `flexsoc-l2-v4`. For example, even with FORMAL `ELIGIBLE`, CDC/RDC `REVIEW/OPEN`
 blocks L2. Do not assume Multi is qualified before running these gates.
 No report is to be edited to pass the gate.
 
@@ -826,12 +904,15 @@ workspace can make its attestation stale; the original run and sealed release
 remain unchanged. Save refuses replacement by default. The SoC team receives a scoped, traceable IP with an
 explicit integration contract, not a certificate of physical signoff.
 
-## 11. Extend to another interface, or change the design
+<a name="11-extend-to-another-interface-or-change-the-design"></a>
+
+## 📡 11. Extend to another interface, or change the design
 
 Repeat the interface-specific steps for `tlul` and `axi_lite` (using the same
 common authored sources, not copying them again). Repeat any required reviews
 for the actual generated tops; do not reuse report-local IDs across interfaces.
 Run Trace L2 separately for each interface after its RTL tests.
+
 The shared L1 evidence can be evaluated for the new scope, but explicitly
 qualify L1 for `--itf all` before L2/all. Qualify and package `--itf all` only
 when all three interface-specific sets and the common evidence are current.
@@ -885,7 +966,11 @@ are the actual results, reviewed findings and package manifest? The point
 of FlexSoC is to make those answers reproducible, not just to print PASS.
 
 
-## 12. Replay the verified interpolation vector through the ASIC boundaries
+<a name="12-replay-the-verified-interpolation-vector-through-the-asic-boundaries"></a>
+
+## 📡 12. Replay the verified interpolation vector through the ASIC boundaries
+
+> **🔎 Engineering checkpoint.** Track the exact vector, netlist and analysis context at each abstraction boundary.
 
 Use the [Single ASIC continuation](02_single_clock_dsp.md#asic-continuation-from-one-verified-vector-to-l4)
 with a separate current Multi TL-UL workspace, not a Single `demo/1.0.0` run.
@@ -905,8 +990,22 @@ retains its hardware-specific checks. Verify the sealed vector identity.
 
 Inspect all TX (7 ns), ADC (10 ns) and DSP (4 ns) clocks and SDC before SYN.
 Use the same explicit SYN, STA, GLS, EQY, power and Fusion commands from the
-Single chapter, with the Multi workspace and selected test. A positive slack
+Single chapter, with the Multi workspace and selected test.
+
+A positive slack
 at one endpoint does not imply multi-domain closure. Do not silently relax
 clocks or declare crossings false. Only continue to IMPL and L4 after reviewing
 actual mapped results. Keep distinct release libraries and report all remaining
 physical and engineering obligations. Native closure is not assumed.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. What happens to sample-indexed state when a transfer is stalled?
+2. Why is a two-flop synchronizer unsuitable for an arbitrary multi-bit I/Q payload?
+3. How does a changed transport or selected interpolation workload change the evidence scope?
+
+[↑ Return to the tutorial index](readme.md)

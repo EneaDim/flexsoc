@@ -1,12 +1,41 @@
 # 🔧 Authored SystemVerilog design rules
 
+[📚 Documentation](../readme.md) · [📖 Development guide](readme.md)
+
+*SystemVerilog · Authoring and verification boundaries*
+
+**🎯 At a glance.** Write readable authored RTL with explicit timing, arithmetic and protocol semantics.
+
+**🎓 Learning objectives.** Apply naming, state/datapath, signed arithmetic and transfer rules while preserving vendor and generated boundaries.
+
+## 🧭 In this chapter
+
+- [🔧 Required conventions](#required-conventions)
+- [🔧 Scope and compatibility exceptions](#scope-and-compatibility-exceptions)
+- [🛡️ Formal property conventions](#formal-property-conventions)
+
+---
+
+## 🧠 Engineering map
+
+| Boundary | What to understand and inspect |
+| --- | --- |
+| **Sequential vs combinational** | Separate state updates from next-state logic; use correct assignment semantics. |
+| **Numeric and interface contract** | Explicit widths, sign, rounding and handshake behavior. |
+| **Verification** | Keep authored formal properties separate from functional RTL; preserve structural guards. |
+
+> [!IMPORTANT]
+> Preserve the existing engineering contracts and stage ownership. See [AGENTS.md](../../AGENTS.md) for the permanent contributor rules.
+
 The reference for new authored RTL is the **lowRISC Verilog Coding Style
 Guide** (lowRISC contributors, [upstream guide](https://github.com/lowRISC/style-guides/blob/master/VerilogCodingStyle.md)).
 The following project rules apply its design and readability principles to
 FlexSoC reference IP. The upstream guide remains authoritative for details;
 this is a local summary, not a relicensed copy of that document.
 
-## Required conventions
+<a name="required-conventions"></a>
+
+## 🔧 Required conventions
 
 - Use SystemVerilog-2017, one module/package per matching `.sv` file, ASCII,
   LF, two-space indentation, four-space continuations and at most 100 columns.
@@ -37,7 +66,9 @@ this is a local summary, not a relicensed copy of that document.
   them to the DUT; do not insert checker instances into design hierarchy.
   Functional simulation, lint, formal proof and CDC/RDC signoff are separate.
 
-## Scope and compatibility exceptions
+<a name="scope-and-compatibility-exceptions"></a>
+
+## 🔧 Scope and compatibility exceptions
 
 The rules apply to newly authored reference DSP RTL. They do not rename or
 reformat imported vendor IP, existing shared primitives, generated RegGen
@@ -45,7 +76,9 @@ packages, generated wrappers, or the independent Ethernet fixture. Preserve
 public interface compatibility outside the expressly migrated fixtures.
 Generated CSR package imports in the Core ANSI header follow the existing
 FlexSoC Top-generation contract; explicit imports are preferred for local
-arithmetic helpers. Directly connected primitive pin names remain as supplied.
+arithmetic helpers.
+
+Directly connected primitive pin names remain as supplied.
 The existing `reg2hw`/`hw2reg` interface names on Single are part of the Config
 binding. Parameters are explicitly typed; signed `int` parameters are retained
 where existing arithmetic and the parameter-forwarding contract use signed
@@ -57,7 +90,9 @@ must not relax the independent model/RTL scoreboard or the immediate CSR
 snapshot checks. Re-run the real three-transport regressions after any RTL
 refactor, even when the arithmetic is mathematically unchanged.
 
-## Formal property conventions
+<a name="formal-property-conventions"></a>
+
+## 🛡️ Formal property conventions
 
 Follow [OpenTitan assertion conventions](https://opentitan.org/book/hw/formal/)
 and its [FPV source layout](https://opentitan.org/book/util/fpvgen/), with a
@@ -76,9 +111,23 @@ stricter local separation of all verification properties from authored RTL:
 
 The existing shared macro dispatcher selects dummy macros for Verilator and
 Slang. Do not silently override it, or add duplicate local assertion macros.
-The FORMAL stage selects and validates a real supported backend. The
+The FORMAL stage selects and validates a real supported backend.
+
+The
 previous Verilator 5.050 inline SVA/coverage issue
 ([#7898](https://github.com/verilator/verilator/issues/7898)) is not a reason to
 change functional RTL or weaken any property. The dynamic flow no longer
 explicitly enables `--assert` solely for the DSP checks. Keep coverage and
 independent functional checks unchanged. A source/layout test is not a proof.
+
+---
+
+## 🎓 Check your understanding
+
+Use the actual authored inputs and recorded results to answer these questions. An explanation is more useful than an unqualified PASS claim.
+
+1. What happens to a held payload under backpressure?
+2. Why must a signed expression be explicitly sized?
+3. Which verification properties belong outside the functional design hierarchy?
+
+[↑ Return to the chapter index](readme.md)
