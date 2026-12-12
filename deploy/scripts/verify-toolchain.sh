@@ -39,7 +39,7 @@ version "$UV_VERSION" uv --version
 version "13.2.0" riscv64-unknown-elf-gcc --version
 version "2.42" riscv64-unknown-elf-as --version
 # GTKWave's version banner may require an X display; exercise the headless converter.
-for tool in gtkwave fst2vcd vcd2fst btormc btorsim octave g++ yosys-abc dot; do
+for tool in gtkwave fst2vcd vcd2fst btormc btorsim octave g++ ccache yosys-abc dot; do
     command -v "$tool"
 done
 for ref in slang verilator yosys sby eqy bitwuzla sv2v; do
