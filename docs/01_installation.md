@@ -45,30 +45,112 @@ and `command -v fx`.
 
 ## 2. Select the native environment
 
-The native versions are recorded in
-[`toolchain.lock`](../src/flexsoc/tasks/core/toolchain/toolchain.lock). The lock
-also contains source refs, archive hashes and some supporting dependencies;
-these are distinct from a program's version banner. Native tools must be
-accessible through PATH, or through the stage's documented environment.
+### Docker full toolchain
 
-| Engineering use | Native dependencies |
+The recommended container environment separates the FlexSoC framework from its native toolchain.
+
+The full image includes the native tools for:
+
+- Functional modeling in Python, C and GNU Octave.
+- SystemVerilog elaboration and structural verification.
+- RTL simulation and functional verification.
+- Formal verification and equivalence checking.
+- Logic synthesis, timing and power analysis.
+- Physical implementation with OpenROAD and ORFS.
+- Bare-metal RISC-V firmware development.
+
+Individual engineering operations consume only the tools they require. Installing the full environment does not introduce dependencies between independent stages.
+
+Follow the Docker instructions in the [repository README](../README.md#get-started).
+
+The launch command uses the following mounts:
+
+| Container path | Purpose |
 |---|---|
-| Reference models | Python/pytest; GCC and Make for C; Octave or separately supplied MATLAB for `.m` |
-| Register generation | Vendored OpenTitan RegGen, not an independent installation |
-| HDL elaboration and structural analysis | Slang, Verible, Icarus and sv2v where required |
-| Functional simulation | Verilator, native C++ compiler, Make, Cocotb, waveform compression development libraries |
-| Formal verification | Yosys, SBY, EQY and the selected solver (Bitwuzla/Boolector) |
-| Synthesis and timing | Yosys/ABC, OpenSTA, technology Liberty files |
-| Physical implementation | ORFS, its matched OpenROAD revision, KLayout, LEF and extraction views |
-| Waveform viewing | GTKWave or Surfer; a usable GUI display for interactive viewing |
-| Processor firmware | Bare-metal compiler and binutils supporting RV32; the lock does not pin a RISC-V GCC release |
+| `/workspace` | FlexSoC repository and engineering workspaces |
+| `/state` | Persistent container-specific Python environment and user cache |
+| `/exchange` | Optional directory for exchanging project inputs and IP releases |
 
-A development image may contain all these components without containing the
-current application source or the design's PDK. Use the immutable image
-reference in [`deploy/image.lock`](../deploy/image.lock) only after it has a
-verified digest. The image build and project regression are distinct activities;
-see [container deployment](../deploy/readme.md). A tag alone does not identify
-an immutable image. Do not copy a digest from an unrelated checkout.
+Use a separate state directory for each independent checkout. The documented UID/GID mapping assumes conventional Linux or WSL Docker operation; rootless Docker may require different ownership mapping.
+
+The `--rm` option removes the container after exit, but does not remove bind-mounted host files.
+
+For reproducible execution, resolve the verified toolchain image from the repository root:
+
+```bash
+bash deploy/scripts/image.sh resolve
+```
+
+Use the returned immutable digest in place of the `full` tag when an exact environment is required.
+
+### Updating FlexSoC
+
+Exit the container and update the repository on the host:
+
+```bash
+git pull --ff-only
+```
+
+Restart the container and synchronize the locked Python environment.
+
+Pull a new toolchain image when the deployment identity changes. Updating the framework does not inherently require rebuilding the native tools.
+
+### Import and export project files
+
+Files stored under `/workspace` are directly accessible from the host. Existing workspaces can be copied into the mounted repository before starting the container.
+
+For example, a workspace copied to `workspace/ethernet` on the host is available inside the container at:
+
+```bash
+cd /workspace/workspace/ethernet
+fx config --show
+fx evidence --summary
+```
+
+Configuration is stored in `.fx/settings.json`. Preserve hidden files when transferring a complete workspace. Review environment-specific paths and verify evidence after moving between environments.
+
+Copying a settings file alone transfers authored configuration, not accepted evidence or qualification.
+
+### Import and export qualified IP releases
+
+Use Package to publish and restore qualified IPs.
+
+From a qualified Ethernet workspace inside the container:
+
+```bash
+fx package --save --level L1 --itf tlul \
+    --library /workspace/workspace/releases
+```
+
+Restore the release into a new workspace:
+
+```bash
+fx package --load /workspace/workspace/releases/ethernet/1.0.0 \
+    --ws /workspace/workspace/ethernet_restored \
+    --level L1 --itf tlul
+```
+
+Verify the restored workspace:
+
+```bash
+cd /workspace/workspace/ethernet_restored
+
+fx config --show
+fx evidence --summary
+fx qualify --show --level L1 --itf tlul
+```
+
+Transfer the complete release directory, including hidden files. Do not manually extract or modify its sealed payload. Package verifies and restores the release through its public interface.
+
+Qualification remains subject to compatible framework, input and tool fingerprints.
+
+### Reports and waveform visualization
+
+Generated HTML reports and waveform files are stored in the workspace and remain accessible from the host.
+
+Use the stage's `--report` action to generate reports. Open the generated HTML file with the host browser when the container has no graphical display.
+
+Interactive report and waveform viewers require additional display integration. Headless execution does not require a graphical desktop.
 
 ## 3. Doctor: version and executable inspection
 

@@ -85,26 +85,83 @@ signoff; qualified IPs do not automatically qualify a system.
 
 ## 🚀 Get started
 
-Use Linux or WSL with Git and `uv`. From the repository root:
+FlexSoC supports two engineering environments:
 
+- **Docker (recommended):** a complete, pre-built native toolchain for functional modeling, RTL verification, synthesis, physical implementation and RISC-V firmware development.
+- **Native installation:** for users who prefer to manage their own engineering tools.
 
+### Docker environment
+
+Download the full toolchain and clone the FlexSoC framework:
 
 ```bash
+docker pull ghcr.io/eneadim/flexsoc/flexsoc-1.0.0:full
+
+git clone --branch main https://github.com/EneaDim/flexsoc.git
+cd flexsoc
+```
+
+Start the engineering environment:
+
+```bash
+STATE="$HOME/.cache/flexsoc-docker/main"
+mkdir -p "$STATE"
+
+docker run --rm -it \
+    --user "$(id -u):$(id -g)" \
+    -e HOME=/state \
+    -e UV_PROJECT_ENVIRONMENT=/state/venv \
+    -e VIRTUAL_ENV=/state/venv \
+    -v "$STATE:/state" \
+    -v "$PWD:/workspace" \
+    -w /workspace \
+    ghcr.io/eneadim/flexsoc/flexsoc-1.0.0:full \
+    bash
+```
+
+Inside the container:
+
+```bash
+uv sync --locked --python /opt/flexsoc-venv/bin/python
+source /state/venv/bin/activate
+
+fx -h
+fx doctor --show
+```
+
+The container provides the native engineering tools, while the repository provides the FlexSoC framework. Workspaces, configuration files, reports and qualified IP releases remain on the host filesystem.
+
+The `full` tag provides convenient access to the complete toolchain. For reproducible execution, use the immutable image reference recorded in `deploy/image.lock`.
+
+### Native environment
+
+With Git, Python and uv installed:
+
+```bash
+git clone --branch main https://github.com/EneaDim/flexsoc.git
+cd flexsoc
+
 uv sync --locked
 source .venv/bin/activate
-fx doctor --show
+
+fx -h
+```
+
+A Python environment is sufficient for Python-based functional development. Additional native tools are required by the engineering operations that consume them.
+
+### Create your first workspace
+
+From either environment:
+
+```bash
 fx config --init --name demo --version 1.0.0 --ws workspace/demo
 cd workspace/demo
+
 fx config --validate
 fx config --show
 ```
 
-Doctor observes installed executables; it does not install EDA tools.
-Config creates and accepts the initial project identity. Follow the
-[installation guide](docs/01_installation.md) for native prerequisites and
-[Workspace and Config](docs/03_workspace.md) for authored hardware settings.
-The [Ethernet tutorial](docs/tutorials/01_ethernet.md) introduces project authoring
-and qualification. Use a private release library while learning.
+Continue with the [installation guide](docs/01_installation.md), [Workspace and Config](docs/03_workspace.md), or the [Ethernet tutorial](docs/tutorials/01_ethernet.md).
 
 <a name="documentation"></a>
 
