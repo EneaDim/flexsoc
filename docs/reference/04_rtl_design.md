@@ -446,9 +446,9 @@ flowchart TD
 selected top; native AST source information and disabled instance caching
 preserve structural identity. The transient CST supplements symbolic port
 widths, dimensions, parameters and imports; unsupported boundary generation
-is recorded as a diagnostic instead of guessed. `ast.json`, `graph.json`
+is recorded as a diagnostic instead of guessed. `ast.json.gz`, `graph.json`
 and `slang.log` are written under `design/rtl/interfaces/<itf>/graph/` and
-recorded under `design/rtl/graph/<itf>`. Raw AST size can be large; the compact
+recorded under `design/rtl/graph/<itf>`. Native AST bytes are stored losslessly in gzip; historical schema-1 `ast.json` remains readable without migration. The compact
 index is reused by readers rather than re-elaborating the bare DUT.
 
 ### Clock, reset and data inference
@@ -521,7 +521,7 @@ contract is the current Filelist and selected Config. Edit the RTL or source
 seed and validate Filelist before validating Graph. `--validate` elaborates
 missing or stale structure from that current closure and publishes its
 Evidence; on a current graph it renews the existing seal without launching
-Slang. Never edit `ast.json` or `graph.json` as authored intent. An altered
+Slang. Never edit `ast.json.gz` (or legacy `ast.json`) or `graph.json` as authored intent. An altered
 generated artifact requires explicit `--run --force`. `--summary` reads status; `--show` shows ports and
 events. `--run --force` replaces that graph. `--itf` selects one of the four
 RTL interface labels; `--project-root` locates repository dependencies.

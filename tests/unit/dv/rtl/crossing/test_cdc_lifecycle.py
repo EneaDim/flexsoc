@@ -79,3 +79,20 @@ def test_docs_without_workspace(tmp_path, monkeypatch, capsys):
         rules = json.loads(capsys.readouterr().out)["details"]["rules"]
         assert len(rules) == 1 and rules[0]["id"] == f"{scope.upper()}-009" and rules[0]["purpose"]
     assert not list(tmp_path.iterdir())
+
+
+def test_decode_summary_preserves_coordinates_and_other_fields():
+    """Sealed JSON retains full value semantics while sharing repeated coordinates."""
+    from flexsoc.tasks.dv.rtl.crossing.records import decode_summary
+
+    ref = {"signal": "top.q", "role": "assignment", "file": "a.sv", "line": 4,
+           "end_line": None, "column": 3, "end_column": None}
+    other = {**ref, "signal": "top.r"}
+    malformed = {**ref, "line": [4]}
+    payload = {"findings": [{"locations": [ref, other]}, {"locations": [ref, malformed]}]}
+    raw = json.dumps(payload).encode()
+    result = decode_summary(raw)
+    assert result == json.loads(raw)
+    first, second = result["findings"]
+    assert first["locations"][0] is second["locations"][0]
+    assert first["locations"][0] is not first["locations"][1]

@@ -17,6 +17,12 @@ def test_graph_run_and_recorded_views(tmp_path):
     assert produced["status"] == "CLEAN" and produced["integrity"] == "VERIFIED"
     assert {port["name"] for port in produced["ports"]} == {"oscillator", "clear", "data_i", "data_o"}
     paths = [Path(produced[key]) for key in ("ast", "index", "log")]
+    from flexsoc.tasks.design.rtl.graph.ast import read_ast
+    import json
+    assert paths[0].name == "ast.json.gz"
+    assert json.loads(paths[1].read_text())["schema"] == 2
+    assert read_ast(paths[0])["design"]["members"]
+    assert not paths[0].with_name("ast.json").exists()
     assert produced["boundary"] is not None
     graph = run / "design/rtl/interfaces/reg_iface/graph"
     observed = [*paths, *graph.glob("*.json"), graph / "slang.log"]

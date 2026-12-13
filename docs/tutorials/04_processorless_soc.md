@@ -651,20 +651,20 @@ fx graph --validate
 fx graph --summary
 fx graph --show --json --itf "$ITF"
 ls -lh "$VARIANT/graph/"
-wc -c "$VARIANT/graph/ast.json" "$VARIANT/graph/graph.json"
+wc -c "$VARIANT/graph/ast.json"* "$VARIANT/graph/graph.json"
 less "$VARIANT/graph/slang.log"
 ```
 
-Graph invokes Slang with the actual current filelist and selected top. The primary artifact is `graph/ast.json`, the full native elaborated AST with source metadata. `graph/graph.json` is the compact FlexSoC index of hierarchy, boundary ports, clock/reset events and structural associations. It is not a replacement for the AST. Inspect the index keys without printing the much larger AST:
+Graph invokes Slang with the actual current filelist and selected top. The primary artifact is `graph/ast.json.gz` (legacy: `graph/ast.json`), the full lossless native elaborated AST with source metadata. `graph/graph.json` is the compact FlexSoC index of hierarchy, boundary ports, clock/reset events and structural associations. It is not a replacement for the AST. Inspect the index keys without printing the much larger AST:
 
 ```bash
 python - <<'PY'
 import json, os
 from pathlib import Path
 root = Path(os.environ['RUN']) / 'design/rtl/interfaces' / os.environ['ITF'] / 'graph'
-for name in ('ast.json', 'graph.json'):
-    print(name, f'{(root / name).stat().st_size / 2**20:.2f} MiB')
 index = json.loads((root / 'graph.json').read_text())
+for name in (index.get('ast_file', 'ast.json'), 'graph.json'):
+    print(name, f'{(root / name).stat().st_size / 2**20:.2f} MiB')
 print('Index keys:', list(index))
 PY
 ```
@@ -783,7 +783,7 @@ Its `build(seed=1)` returns the actual scenario object. The initial incomplete `
 
 ### 14.1 UART: follow the transaction from serial bit to register and back
 
-Open `host_system.py`. `frame(byte)` returns start bit 0, eight LSB-first data bits and stop bit 1. At 100 MHz, `BIT_CYCLES = round(100_000_000 / 115_200) = 868`. `send()` drives the real `uart_rx_i` through `ctx.drive`; `receive()` waits for actual TX start bits and checks each observed bit near the middle of its nominal bit cell. The external peer is not the UART IP model; it is an independent bit-level test driver.
+Open `host_system.py`. `frame(byte)` returns start bit 0, eight LSB-first data bits and stop bit 1. At 100 MHz, `BIT_CYCLES = round(100_000_000 / 115_200) = 868`. `send()` drives the real `uart_rx_i` through `tb.drive`; `receive()` waits for actual TX start bits and checks each observed bit near the middle of its nominal bit cell. The external peer is not the UART IP model; it is an independent bit-level test driver.
 
 The `write()` helper sends `[0xA5, 1, byte_enable, address LE32, data LE32]` and verifies idle TX. The released bridge has no serial write ACK. `read()` sends `[0xA5, 0, 15, address LE32]` concurrently with reception of `[0x5A, 1, 0, error, expected data BE32]`. The response is checked as actual serialized bits. The sequence uses real pin checks rather than simulator internal state injection.
 
@@ -894,7 +894,7 @@ for key, count in sorted(counts.items()):
 PY
 ```
 
-For debugging, the source of the event format is the call to `ctx.tb.artifacts.event("axi_handshake", ...)` in `axi_memory.py`. The scenario counts completed B and final R responses, not every R data beat as a separate completed transaction. The per-channel event summary above is not a full AXI protocol scoreboard or a reconstruction of every W/R beat.
+For debugging, the source of the event format is the call to `tb.artifacts.event("axi_handshake", ...)` in `axi_memory.py`. The scenario counts completed B and final R responses, not every R data beat as a separate completed transaction. The per-channel event summary above is not a full AXI protocol scoreboard or a reconstruction of every W/R beat.
 
 ### Generate the standalone report
 
@@ -1124,7 +1124,7 @@ RUN/
         xbar/<protocol>_main_pkg.sv        # generated protocol types / rules
         xbar/xbar_main.sv                  # generated fabric
         flist/{rtl.f,rtl.f.json,slang.log}  # actual compiled closure
-        graph/{ast.json,graph.json,slang.log}
+        graph/{ast.json.gz,graph.json,slang.log}
         sdc/demo_soc.sdc                   # generated/editable constraints
         sdc/results/summary.json
   dv/

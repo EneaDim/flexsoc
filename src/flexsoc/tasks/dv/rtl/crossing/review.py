@@ -6,12 +6,12 @@ crossing which happens to have the same display ID.
 from datetime import datetime, timezone
 import fcntl
 import getpass
-import hashlib
 import json
 import os
 from pathlib import Path
 
 from flexsoc.tasks.core.evidence.store import EvidenceStore
+from .encoding import unpack_document, write_document
 
 DIMENSIONS = ("assessment", "obligations", "coverage")
 
@@ -53,35 +53,13 @@ def review_targets(details: dict) -> list[dict]:
     return targets
 
 
-def pack_ledger(events: list[dict]) -> dict:
-    """Store each distinct historical RTL trace once, without changing decisions."""
-    traces, indices, packed = [], {}, []
-    for event in events:
-        observations = []
-        for row in event["observations"]:
-            if "rtl_trace" not in row:
-                observations.append(dict(row))
-                continue
-            trace = row["rtl_trace"]
-            encoded = json.dumps(trace, sort_keys=True, separators=(",", ":")).encode()
-            digest = hashlib.sha256(encoded).digest()
-            index = indices.get(digest)
-            if index is None or traces[index] != trace:
-                index = len(traces)
-                indices[digest] = index
-                traces.append(trace)
-            observations.append({**{key: value for key, value in row.items() if key != "rtl_trace"},
-                                 "rtl_trace_index": index})
-        packed.append({**event, "observations": observations})
-    return {"schema": 2, "traces": traces, "events": packed}
-
-
 def unpack_ledger(ledger: dict) -> list[dict]:
-    """Read both historical inline traces and the lossless compact ledger."""
+    """Read historical inline/trace-table ledgers and the reference-encoded ledger."""
+    ledger = unpack_document(ledger)
     events = ledger["events"]
-    if not isinstance(events, list) or ledger["schema"] not in (1, 2):
+    if not isinstance(events, list) or ledger["schema"] not in (1, 2, 3):
         raise ValueError("unsupported review ledger")
-    if ledger["schema"] == 1:
+    if ledger["schema"] in (1, 3):
         return events
     traces = ledger["traces"]
     if not isinstance(traces, list) or not all(isinstance(trace, dict) for trace in traces):
@@ -221,7 +199,6 @@ def update_reviews(request, graph, stage: str, inspect) -> dict:
         summary_digest = review["snapshot"][result["summary"].relative_to(run).as_posix()]
         if review_snapshot(run, stage, result["summary"], summary_digest) != review["snapshot"]:
             raise ValueError("technical result changed during review")
-        evidence.write(path, (json.dumps(pack_ledger([*review["history"], event]),
-                                         separators=(",", ":"), sort_keys=True) + "\n").encode())
+        write_document(path, {"schema": 3, "events": [*review["history"], event]})
         EvidenceStore(run).publish("record", stage + "/reviews", {name: run / name for name in review["snapshot"]}, {path.relative_to(run).as_posix(): path})
         return inspect()

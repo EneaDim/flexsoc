@@ -11,6 +11,7 @@ from flexsoc.tasks.core.package.release import Release
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.design.rtl.flist.flist import FilelistRequest, FilelistTask
 from flexsoc.tasks.design.rtl.graph.graph import GraphRequest, GraphTask
+from flexsoc.tasks.design.rtl.graph.ast import read_ast
 from flexsoc.tasks.design.soc.composition import Composition
 from flexsoc.tasks.design.soc.imports import ReleaseResolver
 
@@ -42,7 +43,7 @@ def test_released_axi_lite_rtl_elaborates_with_aligned_vendor(tmp_path, ip):
     assert graph.status == "CLEAN"
     # Slang runs from ROOT, although the development workspace is outside it.
     # Resolve the actual emitted AST against the native source inventory.
-    ast = json.loads(graph.ast.read_text())
+    ast = read_ast(graph.ast)
     sources = json.loads(result.path.with_suffix(".f.json").read_text())
     relocated = {old: ("packages/" + Path(old).relative_to(tmp_path).as_posix()
                        if Path(old).is_relative_to(tmp_path) else

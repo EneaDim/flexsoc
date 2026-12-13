@@ -136,6 +136,9 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
             self.validate()
         elif req.action == "run":
             return self.simulate()
+        elif req.action == "export-c":
+            from .software import export_configuration
+            return export_configuration(self.verification)
         elif req.action == "clean":
             return self.clean()
         elif req.action == "report":

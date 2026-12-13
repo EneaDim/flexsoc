@@ -332,7 +332,7 @@ class TBTask(InternalTask[TBResult]):
             claimed.update(owned)
             bindings.append({"name": repr(name), "clock": repr(clock), "valid": repr(valid),
                              "ready": repr(ready), "fields": repr(fields),
-                             "output": item["direction"] == "output", "sink": ready is not None and item["direction"] == "output"})
+                             "direction": repr(item["direction"])})
         if any(period < 4 or period % 2 for period, _ in clock_map.values()):
             raise ValueError("TB clocks require even integer picosecond periods >= 4")
         driver_class = {"reg_iface": "RegIfaceDriver", "tlul": "TLULDriver", "axi_lite": "AXILiteDriver", "axi": None}[interface]

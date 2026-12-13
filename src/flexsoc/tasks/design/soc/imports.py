@@ -9,6 +9,7 @@ from pathlib import Path
 from flexsoc.tasks.core.package.release import Release
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.design.rtl.flist.paths import SourcePaths
+from flexsoc.tasks.design.rtl.graph.ast import RAW_AST, COMPRESSED_AST, ast_name, read_ast
 from flexsoc.tasks.design.soc.composition import Composition, Instance, HOST_PORTS, IDENTIFIER, safe_path
 from flexsoc.tasks.design.soc.interconnect.topology import Topology
 
@@ -261,7 +262,10 @@ class ReleaseResolver:
         variant = f"design/rtl/interfaces/{instance.interface}"
         flist = f"{variant}/flist/rtl.f"
         info = flist + ".json"
-        ast_path = f"{variant}/graph/ast.json"
+        ast_paths = {f"{variant}/graph/{name}" for name in (RAW_AST, COMPRESSED_AST)} & inventory.keys()
+        if len(ast_paths) != 1:
+            raise ValueError(f"{instance.ip}: package lacks a unique sealed AST")
+        ast_path = next(iter(ast_paths))
         graph_path = f"{variant}/graph/graph.json"
         required = {flist, info, ast_path, graph_path, f"{variant}/{instance.ip}.sv"}
         if not required <= inventory.keys():
@@ -279,7 +283,8 @@ class ReleaseResolver:
         graph = EvidenceStore.read_json(root / graph_path)
         if (closure.get("schema"), closure.get("interface"), closure.get("top"), closure.get("filelist_sha256")) != (1, instance.interface, instance.ip, inventory[flist]):
             raise ValueError(f"{instance.ip}: filelist identity or fingerprint mismatch")
-        if (graph.get("top"), graph.get("interface"), graph.get("ast_sha256")) != (instance.ip, instance.interface, inventory[ast_path]):
+        if (ast_name(graph) != Path(ast_path).name or
+                (graph.get("top"), graph.get("interface"), graph.get("ast_sha256")) != (instance.ip, instance.interface, inventory[ast_path])):
             raise ValueError(f"{instance.ip}: graph identity or fingerprint mismatch")
         if (graph.get("inputs", {}).get("sources") != closure.get("sources") or
                 graph.get("inputs", {}).get("includes") != closure.get("includes") or
@@ -333,7 +338,7 @@ class ReleaseResolver:
         for index, target in enumerate(targets):
             self.order.setdefault(target, set()).update(targets[index-1:index] if index else ())
         # The sealed Slang AST provides definitions and real port/parameter metadata.
-        ast = EvidenceStore.read_json(root / ast_path)
+        ast = read_ast(root / ast_path)
         members = ast["design"]["members"]
         top = next((node for node in members if node.get("kind") == "Instance" and node.get("name") == instance.ip), None)
         if top is None:

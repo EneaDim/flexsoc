@@ -472,10 +472,93 @@ port names. Model predictions and accepted scenario inputs are independent
 of the generated wrapper. Inspect the profile scenario factory, reset and
 configuration sequence, stimulus, expected transactions and timeout.
 
-Logical
-fields map to real pins and the generated CSR map; accepted transfers obey the
-configured handshake. Each scenario must perform real checks, not just wait
-for simulation completion.
+Logical fields map to real pins and the generated CSR map; accepted transfers
+obey the configured handshake. Each scenario must perform real checks, not
+just wait for simulation completion.
+
+### Read the testbench and a scenario
+
+Open the generated `<top>_tb.py` under the selected interface's `tb/cocotb/`
+folder. It binds clocks, resets, CSR masters and named functional streams.
+Each `add_stream` declaration retains a separate passive monitor.
+
+Open `dv/rtl/functional/scenarios/control_rw.py` next. The authored coroutine
+receives `Testbench` directly. Its register map is the module produced by
+`fx csr --py`, loaded by the runner before simulation:
+
+```python
+from flexsoc.tasks.dv.rtl.functional.tests import Testbench
+
+
+async def sequence(tb: Testbench) -> None:
+    CSR = tb.regmap.PRIMARY
+    await tb.drive("clk_i", phy_speed_i=2, phy_speed_valid_i=1)
+    for tx, rx in ((1, 0), (0, 1), (1, 1), (0, 0)):
+        control = CSR.CTRL(TX_ENABLE=tx, RX_ENABLE=rx)
+        status = CSR.STATUS(SPEED=2, SPEED_VALID=1, TX_ENABLED=tx,
+                            RX_ENABLED=rx, CFG_PENDING=0)
+        await tb.write(CSR.CTRL.path, control)
+        await tb.check(CSR.CTRL.path, control)
+        await tb.poll(CSR.STATUS.path, status, mask=CSR.STATUS.mask, timeout_cycles=1000)
+```
+
+The first check verifies storage; the poll verifies the effective acknowledged
+configuration in the two MAC domains. `CSR.STATUS(...)` only encodes the
+expected value, not a write to the read-only status register. The same test
+uses the selected native TL-UL, AXI-Lite or register-interface driver.
+
+Each GMII/MII packet case now declares its own configuration, stimulus,
+expected frames and functional sequence in its own file. `common.py` shares
+only packet encoding, link configuration and counter checks. The ordered
+static `csr_config` uses explicit raw register values so the plan can be
+inspected without a generated map; the real CONFIG accesses still resolve
+through that map. Most packet cases keep their independent RTL oracle;
+`gmii_pad_1000` explicitly replays the verified Model case at seed 1.
+
+### 🔄 Replay the checked Model packet
+
+The Model exports the original 42-byte stimulus, padded body, complete
+GMII frame and functional link configuration only after independent checks.
+It does not know the CSR map. The RTL scenario maps the functional intent
+to `PHY_MII_MODE`, `TX_ENABLE_PADDING`, `CTRL` and `IFG` and retains its
+hardware-specific polling and counter checks.
+
+For a workspace restored from an older L1 release, update the authored
+Model Test file explicitly (preserving local edits), then regenerate its
+Evidence and the L1 qualification before accepting RTL scenarios:
+
+```bash
+fx mtest --validate
+fx mtest --run
+fx trace --run --level L1
+fx qualify --run --level L1 --itf tlul
+```
+
+Inspect `dv/model/results/python/vectors/gmii_pad_1000-1.json`, then run
+`fx rtest --validate` and `fx rtest --run --test gmii_pad_1000 --seed 1 --itf tlul`.
+The consumer rejects missing, stale or altered Model Evidence. It never runs
+Model Tests implicitly or regenerates the expected packet.
+
+### 💻 Reuse the CSR configuration in embedded C
+
+After generating current C and Python CSR collateral and accepting the scenario:
+
+```bash
+fx rtest --export-c --test gmii_pad_1000 --seed 1
+```
+
+Open `dv/rtl/functional/software/ethernet_gmii_pad_1000_1_configure.c`.
+It contains the ordered `CTRL` and `IFG` writes and readback checks, using
+`ethernet_write32` and `ethernet_read32` from the generated CSR driver.
+The external PHY configuration, packet transfer and counters observed by the
+Python sequence remain outside the exported C function. Link the generated
+pair with the CSR driver in an authored firmware application; this export
+neither runs the firmware nor proves that the external PHY is configured.
+See the [C configuration contract](../reference/06_functional_verification.md#csr-configuration-c-export).
+
+For an existing workspace, `fx tb --setup` preserves authored testbench files.
+Do not overwrite local edits: migrate stream declarations explicitly if desired.
+Revalidate the edited scenario sources before simulation.
 
 First run one case:
 

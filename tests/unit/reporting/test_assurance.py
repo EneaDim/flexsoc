@@ -42,3 +42,25 @@ def test_assurance_readers_on_unrun_workspace(tmp_path):
     doc = formal_review(workspace, Path.cwd(), "tlul")
     assert doc["states"]["status"] == "NOT_RUN"
     assert before == {p.relative_to(workspace): p.read_bytes() for p in workspace.rglob('*') if p.is_file()}
+
+
+def test_crossing_report_preserves_shared_trace_references(tmp_path):
+    """The offline report never embeds an expanded copy for every review row."""
+    import json
+    from flexsoc.reporting.core import write_report
+    from flexsoc.tasks.dv.rtl.crossing.encoding import unpack_document
+
+    trace = {"kind": "ASSOCIATED_LOCATIONS", "locations": [
+        {"file": "real.sv", "line": i + 1, "signal": f"top.q{i}", "role": "register_assignment"}
+        for i in range(500)]}
+    findings = [{"finding_id": f"RDC-015-F{i:03}", "rtl_trace": trace} for i in range(100)]
+    data = {"status": "REVIEW", "integrity": "VERIFIED",
+            "details": {"checks": [{"id": "RDC-015", "findings": findings}]},
+            "review": {"targets": [{"rtl_trace": trace} for _ in findings]}}
+    document = crossing_document("rdc", data)
+    assert len(document["result"]["references"]["traces"]) == 1
+    assert any(s["kind"] == "crossing-traces" for s in document["sections"])
+    folder = tmp_path / "view"
+    write_report(folder, document)
+    assert (folder / "index.html").stat().st_size < 500_000
+    assert unpack_document(json.loads((folder / "report.json").read_text())["result"]) == data

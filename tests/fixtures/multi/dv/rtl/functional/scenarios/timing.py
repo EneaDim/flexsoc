@@ -1,19 +1,13 @@
 """Program local CSR banks and predict accepted complex sample transactions."""
-from pathlib import Path
-import sys
+from flexsoc.tasks.dv.rtl.functional.tests import Register, Testbench
 
-from flexsoc.tasks.dv.rtl.functional.tests import Register
-
-_RUN = Path(__file__).resolve().parents[4]
-for _path in (_RUN / 'design/model', _RUN / 'design/rtl/csr/py'):
-    if str(_path) not in sys.path:
-        sys.path.insert(0, str(_path))
 from demo_model import FixedTiming, TimingConfig
 import demo_regmap
 
 ADC, DSP = demo_regmap.domain('adc'), demo_regmap.domain('dsp')
 
 
+# 1. Map functional intent to separate DSP and ADC CSR banks.
 def configuration(cfg, loopback, *, start_dsp=True):
     """Program each domain using generated register addresses and field masks."""
     pairs = [(DSP.RECOVERY_CTRL, DSP.RECOVERY_CTRL(EN=int(cfg.enable))),
@@ -31,6 +25,7 @@ def configuration(cfg, loopback, *, start_dsp=True):
                   Register('poll', ADC.STATUS.path, 1, mask=7))
 
 
+# 2. Convert signed I/Q values and predict the independent output stream.
 def encode(pair):
     """Translate signed integer model values into hardware bit patterns."""
     return {'i': int(pair[0]) & 0xffff, 'q': int(pair[1]) & 0xffff}
@@ -47,31 +42,32 @@ def predict(samples, cfg, factor=2):
     return model, vectors, expected
 
 
-async def program(ctx, cfg, loopback, *, start_dsp=True):
+# 3. Apply the ordered two-bank configuration through the real transport.
+async def program(tb: Testbench, cfg, loopback, *, start_dsp=True):
     """Program two actual local banks after a coordinated reset."""
     for op in configuration(cfg, loopback, start_dsp=start_dsp):
-        domain, _, register = op.name.rpartition('.')
         if op.kind == 'write':
-            await ctx.write(domain, register, op.value)
+            await tb.write(op.name, op.value)
         elif op.kind == 'expect':
-            await ctx.check(domain, register, op.value)
+            await tb.check(op.name, op.value)
         else:
-            await ctx.poll(domain, register, op.value, mask=op.mask)
+            await tb.poll(op.name, op.value, mask=op.mask, timeout_cycles=op.timeout_cycles)
 
 
-async def check_snapshot(ctx, model, count, loopback):
+# 4. Check FIFO drainage, local status and the coherent DSP snapshot.
+async def check_snapshot(tb: Testbench, model, count, loopback):
     """Drain complete gearbox words, then compare local-bank snapshots."""
-    await ctx.poll(ADC.name, 'TX_SAMPLE_COUNT' if loopback else 'ADC_SAMPLE_COUNT', count, timeout_cycles=300)
-    await ctx.poll(ADC.name, 'DSP_FIFO_DEPTH', 0, timeout_cycles=300)
-    await ctx.check(ADC.name, 'DROPPED_SAMPLES', 0)
-    await ctx.check(ADC.name, 'STATUS', 1)
-    await ctx.check(DSP.name, 'STATUS', 1)
+    await tb.poll(ADC.TX_SAMPLE_COUNT.path if loopback else ADC.ADC_SAMPLE_COUNT.path, count, timeout_cycles=300)
+    await tb.poll(ADC.DSP_FIFO_DEPTH.path, 0, timeout_cycles=300)
+    await tb.check(ADC.DROPPED_SAMPLES.path, 0)
+    await tb.check(ADC.STATUS.path, 1)
+    await tb.check(DSP.STATUS.path, 1)
     # The first snapshot read must succeed immediately after the command write.
     # Do not insert a delay or poll that would hide a stale first read.
-    await ctx.write(DSP.name, 'COMMAND', DSP.COMMAND(SNAPSHOT=1))
-    await ctx.check(DSP.name, 'SYMBOL_COUNT', model.symbols)
-    await ctx.check(DSP.name, 'TED_ERROR_LO', model.error & 0xffffffff)
-    await ctx.check(DSP.name, 'TED_ERROR_HI', (model.error >> 32) & 0xffffffff)
-    await ctx.check(DSP.name, 'PHASE_EST', model.position & 0xfffff)
-    await ctx.check(DSP.name, 'FREQ_EST', model.integral & 0xffffffff)
-    await ctx.check(DSP.name, 'STATUS', 1, mask=7)
+    await tb.write(DSP.COMMAND.path, DSP.COMMAND(SNAPSHOT=1))
+    await tb.check(DSP.SYMBOL_COUNT.path, model.symbols)
+    await tb.check(DSP.TED_ERROR_LO.path, model.error & 0xffffffff)
+    await tb.check(DSP.TED_ERROR_HI.path, (model.error >> 32) & 0xffffffff)
+    await tb.check(DSP.PHASE_EST.path, model.position & 0xfffff)
+    await tb.check(DSP.FREQ_EST.path, model.integral & 0xffffffff)
+    await tb.check(DSP.STATUS.path, 1, mask=7)

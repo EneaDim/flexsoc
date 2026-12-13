@@ -8,10 +8,10 @@ module <<: top :>>_tb<<% for statement in imports %>>
     <<: parameters | indent(4) :>>
 )<<% endif %>> ();
 
-    // 1. Clock and reset signals
+    // 1. Clock and reset signals (driven or observed by the Python testbench)
 <<: clock_decls :>>
 
-    // 2. CSR interface signals
+    // 2. CSR interface signals: flat simulator handles and native packed structs
 <<% if interface == "reg_iface" %>>
 <<% for window in windows %>>    // Bank: <<: window.name :>>
     <<: window.request_type if window.package else default_package ~ "::" ~ window.request_type :>> <<: window.request :>>;
@@ -67,7 +67,7 @@ module <<: top :>>_tb<<% for statement in imports %>>
     // Other ports
 <<: other_decls :>>
 <<% endif %>>
-    // 5. CSR protocol binding
+    // 5. CSR protocol binding: connect the flat BFM signals to each native window
 <<% if interface == "reg_iface" %>>
 <<% for window in windows %>>    // Bank: <<: window.name :>>
     assign <<: window.request :>> = '{
@@ -116,7 +116,7 @@ module <<: top :>>_tb<<% for statement in imports %>>
 
 <<% endfor %>><<% endif %>>
 
-    // 6. DUT instantiation
+    // 6. DUT instantiation: parameters and explicit physical port connections
     <<: top :>><<% if parameter_names %>> #(
 <<% for name in parameter_names %>>        .<<: name :>>(<<: name :>>)<<% if not loop.last %>>,<<% endif %>>
 <<% endfor %>>    )<<% endif %>> u_dut (
@@ -133,6 +133,7 @@ module <<: top :>>_tb<<% for statement in imports %>>
         end
     end
 
+    // Optional gate-level timing annotation; not used by ordinary RTL simulation.
     `ifdef FLEXSOC_ENABLE_SDF
         string sdf_path;
         initial begin

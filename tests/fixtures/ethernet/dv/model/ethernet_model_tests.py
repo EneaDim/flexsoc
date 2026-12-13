@@ -1,9 +1,13 @@
 """Functional Ethernet tests, using independent expected packet outcomes."""
 
 import binascii
+import os
 import random
+from pathlib import Path
 
 import pytest
+
+from flexsoc.tasks.dv.vectors import write_vectors
 
 from ethernet_model import (
     PREAMBLE,
@@ -249,6 +253,7 @@ def test_gmii_min_1000():
 
 def test_gmii_pad_1000():
     """Check independently authored Ethernet behavior for gmii_pad_1000."""
+    # 1. Functional intent only: the Model does not know the CSR transport.
     scenario = GMII_PAD_1000
     model = ReferenceModel()
     model.configure(tx_enabled=True, rx_enabled=True,
@@ -265,6 +270,39 @@ def test_gmii_pad_1000():
     assert received.bad_fcs == scenario.bad_fcs
     assert received.phy_error == scenario.phy_error
     assert received.bad_frame == (scenario.bad_fcs or scenario.phy_error)
+
+    # 2. Independent known-answer checks.
+    # Check every wire octet against an independent CRC implementation before
+    # exporting. The Model describes logical packets, not CSR addresses or clocks.
+    expected_wire = PREAMBLE + expected_body + binascii.crc32(expected_body).to_bytes(4, "little")
+    assert frame.wire == expected_wire
+    assert received.valid_fcs and not received.bad_frame
+    # 3. Export the already checked workload, never a new expected result.
+    artifacts = os.environ.get("FLEXSOC_MODEL_ARTIFACTS")
+    if artifacts:
+        packet_fields = {"data": {"width": 8, "signed": False},
+                         "last": {"width": 1, "signed": False},
+                         "error": {"width": 1, "signed": False}}
+        wire_fields = {"data": {"width": 8, "signed": False},
+                       "error": {"width": 1, "signed": False}}
+
+        def packet_records(body):
+            return [{"data": byte, "last": int(index == len(body) - 1), "error": 0}
+                    for index, byte in enumerate(body)]
+
+        def wire_records(frame_bytes):
+            return [{"data": byte, "error": 0} for byte in frame_bytes]
+
+        write_vectors(Path(artifacts), {
+            "schema": 1, "case": scenario.name, "seed": 1,
+            "configuration": {"speed": scenario.speed_mbps, "length": len(scenario.body),
+                              "padding": scenario.padding, "ifg": scenario.ifg,
+                              "bad_fcs": scenario.bad_fcs, "phy_error": scenario.phy_error},
+            "inputs": {"packet_tx": {"fields": packet_fields, "records": packet_records(scenario.body)},
+                       "wire_rx": {"fields": wire_fields, "records": wire_records(expected_wire)}},
+            "expected": {"wire_tx": {"fields": wire_fields, "records": wire_records(expected_wire)},
+                         "packet_rx": {"fields": packet_fields, "records": packet_records(expected_body)}},
+        })
 
 
 def test_mii_100():

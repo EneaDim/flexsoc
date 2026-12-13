@@ -1,6 +1,6 @@
 """Authored functional scenario for <<: top :>>."""
 # 1. Imports and scenario identity.
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario
+from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
 
 NAME = "functional"
 SEED = 1
@@ -12,34 +12,13 @@ SEED = 1
 # Clock/reset: <<: soc.clock :>> / <<: soc.reset :>>
 # Masters: <<: soc.hosts | join(', ') :>>
 <<% for endpoint, window in soc.windows.items() %>># Endpoint <<: endpoint :>>: base <<: '0x%x' | format(window[0]) :>>, size <<: window[1] :>> bytes
-<<% endfor %>><<% endif %>># 2. Configuration: set authored parameters and model options here.
-RTL_PARAMETERS = {}
-MODEL_CONFIG = {}
-
-
-# 3. Initialization and transactions.
-def csr_configuration(model_config):
-    """Define ordered CSR configuration, if applicable."""
-    return ()
-
-
-def inputs(model_config):
-    """Define functional transactions."""
-    raise NotImplementedError("Define input transactions")
-
-
-# 4. Independent expected results.
-def expected(model_config, vectors):
-    """Define independent expected results."""
-    raise NotImplementedError("Define expected results")
-
-
-# 5. Real RTL sequence: bind drivers, reset, drive transactions, check responses.
-async def sequence(ctx):
-    """Execute the functional sequence."""
+<<% endfor %>><<% endif %>># 2. Functional sequence: interact with the real DUT through Testbench.
+# The runner supplies tb after reset and ordered CSR configuration.
+async def sequence(tb: Testbench) -> None:
+    """Drive stimulus and check actual results."""
 <<% if soc is defined and soc and soc.protocol == "axi" %>>    # Bind the actual configured flat AXI ports, not a Python fabric model.
     # from cocotbext.axi import AxiBus, AxiMaster, AxiLiteBus, AxiLiteRam
-    # dut = ctx.tb.dut
+    # dut = tb.dut
 <<% for name in soc.external_hosts %>>    # <<: name :>> = AxiMaster(AxiBus.from_prefix(dut, "<<: name :>>"),
     #                   dut.<<: soc.clock :>>, dut.<<: soc.reset :>>, reset_active_level=False)
 <<% endfor %>><<% for name in soc.lite_devices %>>    # <<: name :>> = AxiLiteRam(AxiLiteBus.from_prefix(dut, "<<: name :>>"),
@@ -48,11 +27,18 @@ async def sequence(ctx):
 <<% endif %>>    raise NotImplementedError("Define functional sequence")
 
 
-# 6. Framework entry point; retain the Scenario contract.
-def build(seed=SEED):
-    """Compose the authored scenario."""
-    vectors = inputs(MODEL_CONFIG)
-    return Scenario(NAME, sequence=sequence, rtl_parameters=RTL_PARAMETERS,
-                    model_config=MODEL_CONFIG,
-                    csr_config=csr_configuration(MODEL_CONFIG), inputs=vectors,
-                    expected=expected(MODEL_CONFIG, vectors), seed=seed)
+# 3. Authored configuration, stimulus and independent expected results.
+def build(seed: int = SEED) -> Scenario:
+    """Define the experiment; no simulator access during validation."""
+    # Keep model_config algorithmic; map hardware parameters and ordered CSR
+    # accesses here, not in the reference Model. A replay may load a verified
+    # vector artifact instead of constructing a new independent oracle.
+    # Use {} for an intentionally empty input/expected mapping. Every output
+    # needs an expectation or an explicit ignore policy; do not omit checks.
+    inputs = None
+    expected = None
+    if inputs is None or expected is None:
+        raise NotImplementedError("Define input transactions and independent expected results")
+    return Scenario(NAME, sequence=sequence, seed=seed,
+                    model_config={}, rtl_parameters={}, csr_config=(),
+                    inputs=inputs, expected=expected)

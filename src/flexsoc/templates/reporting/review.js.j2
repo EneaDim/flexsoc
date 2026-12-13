@@ -17,9 +17,23 @@ function relationView(section,root){
 }
 function linkView(section,root){const cards=el('div',undefined,'stage-links');for(const item of section.entries){const card=el('article',undefined,'stage-link');const safe=/^[a-z_]+(?:\/[A-Za-z_][A-Za-z0-9_]*)?\/index\.html$/.test(item.path);const heading=el(safe?'a':'strong',item.title);if(safe)heading.href=item.path;card.append(heading);if(item.workload)card.append(el('div',item.workload,'muted'));const states=el('div',undefined,'stage-tags');for(const key of ['status','technical_status','freshness','integrity','acceptance','qualification'])if(item[key]!==undefined)states.append(el('span',label(key)+': '+display(item[key]),tone(item[key])));card.append(states);cards.append(card)}root.append(cards)}
 function branch(key,value){if(value===null||typeof value!=='object')return el('div',`${key}: ${display(value)}`,'leaf');const n=el('details'),entries=Object.entries(value),s=el('summary',`${key} (${entries.length})`);n.append(s);let loaded=false;n.ontoggle=()=>{if(n.open&&!loaded){loaded=true;let offset=0;const more=el('button','Show more');function add(){const batch=entries.slice(offset,offset+100);for(const [k,v] of batch)n.insertBefore(branch(k,v),more);offset+=batch.length;more.hidden=offset>=entries.length}more.onclick=add;n.append(more);add()}};return n}
+// Resolve only the selected shared crossing trace. Do not inflate every finding.
+function crossingTraceView(root){
+  const refs=d.result.references, selector=el('input');
+  selector.type='number';selector.min='0';selector.max=String(refs.traces.length-1);selector.value='0';selector.setAttribute('aria-label','RTL trace index');
+  const controls=el('div',undefined,'controls'),open=el('button','Inspect trace'),body=el('div');controls.append(selector,open);root.append(controls,body);
+  function draw(){
+    const index=Number(selector.value);
+    if(selector.value===''||!Number.isInteger(index)||index<0||index>=refs.traces.length){body.replaceChildren(el('p','Select a valid recorded trace index.','muted'));return}
+    const trace={...refs.traces[index]};
+    if(trace.locations!==undefined){const locations=[];for(const run of refs.location_sets[trace.locations]){if(Array.isArray(run)){for(let i=run[0];i<=run[1];i++)locations.push(refs.locations[i])}else locations.push(refs.locations[run])}trace.locations=locations}
+    body.replaceChildren(branch('RTL trace '+index,trace));
+  }
+  open.onclick=draw;draw();
+}
 <<% include "reporting/theme.js.j2" %>>
 bindReviewTheme($('theme'));$('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='flexsoc-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 $('title').textContent=d.title;document.title='FlexSoC · '+d.title;$('snapshot').textContent='Snapshot '+d.snapshot;$('context').textContent=d.stage+' / '+Object.entries(d.context).map(([k,v])=>`${label(k)}: ${display(v)}`).join(' · ');
 for(const [k,v] of Object.entries(d.states)){const n=el('div',undefined,'state');n.append(el('div',label(k),'eyebrow'),el('strong',display(v),tone(v)));$('states').append(n)}
 for(const line of d.limitations)$('limitations').append(el('p',line,'notice'));
-for(const [i,s] of [...d.sections,{kind:'tree',title:'Recorded result / provenance',value:d.result}].entries()){const p=el('section',undefined,'panel');p.id='section-'+i;const a=el('a',s.title);a.href='#'+p.id;$('nav').append(a);p.append(el('h2',s.title));if(s.note)p.append(el('p',s.note,'muted'));if(s.kind==='table')tableView(s,p);else if(s.kind==='relations')relationView(s,p);else if(s.kind==='links')linkView(s,p);else if(s.kind==='tree')p.append(branch('Expand recorded data',s.value));$('sections').append(p)}
+for(const [i,s] of [...d.sections,{kind:'tree',title:'Recorded result / provenance',value:d.result}].entries()){const p=el('section',undefined,'panel');p.id='section-'+i;const a=el('a',s.title);a.href='#'+p.id;$('nav').append(a);p.append(el('h2',s.title));if(s.note)p.append(el('p',s.note,'muted'));if(s.kind==='table')tableView(s,p);else if(s.kind==='relations')relationView(s,p);else if(s.kind==='links')linkView(s,p);else if(s.kind==='tree')p.append(branch('Expand recorded data',s.value));else if(s.kind==='crossing-traces')crossingTraceView(p);$('sections').append(p)}

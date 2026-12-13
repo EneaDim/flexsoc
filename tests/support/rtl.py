@@ -30,3 +30,14 @@ def author_clocked_top(cli: CLIClient, run: Path) -> None:
         if (!clear) data_o <= 1'b0; else data_o <= data_i;
 endmodule
 """)
+
+
+def author_ethernet_replay(run: Path) -> Path:
+    """Prepare authored Ethernet cases using the real Python Model producer."""
+    from scripts.run_ip_flow import seed_fixture
+    from flexsoc.tasks.dv.model.tests import ModelTestsRequest, ModelTestsTask
+
+    seed_fixture(run, "ethernet", "spec", "design/model", "dv/model", "dv/rtl/functional")
+    result = ModelTestsTask(ModelTestsRequest("run", run)).run()
+    assert result.status == "PASS", result
+    return run / "dv/rtl/functional/scenarios"

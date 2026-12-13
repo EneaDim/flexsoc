@@ -5,6 +5,7 @@ import json
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.dv.rtl.crossing.structural import load_design
+from flexsoc.tasks.design.rtl.graph.ast import read_ast
 from flexsoc.tasks.dv.rtl.crossing.records import CrossingRecord
 from flexsoc.tasks.dv.rtl.crossing.review import update_reviews
 from .checks import RULES, parse_static_intent, run_checks
@@ -115,7 +116,7 @@ class CdcTask(InternalTask[CdcResult]):
         inputs = record.inputs()
         snapshot = EvidenceStore(graph.run_dir).fingerprint(inputs)
         config = json.loads(graph.flist.settings.read_text(encoding="utf-8"))
-        design = load_design(json.loads(graph.ast.read_text(encoding="utf-8")), graph.top, config)
+        design = load_design(read_ast(state.ast), graph.top, config, consume_ast=True)
         intent_path = graph.run_dir / "dv/rtl/cdc" / self.request.interface / "intent.tcl"
         intent = (parse_static_intent(intent_path.read_text(encoding="utf-8"), graph.top)
                   if intent_path in inputs.values() else None)

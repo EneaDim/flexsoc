@@ -1,6 +1,5 @@
 """Construct canonical crossing findings and source provenance."""
 from collections import Counter, defaultdict
-import json
 from .design import Design, Register, SourceLocation
 
 def event_logic_findings(design: Design, config: dict, *, reset: bool = False) -> list[dict]:
@@ -126,6 +125,54 @@ def add_source_trace(design: Design, result: dict, scope: str, crossings: list[t
                                      "CLOCK_TIMING_INTENT" if protection == "TIMED_PATH" else
                                      "RESET_COMPATIBILITY" if protection in {"RESET_MISMATCH", "RESET_UNRESOLVED"} else
                                      "PROTOCOL_OBLIGATION")
+    # Compute each receiving cone once, keeping the same first witnesses.
+    receivers = defaultdict(set)
+    for _, source, destination in primary.values():
+        receivers[destination].add(source)
+    witnesses = {(source, destination): path
+                 for destination, sources in receivers.items()
+                 for source, path in design.dependency_paths(sources, destination).items()}
+    consumers = {}
+    inventory_references = {}
+    # Reuse coordinates and per-signal source inventories during this analysis.
+    # These are read-only facts from the completed Design, not persistent caches.
+    location_cache = {}
+    signal_locations = {}
+    sort_keys = {}
+    event_references = {}
+
+    def add_locations(ident):
+        if ident not in signal_locations:
+            reg = design.registers.get(ident)
+            name = reg.name if reg else design.names.get(ident, design.inputs.get(ident, ident))
+            locations = design.source_locations.get(ident, set())
+            if not locations and reg and reg.file and reg.line > 0:
+                locations = {SourceLocation(reg.file, reg.line, None, None, None, "process_start")}
+            entries = {}
+            for loc in locations:
+                key = (name, loc)
+                if key not in location_cache:
+                    ref = loc.as_dict(name)
+                    location_cache[key] = ref
+                    sort_keys[id(ref)] = (ref["file"], ref["line"], ref["signal"], ref["role"],
+                                          ref["end_line"] or 0, ref["column"] or 0, ref["end_column"] or 0)
+                entries[key] = location_cache[key]
+            signal_locations[ident] = (name, entries)
+        return signal_locations[ident]
+
+    def events_for(ident):
+        if ident not in event_references:
+            reg = design.registers.get(ident)
+            events = set()
+            if reg:
+                for event in (reg.clock, reg.reset, reg.synchronous_reset):
+                    if event:
+                        events.add(event)
+                        root, _, _ = design.event_root(event)
+                        if root:
+                            events.add(root)
+            event_references[ident] = events
+        return event_references[ident]
     for check in result["checks"]:
         if check["status"] == "REVIEW":
             check["review_reason"] = ("COVERAGE_ONLY" if not check["findings"] else
@@ -145,8 +192,16 @@ def add_source_trace(design: Design, result: dict, scope: str, crossings: list[t
                                    and (design.registers[key].file, design.registers[key].line) == (value["file"], value["line"])}
                         referenced.update(matched or candidates)
                     else:
-                        pending.extend(v for k, v in value.items()
-                                       if k not in {"finding_id", "message", "obligation", "assessment_reason", "assessment_obligation", "file"})
+                        for key, entry in value.items():
+                            if key in {"finding_id", "message", "obligation", "assessment_reason", "assessment_obligation", "file"}:
+                                continue
+                            if key in {"control_registers", "control_inputs"} and isinstance(entry, list):
+                                # RDC isolation findings share receiving control inventories.
+                                if id(entry) not in inventory_references:
+                                    inventory_references[id(entry)] = {ident for name in entry for ident in names.get(name, ())}
+                                referenced.update(inventory_references[id(entry)])
+                            else:
+                                pending.append(entry)
                 elif isinstance(value, (tuple, list)):
                     pending.extend(value)
                 elif isinstance(value, str):
@@ -184,41 +239,33 @@ def add_source_trace(design: Design, result: dict, scope: str, crossings: list[t
             protection_paths = []
             if item.get("crossing_id"):
                 _, source, destination = primary[item["crossing_id"]]
-                path = design.dependency_path(source, destination)
+                path = witnesses[source, destination]
                 referenced.update(path)
                 referenced.update((source, destination))
                 # Include observed direct receiving stages as protection evidence.
                 if scope == "cdc" and item.get("protection") in {"DIRECT_CHAIN", "RESET_MISMATCH", "RESET_UNRESOLVED", "FIFO_POINTER_CANDIDATE", "FIFO_POINTER_CHAIN", "PRELOGIC_CHAIN"}:
-                    for consumer in sorted(design.consumers(destination), key=lambda key: design.registers[key].name):
+                    if destination not in consumers:
+                        consumers[destination] = sorted(design.consumers(destination), key=lambda key: design.registers[key].name)
+                    for consumer in consumers[destination]:
                         if design.trace_alias(design.registers[consumer].direct_data) == (destination, False):
                             referenced.add(consumer)
-                            witness = design.dependency_path(destination, consumer)
+                            pair = (destination, consumer)
+                            if pair not in witnesses:
+                                witnesses[pair] = design.dependency_path(*pair)
+                            witness = witnesses[pair]
                             referenced.update(witness)
                             if witness:
                                 protection_paths.append(witness)
-            # Events have their own drivers, port declarations and binding sites.
+            # Include event drivers and the exact same source coordinates.
             for ident in tuple(referenced):
-                reg = design.registers.get(ident)
-                if reg:
-                    for event in (reg.clock, reg.reset, reg.synchronous_reset):
-                        if event:
-                            referenced.add(event)
-                            root, _, _ = design.event_root(event)
-                            if root:
-                                referenced.add(root)
-            refs, missing = [], set()
+                referenced.update(events_for(ident))
+            unique, missing = {}, set()
             for ident in sorted(referenced, key=lambda key: (design.names.get(key, ""), key)):
-                reg = design.registers.get(ident)
-                name = reg.name if reg else design.names.get(ident, design.inputs.get(ident, ident))
-                locations = design.source_locations.get(ident, set())
-                if not locations and reg and reg.file and reg.line > 0:
-                    locations = {SourceLocation(reg.file, reg.line, None, None, None, "process_start")}
-                if not locations:
+                name, entries = add_locations(ident)
+                if not entries:
                     missing.add(name)
-                refs.extend(loc.as_dict(name) for loc in locations)
-            # Deduplicate identical positions and preserve hierarchy when primitives repeat.
-            unique = {json.dumps(ref, sort_keys=True): ref for ref in refs}
-            refs = sorted(unique.values(), key=lambda ref: (ref["file"], ref["line"], ref["signal"], ref["role"], ref["end_line"] or 0, ref["column"] or 0, ref["end_column"] or 0))
+                unique.update(entries)
+            refs = sorted(unique.values(), key=lambda ref: sort_keys[id(ref)])
             item["rtl_trace"] = {"kind": "OBSERVED_DEPENDENCY_WITNESS" if path else "ASSOCIATED_LOCATIONS" if refs else "UNAVAILABLE",
                                  "path": [design.registers[key].name if key in design.registers else design.names.get(key, design.inputs.get(key, key)) for key in path],
                                  "protection_paths": [[design.registers[key].name if key in design.registers else design.names.get(key, design.inputs.get(key, key)) for key in chain] for chain in protection_paths],

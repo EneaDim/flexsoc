@@ -233,7 +233,7 @@ change warnings globally just to obtain green summaries.
 
 ## 🔀 4. Shared CDC/RDC structural extraction
 
-The reader consumes raw Slang `ast.json`, compact `graph.json`, `rtl.f`, its
+The reader consumes lossless Slang `ast.json.gz` (or historical `ast.json`), compact `graph.json`, `rtl.f`, its
 manifest and `.fx/settings.json`. The producer verifies the snapshot
 again before publication. CDC also consumes its optional authored intent
 file; changing it does not invalidate RDC. Each scope has independent
@@ -511,6 +511,33 @@ retains all findings, coverage limits and source coordinates; the text report
 is a compact index. Read technical status, freshness and integrity together.
 A recorded FAIL may be CLEAN/VERIFIED; the integrity of evidence does not
 make its technical conclusion positive.
+
+### Shared references in large reports
+
+The on-disk summary, `--json` output and offline review use the lossless
+`flexsoc.crossing.references.v1` encoding when shared data is present.
+Coordinates, ordered location sets, complete traces and control inventories
+are stored once in `references`; finding and review rows refer to their
+entries by index. Location sets may contain inclusive consecutive index
+ranges. The technical rule schema and all observations remain unchanged.
+The Python Result API retains the decoded structure; a JSON consumer can use:
+
+```python
+import json
+from flexsoc.tasks.dv.rtl.crossing.encoding import unpack_document
+
+with open("summary.json", encoding="utf-8") as stream:
+    details = unpack_document(json.load(stream))
+```
+
+For CLI JSON, decode the complete result before accessing `details` or
+`review`. For an offline `report.json`, decode its `result` object. The HTML
+trace explorer resolves an individual trace on demand. Older inline summaries
+and review ledger versions 1 and 2 remain readable without migration; new
+ledger writes use version 3. No stored decisions are changed by inspection.
+Re-running an analysis creates a new sealed snapshot, so prior decisions
+remain historical if its digest changes. Use `--debug FINDING_ID` for full
+source detail rather than expanding every trace in a large design.
 
 | Dimension | Meaning |
 | --- | --- |

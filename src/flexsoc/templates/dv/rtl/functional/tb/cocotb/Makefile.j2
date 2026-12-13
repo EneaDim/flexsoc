@@ -1,4 +1,5 @@
-# Auto-generated Makefile
+# FlexSoC generated Cocotb build.
+# 1. Simulator and generated testbench entry point.
 SIM               ?= verilator
 TOPLEVEL_LANG     ?= verilog
 
@@ -10,6 +11,7 @@ ifneq ($(filter clean veryclean distclean,$(MAKECMDGOALS)),)
   SIM := icarus
 endif
 
+# 2. Select RTL sources or the explicit gate-level netlist.
 ifeq ($(GATES),yes)
   SIM := icarus
   SIM_BUILD ?= sim_build/gls
@@ -37,6 +39,7 @@ else
   COMPILE_ARGS += -Wno-UNOPTFLAT
 endif
 
+# 3. RTL compilation inputs: use the accepted filelist.
 # RTest supplies the verified native filelist for the selected workspace.
 # Do not silently use paths from the original generation directory.
 ifeq ($(filter clean veryclean distclean,$(MAKECMDGOALS)),)
@@ -47,6 +50,7 @@ ifeq ($(filter clean veryclean distclean,$(MAKECMDGOALS)),)
     COMPILE_ARGS += -f $(FLEXSOC_FILELIST)
   endif
 endif
+# 4. Scenario identity, result paths and waveforms.
 export COCOTB_RESULTS_FILE ?= $(abspath results.xml)
 TEST_NAME ?= smoke
 SEED ?= 1
@@ -62,6 +66,7 @@ ifeq ($(GATES),yes)
   COCOTB_PLUSARGS += +dumpfile_path=$(WAVE_FILE)
 endif
 
+# 5. Native coverage: separate HDL instrumentation from Cocotb settings.
 override COVERAGE :=
 unexport COVERAGE
 
@@ -74,6 +79,7 @@ ifeq ($(SIM),verilator)
   endif
 endif
 
+# 6. Pass the authored scenario and CSR metadata to the Python runtime.
 export TEST_NAME
 export FLEXSOC_SEED := $(SEED)
 export FLEXSOC_ARTIFACTS ?= $(abspath $(dir $(COCOTB_RESULTS_FILE)))
@@ -84,6 +90,7 @@ export PYTHONPATH := $(PWD):$(PYTHONPATH)
 FLEXSOC_TB_SOURCE ?= $(abspath <<: top :>>_tb.sv)
 VERILOG_SOURCES += $(FLEXSOC_TB_SOURCE)
 
+# 7. Delegate the actual simulator invocation to installed Cocotb.
 COCOTB_MAKEFILES := $(shell cocotb-config --makefiles 2>/dev/null)
 ifeq ($(strip $(COCOTB_MAKEFILES)),)
   $(error cocotb is not installed in this environment; run: uv sync)

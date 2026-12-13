@@ -1,12 +1,13 @@
 """Verify concurrent events and reset from an active state against the model."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario
+from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
 from fsm_ip_model import inputs, outputs, step
 
 
-async def sequence(ctx):
+# Live DUT sequence: bind the actual hardware and execute the authored checks.
+async def sequence(tb: Testbench) -> None:
     """Check the independent priority sequence, then reset from WAIT_CMD."""
     state = "RESET"
-    await ctx.check_signals("clk_i", **outputs(state))
+    await tb.check_signals("clk_i", **outputs(state))
     for active, destination in (
         (("reset_done_i",), "IDLE"),
         (("cmd_pending_i", "sleep_req_i"), "WAIT_CMD"),
@@ -23,14 +24,15 @@ async def sequence(ctx):
         vector = inputs(*active)
         state = step(state, vector)
         assert state == destination
-        await ctx.drive("clk_i", **vector)
-        await ctx.check_signals("clk_i", **outputs(destination))
-    await ctx.drive("clk_i", **inputs())
-    await ctx.check_signals("clk_i", **outputs("WAIT_CMD"))
-    await ctx.reset("rst_ni")
-    await ctx.check_signals("clk_i", **outputs("RESET"))
+        await tb.drive("clk_i", **vector)
+        await tb.check_signals("clk_i", **outputs(destination))
+    await tb.drive("clk_i", **inputs())
+    await tb.check_signals("clk_i", **outputs("WAIT_CMD"))
+    await tb.reset("rst_ni")
+    await tb.check_signals("clk_i", **outputs("RESET"))
 
 
+# Scenario contract: construct the plan without starting a simulator.
 def build(seed=1):
     """Construct an independent native Scenario for the specified priority checks."""
     return Scenario(name="controller_contract", sequence=sequence, seed=seed,

@@ -14,6 +14,7 @@ SCENARIO = "impulse_response"
 
 def verify():
     """Check tap order, rounding ties, negative samples, and reset."""
+    # 1. Known-answer configuration, stimulus and oracle.
     # Freeze adaptation so the signed Q15 impulse exposes the Q16 tap order.
     config = EqualizerConfig(adapt=False)
     taps = (32768, -16384, 8192, 0, 0, 0, 0, 0)
@@ -22,6 +23,7 @@ def verify():
     samples = (16384, *([0] * 9))
     expected = [8192, -4096, 2048, *([0] * 7)]
 
+    # 2. Execute the numerical model and verify independent expectations.
     model = FixedAdaptiveEqualizer(config, taps)
     observed = [model.compute(sample) for sample in samples]
     assert observed == expected
@@ -38,6 +40,7 @@ def verify():
     output, delay, clips = fir_sample(16384, [0, 0], [32768, -16384], EqualizerConfig(taps=2))
     assert (output, delay, clips) == (8192, [16384, 0], 0)
 
+    # 3. Engineering plot and portable vector export after checks.
     # Publish only the already checked impulse response for engineering review.
     save(
         "impulse_response", {"rounding": "nearest ties-to-even"},
