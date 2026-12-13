@@ -129,3 +129,19 @@ def test_assessment_obligation_coverage_and_rtl_columns(capsys):
     for value in ("Verification obligations", "Source RTL", "Destination RTL", "a.sv:12-14", "b.sv:20-22",
                   "NO_FINDING", "OPEN", "OBSERVED", "PARTIAL"):
         assert value in output
+
+
+def test_large_rule_debug_is_bounded(capsys):
+    """Rule-level inspection must not expand thousands of full source cones."""
+    findings = [{"status": "REVIEW", "message": f"Observation {i}",
+                 "finding_id": f"RDC-015-F{i:03}"} for i in range(50)]
+    data = {"scope": "rdc", "top": "top", "interface": "axi", "technical_status": "REVIEW",
+            "freshness": "CLEAN", "integrity": "VERIFIED", "upstream": "CLEAN", "report": "rdc.rpt",
+            "details": {"checks": [{"id": "RDC-015", "name": "Isolation", "status": "REVIEW",
+                                    "coverage": "PARTIAL", "finding_count": 50, "findings": findings}]}}
+    render_screening(data, "debug", "RDC-015")
+    text = capsys.readouterr().out
+    assert "10 of 50 findings" in text and "Observation 49" not in text
+    assert "Full inventory" in text
+    render_screening(data, "debug", "RDC-015-F049")
+    assert "Observation 49" in capsys.readouterr().out

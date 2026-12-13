@@ -180,9 +180,9 @@ endmodule
     result = TBTask(TBRequest(tmp_path, run, "setup", "reg_iface",
                               period_ns=10)).run()
     harness = (result.root / "demo_tb.py").read_text()
-    assert "tb.add_driver('source', StreamDriver(" in harness
-    assert "tb.add_sink('sink', StreamSink(" in harness
-    assert "tb.add_monitor('sink', StreamMonitor(" in harness
+    assert "tb.add_stream('source', direction='input'" in harness
+    assert "tb.add_stream('sink', direction='output'" in harness
+    assert "StreamDriver" not in harness and "StreamMonitor" not in harness
     assert "rx_sample_i" in harness and "rx_valid_i" in harness
     call = next(n for n in ast.walk(ast.parse(harness))
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "Testbench")

@@ -600,3 +600,23 @@ def test_qualified_gray_screening_retains_protocol_obligations():
     assert observed["CDC-015"]["findings"][0]["status"] == "REVIEW"
     assert observed["CDC-008"]["findings"][0]["status"] == "REVIEW"
     assert observed["CDC-009"]["findings"][0]["status"] == "REVIEW"
+
+
+def test_owned_ast_normalization_matches_non_mutating_path():
+    """An owned parsed AST can be reused without changing type-selection semantics."""
+    from copy import deepcopy
+    from flexsoc.tasks.dv.rtl.crossing.structural import _normalize_types
+
+    packed = "struct packed{logic[3:0] data;logic valid;} packet_t"
+    ast = {"members": [
+        {"kind": "MemberAccess", "type": "logic[3:0]", "member": "data",
+         "value": named("packet", packed)},
+        {"kind": "ElementSelect", "type": "logic[3:0]", "value": named("array", "logic[3:0][1:0]"),
+         "selector": integer(1)},
+    ]}
+    untouched = deepcopy(ast)
+    expected = _normalize_types(ast)
+    assert ast == untouched
+    assert _normalize_types(untouched, consume_ast=True) is untouched
+    assert untouched == expected
+    assert expected["members"][0]["kind"] == "RangeSelect"

@@ -11,6 +11,7 @@ from flexsoc.tasks.dv.rtl.rdc.rdc import RdcRequest
 from flexsoc.interfaces.cli.review import ReviewCommand
 from flexsoc.interfaces.cli.help import workflow_help
 from flexsoc.interfaces.cli.dv.rtl.crossing_output import render_screening
+from flexsoc.tasks.dv.rtl.crossing.encoding import pack_document
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 
 
@@ -53,7 +54,7 @@ class RdcCLI:
 @click.option("--reviewer", help="Responsible reviewer (default: local account).")
 @click.option("--reference", help="Optional supporting verification reference.")
 @click.option("--require-closed/--no-require-closed", default=False, help="With --summary: exit nonzero unless engineering closure is complete.")
-@click.option("--json", "as_json", is_flag=True, help="Return the structured result, including the complete technical report.")
+@click.option("--json", "as_json", is_flag=True, help="Return the structured result, including the complete reference-encoded technical report.")
 def command(ws, project_root, itf, produce, validate, summary, show, debug, docs, accept, revoke,
             message, reviewer, reference, require_closed, as_json):
     """Construct one request and render its structured result."""
@@ -86,7 +87,9 @@ def command(ws, project_root, itf, produce, validate, summary, show, debug, docs
     except (OSError, ValueError, RuntimeError, KeyError) as exc:
         raise click.ClickException(str(exc)) from exc
     if as_json:
-        click.echo(json.dumps(data, indent=2))
+        # Write the full result without building one potentially multi-GB string.
+        json.dump(pack_document(data), click.get_text_stream("stdout"), separators=(",", ":"))
+        click.echo()
     else:
         render_screening(data, action, selector=selector)
     if action in {"run", "validate"} and (data["freshness"] != "CLEAN"

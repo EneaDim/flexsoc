@@ -1,26 +1,27 @@
 """Drive real AXI pins with the pinned Cocotb AXI BFM; check the RTL memory."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario
+from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
 
 RAM = 0x80000000
 PERIPHERAL = 0x10000000
 
 
-async def sequence(ctx):
+# Live DUT sequence: bind the actual hardware and execute the authored checks.
+async def sequence(tb: Testbench) -> None:
     """Exercise both masters, native memory, peripheral bridge and response errors."""
     import cocotb
     from cocotb.triggers import FallingEdge, ReadOnly
     from cocotbext.axi import AxiBus, AxiMaster, AxiLiteBus, AxiLiteRam
 
-    dut = ctx.tb.dut
+    dut = tb.dut
     # The pinned AXI BFM has no ATOP field; own only these two extension pins.
-    await ctx.drive("clk_i", cpu_awatop=0, dma_awatop=0)
+    await tb.drive("clk_i", cpu_awatop=0, dma_awatop=0)
     cpu = AxiMaster(AxiBus.from_prefix(dut, "cpu"), dut.clk_i, dut.rst_ni, reset_active_level=False)
     dma = AxiMaster(AxiBus.from_prefix(dut, "dma"), dut.clk_i, dut.rst_ni, reset_active_level=False)
     # Only the external Lite endpoint is a BFM. The RAM behind the full fabric is synthesizable RTL.
     peripheral = AxiLiteRam(AxiLiteBus.from_prefix(dut, "peripheral"), dut.clk_i,
                             dut.rst_ni, reset_active_level=False, size=4096)
     word_bytes = len(dut.cpu_wdata) // 8
-    score = ctx.tb.scoreboard
+    score = tb.scoreboard
     pending = {name: 0 for name in ("cpu", "dma")}
     maximum = {name: 0 for name in pending}
     stalls = {f"{name}_{channel}": 0 for name in pending for channel in ("b", "r")}
@@ -58,16 +59,16 @@ async def sequence(ctx):
                             previous.pop(prefix, None)
                     if valid and ready:
                         if channel in ("aw", "w", "ar"):
-                            ctx.tb.applied += 1
+                            tb.applied += 1
                         if channel == "ar":
                             pending[name] += 1
                             maximum[name] = max(maximum[name], pending[name])
                         if channel == "b" or (channel == "r" and value(prefix + "last")):
-                            ctx.tb.transactions += 1
+                            tb.transactions += 1
                             if channel == "r":
                                 pending[name] -= 1
                         if channel in ("aw", "ar", "b") or (channel == "r" and value(prefix + "last")):
-                            ctx.tb.artifacts.event("axi_handshake", master=name, channel=channel,
+                            tb.artifacts.event("axi_handshake", master=name, channel=channel,
                                                    id=value(prefix + "id"))
 
     async def write(master, address, payload, *, response=0, **options):
@@ -88,8 +89,8 @@ async def sequence(ctx):
     line = bytes(range(64))
     other = bytes(reversed(range(64)))
     try:
-        await ctx.parallel(write(cpu, RAM, line, awid=1), write(dma, RAM + 64, other, awid=1))
-        await ctx.parallel(read(cpu, RAM + 64, 64, expected=other, arid=2),
+        await tb.parallel(write(cpu, RAM, line, awid=1), write(dma, RAM + 64, other, awid=1))
+        await tb.parallel(read(cpu, RAM + 64, 64, expected=other, arid=2),
                            read(dma, RAM, 64, expected=line, arid=2))
         # Narrow, unaligned byte lanes must not overwrite neighbouring bytes.
         await write(cpu, RAM + 3, b"\xa5\x5a", awid=3)
@@ -103,14 +104,14 @@ async def sequence(ctx):
         pending_reads = [cocotb.start_soon(read(cpu, RAM, 64, expected=patched, arid=5)),
                          cocotb.start_soon(read(cpu, PERIPHERAL, word_bytes,
                                                  expected=line[:word_bytes], arid=6))]
-        await ctx.wait_cycles("clk_i", 40)
+        await tb.wait_cycles("clk_i", 40)
         cpu.read_if.r_channel.pause = False
         for task in pending_reads:
             await task
         # Observe B backpressure with the real memory responder.
         cpu.write_if.b_channel.pause = True
         pending_write = cocotb.start_soon(write(cpu, RAM + 128, other, awid=7))
-        await ctx.wait_cycles("clk_i", 40)
+        await tb.wait_cycles("clk_i", 40)
         cpu.write_if.b_channel.pause = False
         await pending_write
         await read(dma, RAM + 128, 64, expected=other, arid=7)
@@ -125,21 +126,21 @@ async def sequence(ctx):
         await read(cpu, RAM, word_bytes, response=2, arid=9, lock=1)
         await read(cpu, RAM, 4 * word_bytes, response=2, arid=10, burst=2)
         # AXI4+ATOP extension: store-only atomic add must be rejected without a write.
-        await ctx.drive("clk_i", cpu_awatop=0x10)
+        await tb.drive("clk_i", cpu_awatop=0x10)
         await write(cpu, RAM, b"\xff" * word_bytes, response=2, awid=11)
-        await ctx.drive("clk_i", cpu_awatop=0)
+        await tb.drive("clk_i", cpu_awatop=0)
         await read(cpu, RAM, 64, expected=patched, arid=11)
-        await ctx.wait_cycles("clk_i", 4)
+        await tb.wait_cycles("clk_i", 4)
         for name in pending:
             score.compare(name + " pending reads", pending[name], 0)
-        ctx.check_measurement("CPU outstanding read IDs", maximum["cpu"], minimum=2, maximum=4)
+        tb.check_measurement("CPU outstanding read IDs", maximum["cpu"], minimum=2, maximum=4)
         for channel in ("cpu_b", "cpu_r"):
-            ctx.check_measurement(channel + " stalled cycles", stalls[channel], minimum=1, maximum=1000)
+            tb.check_measurement(channel + " stalled cycles", stalls[channel], minimum=1, maximum=1000)
         # Reset protocol state at a quiescent boundary; the on-chip RAM is retained.
-        await ctx.reset(cycles=8)
+        await tb.reset(cycles=8)
         await read(cpu, RAM, 64, expected=patched, arid=1)
         await read(dma, RAM + 64, 64, expected=other, arid=2)
-        await ctx.wait_cycles("clk_i", 4)
+        await tb.wait_cycles("clk_i", 4)
         if worker.done():
             await worker
     finally:
@@ -148,6 +149,7 @@ async def sequence(ctx):
         _ = peripheral
 
 
+# Scenario contract: construct the plan without starting a simulator.
 def build(seed=1):
     """Return the bounded processorless native RTL scenario."""
     return Scenario("axi_memory", sequence, timeout_us=2000, seed=seed)

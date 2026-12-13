@@ -549,7 +549,7 @@ class IPFlowRunner:
         # A check deliberately changes only the restored working copy, not the library.
         self.execute(run, "mtest", "--run")
         self.execute(run, "mtest", "--show")
-        if (profile, test) in {("single", "impulse_response"), ("multi", "interpolation")}:
+        if (profile, test) in {("single", "impulse_response"), ("multi", "interpolation"), ("ethernet", "gmii_pad_1000")}:
             # A new Model execution has a new seal, even for deterministic data.
             self.execute(run, "rtest", "--validate")
         for selected in interfaces:

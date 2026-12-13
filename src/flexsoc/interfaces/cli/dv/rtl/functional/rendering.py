@@ -30,6 +30,9 @@ class RTLTestsRenderer:
         rows = [("Result", result.status), ("Top", result.top), ("Interface", result.interface),
                 ("Scenario", result.test or "all"), ("Evidence", result.evidence_state),
                 ("Freshness", result.freshness), ("Integrity", result.integrity)]
+        if result.action == "export-c":
+            rows.append(("Scope", result.reason))
+            rows.extend(("Generated C", path) for path in result.outputs)
         if result.log:
             rows.extend([("Exit code", result.exit_code), ("Reason", result.reason),
                          ("Log", result.log), ("Results XML", result.report), ("Waveform", result.wave),

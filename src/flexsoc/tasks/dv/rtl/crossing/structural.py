@@ -587,11 +587,12 @@ def _branch_value(branch: object, target: str) -> int | None:
             else _constant_bit(writes[0].get("right")))
 
 
-def _normalize_types(ast: dict) -> dict:
+def _normalize_types(ast: dict, *, consume_ast: bool = False) -> dict:
     """Resolve Slang type aliases and flatten supported packed record fields.
 
     Use elaborated type identities, never a field name alone. The returned
-    in-memory tree leaves the persisted AST and the caller's tree untouched.
+    in-memory tree leaves the persisted AST untouched. A caller that owns a
+    freshly parsed tree may explicitly consume it to avoid a full deep copy.
     Unknown types, unions, and unsupported layouts remain opaque.
     """
     aliases = {str(n["addr"]): n.get("target" if n["kind"] == "TypeAlias" else "baseType")
@@ -679,23 +680,38 @@ def _normalize_types(ast: dict) -> dict:
     def normalize(node):
         """Rewrite only resolved type and field expressions, preserving locations."""
         if isinstance(node, list):
+            if consume_ast:
+                for index, child in enumerate(node):
+                    node[index] = normalize(child)
+                return node
             return [normalize(child) for child in node]
         if not isinstance(node, dict):
             return node
-        result = {key: normalize(value) for key, value in node.items()}
-        for key in ("type", "returnType"):
-            if key in node:
-                result[key] = resolve(node[key])[0]
+        # Preserve the original expression metadata before visiting children:
+        # packed-field and array selection use the declared, not flattened, type.
+        kind = node.get("kind")
+        value = node.get("value")
+        value_type = value.get("type") if isinstance(value, dict) else None
+        selector_index = _integer(node.get("selector")) if kind == "ElementSelect" else None
+        types = {key: node[key] for key in ("type", "returnType") if key in node}
+        if consume_ast:
+            result = node
+            for key, child in node.items():
+                result[key] = normalize(child)
+        else:
+            result = {key: normalize(child) for key, child in node.items()}
+        for key, declared in types.items():
+            result[key] = resolve(declared)[0]
         # References to elaborated parameters do not always carry a constant
         # field (e.g. a parameter passed into a generic flop). Use the resolved
         # symbol's value, not its initializer or its spelling.
-        if node.get("kind") == "NamedValue" and "constant" not in result:
+        if kind == "NamedValue" and "constant" not in result:
             value = parameters.get(_symbol(node))
             width = _packed_indices(result.get("type"))
             if value is not None and width is not None and _literal_value({"value": value}, len(width)) is not None:
                 result["constant"] = value
-        if node.get("kind") == "MemberAccess" and isinstance(node.get("value"), dict):
-            _, fields = resolve(node["value"].get("type"))
+        if kind == "MemberAccess" and isinstance(value, dict):
+            _, fields = resolve(value_type)
             field_name = str(node.get("member", "")).split(" ", 1)[-1]
             field_range = fields.get(field_name)
             indices = _packed_indices(result.get("type"))
@@ -705,14 +721,13 @@ def _normalize_types(ast: dict) -> dict:
                               left={"kind": "IntegerLiteral", "constant": str(field_range[0])},
                               right={"kind": "IntegerLiteral", "constant": str(field_range[1])})
                 result.pop("member", None)
-        if node.get("kind") in {"ElementSelect", "RangeSelect"} and isinstance(node.get("value"), dict):
-            value_type = node["value"].get("type")
+        if kind in {"ElementSelect", "RangeSelect"} and isinstance(value, dict):
             layout = arrays.get(value_type) if isinstance(value_type, str) else None
             if layout:
                 (left, right), stride = layout
-                index = _integer(node.get("selector"))
+                index = selector_index
                 indices = _packed_indices(result.get("type"))
-                if (node["kind"] == "ElementSelect" and index is not None
+                if (kind == "ElementSelect" and index is not None
                         and min(left, right) <= index <= max(left, right)
                         and indices is not None and len(indices) == stride):
                     offset = abs(index - right) * stride
@@ -756,7 +771,7 @@ def _normalize_types(ast: dict) -> dict:
     return tree
 
 
-def load_design(ast: dict, top: str, config: dict | None = None) -> Design:
+def load_design(ast: dict, top: str, config: dict | None = None, *, consume_ast: bool = False) -> Design:
     """Collect hierarchical assignments and edge-triggered register endpoints."""
     aliases = {str(n["addr"]): n.get("target") for n in _nodes(ast)
                if n.get("kind") == "TypeAlias" and "addr" in n}
@@ -774,7 +789,7 @@ def load_design(ast: dict, top: str, config: dict | None = None) -> Design:
     memory_signals = {str(n["addr"]) for n in _nodes(ast)
                       if n.get("kind") in {"Variable", "Net"} and "addr" in n
                       and unpacked_array(n.get("type"))}
-    ast = _normalize_types(ast)
+    ast = _normalize_types(ast, consume_ast=consume_ast)
     roots = [n for n in ast["design"]["members"]
              if n.get("kind") == "Instance" and n.get("name") == top]
     if len(roots) != 1 or not isinstance(roots[0].get("body"), dict):

@@ -472,9 +472,12 @@ def check_isolation_controls(design: Design, crossings: list[ResetCrossing]) -> 
     General isolation gates, temporal reset sequences and data stability are
     not proven here. Direct guard polarity is only a structural observation.
     """
-    isolation, consistency, polarity = [], [], []
+    isolation, consistency, polarity = [], {}, []
+    checked_registers, checked_inputs = set(), set()
     previous_destination = None
     write_sources = []
+    control_frontiers = {}
+    inventories = {}
     for crossing in crossings:
         src, dst = design.registers[crossing.source], design.registers[crossing.destination]
         writes = design.register_writes.get(crossing.destination)
@@ -485,13 +488,22 @@ def check_isolation_controls(design: Design, crossings: list[ResetCrossing]) -> 
                               set(design.frontier(set(write.reads | write.controls))[0]))
                              for write in writes or ()]
             previous_destination = crossing.destination
+            checked_registers.clear()
+            checked_inputs.clear()
+            control_frontiers.clear()
+            inventories.clear()
         if writes is None:
             # Authored signal-level designs may have only a control inventory.
-            ctrl_regs, ctrl_inputs = design.control_frontier(crossing.destination)
+            reads = frozenset(design.register_controls.get(crossing.destination, ()))
         else:
             # Do not attribute controls of unrelated writes to this crossing.
             relevant = [write for write, _, sources in write_sources if crossing.source in sources]
-            ctrl_regs, ctrl_inputs = design.frontier({ref for write in relevant for ref in write.controls})
+            reads = frozenset(ref for write in relevant for ref in write.controls)
+        # Crossings into one receiver often consume the same guarded writes.
+        # Keep the query results only for this receiving endpoint.
+        if reads not in control_frontiers:
+            control_frontiers[reads] = design.frontier(reads)
+        ctrl_regs, ctrl_inputs = control_frontiers[reads]
         # Only a guard attached to a write consuming the actual source is
         # eligible for the simple polarity screen.
         reset_root, reset_lane, reset_inverted = design.event_root(src.reset)
@@ -512,14 +524,19 @@ def check_isolation_controls(design: Design, crossings: list[ResetCrossing]) -> 
                        "Direct source-reset blocking candidate observed; isolation safety is unproven" if all_blocked else
                        "Receiving control candidates observed; isolation safety is unproven" if ctrl_regs or ctrl_inputs else
                        "No receiving write guard/select control observed; isolation may be absent or outside this analysis", src, dst)
-        item.update(control_registers=[design.registers[e].name for e in sorted(ctrl_regs)],
-                    control_inputs=sorted(design.inputs[e] for e in ctrl_inputs),
+        if reads not in inventories:
+            inventories[reads] = ([design.registers[e].name for e in sorted(ctrl_regs)],
+                                  sorted(design.inputs[e] for e in ctrl_inputs))
+        control_registers, control_inputs = inventories[reads]
+        item.update(control_registers=control_registers,
+                    control_inputs=control_inputs,
                     direct_reset_guard=direct_guard, all_observed_writes_blocked=all_blocked,
                     obligation="Prove isolation or gating prevents capture during independent reset assertion and remains valid through release.")
         isolation.append(item)
         clock = design.domain(dst.clock, dst.edge)
         reset = reset_domain(design, dst.reset, dst.reset_edge)
-        for endpoint in sorted(ctrl_regs):
+        # A control-domain diagnostic depends on its receiver, not the data launch.
+        for endpoint in sorted(set(ctrl_regs) - checked_registers):
             control = design.registers[endpoint]
             ctrl_clock = design.domain(control.clock, control.edge)
             ctrl_reset = reset_domain(design, control.reset, control.reset_edge)
@@ -528,9 +545,12 @@ def check_isolation_controls(design: Design, crossings: list[ResetCrossing]) -> 
                 item = finding("RDC-016", "REVIEW", "Receiving control has a different or unresolved clock/reset domain", control, dst)
                 item.update(control_clock=list(ctrl_clock), destination_clock=list(clock),
                             control_reset=list(ctrl_reset), destination_reset=list(reset))
-                consistency.append(item)
-        for input_id in sorted(ctrl_inputs):
-            consistency.append(dict(finding("RDC-016", "REVIEW", f"Boundary control {design.inputs[input_id]}: external clock/reset relationship is unproven", destination=dst), port=design.inputs[input_id]))
+                consistency[json.dumps(item, sort_keys=True)] = item
+        checked_registers.update(ctrl_regs)
+        for input_id in sorted(ctrl_inputs - checked_inputs):
+            item = dict(finding("RDC-016", "REVIEW", f"Boundary control {design.inputs[input_id]}: external clock/reset relationship is unproven", destination=dst), port=design.inputs[input_id])
+            consistency[json.dumps(item, sort_keys=True)] = item
+        checked_inputs.update(ctrl_inputs)
         if direct_guard:
             item = finding("RDC-017", "PASS" if all_blocked else "REVIEW",
                            "Every observed source-data write has a direct guard at the deasserted reset level; temporal blocking remains unproven" if all_blocked else
@@ -538,11 +558,7 @@ def check_isolation_controls(design: Design, crossings: list[ResetCrossing]) -> 
             item.update(asserted_level=active, write_guard_levels=[sorted(levels) for levels in write_levels],
                         obligation="Verify blocking polarity, asynchronous assertion response and safe deassertion for all reachable sequences." if not all_blocked else "")
             polarity.append(item)
-    # Identical control diagnostics can be reached from multiple source-data paths.
-    unique = {}
-    for item in consistency:
-        unique[json.dumps(item, sort_keys=True)] = item
-    return isolation, list(unique.values()), polarity
+    return isolation, list(consistency.values()), polarity
 
 
 # RDC-018 — boundary

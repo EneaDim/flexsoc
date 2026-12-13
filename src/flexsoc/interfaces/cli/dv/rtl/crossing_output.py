@@ -117,6 +117,9 @@ def _render_review(data: dict, target: str | None, dimension: str, decision: boo
     if decision and target == "all":
         click.echo("Bulk decision recorded. Use --show or --debug ID to inspect individual targets.")
         rows = []
+    if target and any(row["check"] == target for row in rows) and len(rows) > 10:
+        click.echo(f"Showing 10 of {len(rows)} review targets; inspect a finding ID or use --json for all.")
+        rows = rows[:10]
     if rows:
         click.echo(render_table("Review targets", ("Target", "Dimension", "Result", "Basis", "RTL references", "Property / reason"),
             ((row.get("finding_id", row["id"]), row["dimension"], "PASS" if row["status"] == "PASS_REVIEWED" else row["status"],
@@ -289,7 +292,7 @@ def render_screening(data: dict, action: str, selector: str | None = None) -> No
                 findings = check["findings"]
                 if not findings:
                     continue
-                count = len(findings) if selected_check else min(3, len(findings))
+                count = min(10 if selected_check else 3, len(findings))
                 if any(item.get("crossing_id") for item in findings):
                     click.echo(render_table("Crossing assessment and RTL endpoints",
                         ("Crossing", "Assessment", "Protection", "Obligation", "Coverage", "Source RTL", "Destination RTL"),
@@ -331,7 +334,10 @@ def render_screening(data: dict, action: str, selector: str | None = None) -> No
                 if any(item.get("crossing_id") for item in findings):
                     click.echo(f"Trace one crossing: fx {scope.lower()} --debug {next(item['crossing_id'] for item in findings if item.get('crossing_id'))} --itf {data['interface']}")
                 if count < len(findings):
-                    click.echo(f"More: fx {scope.lower()} --debug {check['id']} --itf {data['interface']}")
+                    if selected_check:
+                        click.echo("Full inventory: use --json or summary.json; inspect any finding ID with --debug.")
+                    else:
+                        click.echo(f"More: fx {scope.lower()} --debug {check['id']} --itf {data['interface']}")
             limitations = details.get("limitations", [])
             if limitations and selected_check is None:
                 groups = Counter(text.split(": ", 1)[0].split(" at ", 1)[0].split(" in ", 1)[0]

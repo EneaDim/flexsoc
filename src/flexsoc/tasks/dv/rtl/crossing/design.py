@@ -122,27 +122,35 @@ class Design:
         if signal and location is not None:
             self.source_locations[signal].add(location)
 
-    def dependency_path(self, source: str, destination: str) -> list[str]:
-        """Return one observed lane-aware dependency witness, not all feasible paths.
+    def dependency_paths(self, sources: set[str], destination: str) -> dict[str, list[str]]:
+        """Find the first lane-aware witness for each source in one receiving cone.
 
-        Use the same conservative frontier traversal as the crossing detector.
-        The visited map avoids enumerating exponentially many alternate routes.
+        Use the same deterministic BFS and visited frontier as an individual
+        query. No alternate routes are enumerated and no path is guessed.
         """
+        remaining = set(sources)
+        paths = {source: [] for source in sources}
         reg = self.registers[destination]
         reads = self.register_reads.get(destination, {(read, None) for read in reg.reads})
         pending = deque(sorted(reads, key=lambda ref: (ref[0], str(ref[1]))))
         parent = {ref: None for ref in pending}
-        while pending:
+        while pending and remaining:
             ref = pending.popleft()
             signal, bit = ref
-            written = self.register_regions.get(signal, {}).get(source)
-            if ((written is not None and (bit is None or None in written or bit in written))
-                    or (signal == source and signal not in self.register_regions)):
+            regions = self.register_regions.get(signal)
+            if regions is None:
+                hits = {signal} & remaining
+            else:
+                hits = {source for source, written in regions.items() if source in remaining
+                        and (bit is None or None in written or bit in written)}
+            for source in hits:
                 path = [source]
-                while parent[ref] is not None:
-                    ref = parent[ref]
-                    path.append(ref[0])
-                return path + [destination]
+                cursor = ref
+                while parent[cursor] is not None:
+                    cursor = parent[cursor]
+                    path.append(cursor[0])
+                paths[source] = path + [destination]
+            remaining.difference_update(hits)
             lanes = self.bit_links.get(signal)
             if lanes is None:
                 incoming = {(entry, None) for entry in self.links.get(signal, ())}
@@ -154,7 +162,11 @@ class Design:
                 if entry not in parent:
                     parent[entry] = ref
                     pending.append(entry)
-        return []
+        return paths
+
+    def dependency_path(self, source: str, destination: str) -> list[str]:
+        """Return one observed witness, retaining the original single-source API."""
+        return self.dependency_paths({source}, destination)[source]
 
     def event_root(self, signal: str) -> tuple[str, int | None, bool]:
         """Follow a scalar event through exact wiring to a unique input or register lane."""

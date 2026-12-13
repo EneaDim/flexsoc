@@ -475,13 +475,19 @@ class RunArtifacts:
 
 
 class Testbench:
-    """Generated composition root's runtime state; no CLI or stage execution."""
+    """Bound DUT and native scenario operations; no CLI or stage execution."""
 
     def __init__(self, dut, scenario: Scenario, *, inputs: tuple[str, ...], outputs: tuple[str, ...],
-                 scoreboard: Scoreboard):
+                 scoreboard: Scoreboard | None = None):
         """Bind the boundary and one scoreboard, with no implicit driver selection."""
-        self.dut, self.scenario, self.scoreboard = dut, scenario, scoreboard
-        self.inputs, self.outputs = frozenset(inputs), frozenset(outputs)
+        self.dut, self.scenario = dut, scenario
+        self.scoreboard = Scoreboard() if scoreboard is None else scoreboard
+        self.input_ports, self.outputs = frozenset(inputs), frozenset(outputs)
+        self.inputs = scenario.inputs
+        self.model_config = scenario.model_config
+        self.rtl_parameters = scenario.rtl_parameters
+        self.seed = scenario.seed
+        self.tickets = {}
         self.clocks, self.resets, self.drivers = {}, {}, {}
         self.csr_clocks, self.sources, self.sinks, self.monitors = {}, {}, {}, {}
         self.cycle = CycleDriver(dut)
@@ -500,6 +506,11 @@ class Testbench:
         self.phase = "RESET"
         self.regmap = None
         self.artifacts = None
+
+    @property
+    def tb(self) -> Testbench:
+        """Compatibility for existing scenarios using ctx.tb; the object is the testbench."""
+        return self
 
     def add_clock(self, signal: str, period_ps: int, driven: bool):
         """Register a driven or observed clock, applying the scenario override."""
@@ -524,10 +535,30 @@ class Testbench:
         self.drivers[name], self.csr_clocks[name] = driver, clock
         self.csr_locks[name] = Lock()
 
+    def add_stream(self, name: str, *, direction: str, clock: str, valid: str,
+                   ready: str | None, fields: dict[str, str]):
+        """Bind one functional interface and its independent passive monitor.
+
+        Input streams own valid/data; output streams own ready only when it
+        exists. The monitor observes the actual accepted transfers in both cases.
+        """
+        if direction not in {"input", "output"} or clock not in self.clocks:
+            raise ValueError(f"invalid stream direction or clock: {name}")
+        if name in self.monitors:
+            raise ValueError(f"duplicate stream binding: {name}")
+        binding = StreamBinding(clock, valid, ready, fields)
+        period = self.clocks[clock][0]
+        if direction == "input":
+            self.add_driver(name, StreamDriver(self.dut, binding, period))
+        elif ready is not None:
+            self.add_sink(name, StreamSink(self.dut, binding))
+        self.add_monitor(name, StreamMonitor(self.dut, binding, period,
+                                             output=direction == "output"))
+
     def add_driver(self, name: str, driver: StreamDriver):
         """Claim the valid and payload pins of one functional source."""
         pins = {driver.binding.valid, *driver.binding.fields.values()}
-        if name in self.sources or pins & self.owned_pins or not pins <= self.inputs:
+        if name in self.sources or pins & self.owned_pins or not pins <= self.input_ports:
             raise ValueError(f"invalid or conflicting source binding: {name}")
         self.owned_pins.update(pins)
         from collections import deque
@@ -537,7 +568,7 @@ class Testbench:
     def add_sink(self, name: str, sink: StreamSink):
         """Claim only ready for the generated reactive sink."""
         pin = sink.binding.ready
-        if name in self.sinks or pin in self.owned_pins or pin not in self.inputs:
+        if name in self.sinks or pin in self.owned_pins or pin not in self.input_ports:
             raise ValueError(f"invalid or conflicting sink binding: {name}")
         self.owned_pins.add(pin)
         self.sinks[name] = sink
@@ -546,8 +577,8 @@ class Testbench:
         """Register passive observation and check the direction of its pins."""
         binding = monitor.binding
         pins = {binding.valid, *binding.fields.values()}
-        data_ports = self.outputs if monitor.output else self.inputs
-        ready_ports = self.inputs if monitor.output else self.outputs
+        data_ports = self.outputs if monitor.output else self.input_ports
+        ready_ports = self.input_ports if monitor.output else self.outputs
         if (name in self.monitors or binding.clock not in self.clocks or not pins <= data_ports
                 or (binding.ready is not None and binding.ready not in ready_ports)):
             raise ValueError(f"invalid monitor binding: {name}")
@@ -582,7 +613,7 @@ class Testbench:
         """Set idle state, assert resets, arm passive observers and start native clocks."""
         import cocotb
         from cocotb.clock import Clock
-        for name in self.inputs:
+        for name in self.input_ports:
             getattr(self.dut, name).value = 0
         for _, signal, low in self.resets.values():
             getattr(self.dut, signal).value = int(not low)
@@ -603,11 +634,11 @@ class Testbench:
                 clock = Clock(getattr(self.dut, signal), period, unit="ps")
                 self.clock_workers.append(clock)
                 clock.start(start_high=False)
-        await self.reset()
+        await self._reset()
         for sink in self.sinks.values():
             await sink.set_ready(True)
 
-    async def reset(self, selector: str = "all", cycles: int = 5):
+    async def _reset(self, selector: str = "all", cycles: int = 5):
         """Assert selected resets; release shared pins after all associated domains."""
         from cocotb.triggers import FallingEdge, RisingEdge, Timer
         import cocotb
@@ -701,47 +732,64 @@ class Testbench:
                 driver.busy = False
 
 
-class TestContext:
-    """Native coroutine API over generated capabilities, not a second operation DSL."""
+    async def write(self, interface: str, register: str | int | None = None,
+                    value: int | None = None, *, mask: int | None = None):
+        """Write a register path and value; also accept the legacy bank/name/value form."""
+        name, value = self._csr_operand(interface, register, value)
+        await self.csr(name, value, mask)
 
-    def __init__(self, tb: Testbench):
-        """Expose the authored scenario data and the bound verification environment."""
-        self.tb = tb
-        self.inputs = tb.scenario.inputs
-        self.model_config = tb.scenario.model_config
-        self.rtl_parameters = tb.scenario.rtl_parameters
-        self.seed = tb.scenario.seed
-        self.tickets = {}
+    async def read(self, interface: str, register: str | None = None) -> int:
+        """Read a register path, or a legacy bank/name pair, from the DUT."""
+        return await self.csr(self._csr_name(interface, register))
 
-    async def write(self, interface: str, register: str, value: int, *, mask: int | None = None):
-        """Write an actual CSR using the named logical register window."""
-        await self.tb.csr(f"{interface}.{register}" if interface else register, value, mask)
-
-    async def read(self, interface: str, register: str) -> int:
-        """Return the real CSR read value for software-style control."""
-        return await self.tb.csr(f"{interface}.{register}" if interface else register)
-
-    async def check(self, interface: str, register: str, expected: int, *, mask: int | None = None):
+    async def check(self, interface: str, register: str | int | None = None,
+                    expected: int | None = None, *, mask: int | None = None):
         """Check a sequential CSR checkpoint through the same master."""
-        actual = await self.read(interface, register)
-        self.tb.scoreboard.compare(f"{interface}.{register}", actual, expected, mask=mask)
+        name, expected = self._csr_operand(interface, register, expected)
+        actual = await self.read(name)
+        self.scoreboard.compare(name, actual, expected, mask=mask)
 
-    async def poll(self, interface: str, register: str, expected: int, *, mask: int | None = None,
+    async def poll(self, interface: str, register: str | int | None = None,
+                   expected: int | None = None, *, mask: int | None = None,
                    timeout_cycles: int = 100):
         """Poll a real CSR with a bound in its physical bus clock cycles."""
         from cocotb.triggers import with_timeout
-        name = f"{interface}.{register}" if interface else register
-        domain, _, _ = self.tb.register(name)
+        name, expected = self._csr_operand(interface, register, expected)
+        domain, _, _ = self.register(name)
         async def condition():
             """Repeat real reads until the expected masked value is observed."""
             while True:
-                value = await self.read(interface, register)
+                value = await self.read(name)
                 if (value if mask is None else value & mask) == (expected if mask is None else expected & mask):
-                    self.tb.scoreboard.compare(name, value, expected, mask=mask)
+                    self.scoreboard.compare(name, value, expected, mask=mask)
                     return
         if timeout_cycles <= 0:
             raise ValueError("poll requires positive timeout_cycles")
-        await with_timeout(condition(), timeout_cycles * self.tb.clocks[self.tb.csr_clocks[domain]][0], "ps")
+        await with_timeout(condition(), timeout_cycles * self.clocks[self.csr_clocks[domain]][0], "ps")
+
+    @staticmethod
+    def _csr_name(interface: str, register: str | None) -> str:
+        """Normalize the legacy split name at the public API boundary."""
+        if register is None:
+            name = interface
+        else:
+            if not isinstance(register, str) or not register:
+                raise ValueError("CSR register must be a nonempty name")
+            name = f"{interface}.{register}" if interface else register
+        if not isinstance(name, str) or not name:
+            raise ValueError("CSR register must be a nonempty name")
+        return name
+
+    @staticmethod
+    def _csr_operand(interface: str, register: str | int | None,
+                     value: int | None) -> tuple[str, int]:
+        """Normalize path/value or bank/name/value without a second execution path."""
+        if isinstance(register, str):
+            return Testbench._csr_name(interface, register), _value(value, "CSR operand")
+        if register is not None and value is not None:
+            raise ValueError("pass one CSR operand")
+        return Testbench._csr_name(interface, None), _value(
+            register if value is None else value, "CSR operand")
 
     def check_measurement(self, name: str, actual: int, *, minimum: int, maximum: int):
         """Record an observed integer metric and check its inclusive acceptance bounds."""
@@ -749,34 +797,34 @@ class TestContext:
                 or not all(type(value) is int for value in (actual, minimum, maximum))
                 or minimum > maximum):
             raise ValueError(f"invalid measurement name or bounds: {name}")
-        self.tb.artifacts.event("measurement", name=name, actual=actual,
+        self.artifacts.event("measurement", name=name, actual=actual,
                                 minimum=minimum, maximum=maximum)
-        self.tb.scoreboard.compare(f"{name} in [{minimum}, {maximum}] (actual={actual})",
+        self.scoreboard.compare(f"{name} in [{minimum}, {maximum}] (actual={actual})",
                                    int(minimum <= actual <= maximum), 1)
 
     async def send(self, interface: str, records=None):
         """Send the planned or dynamic payload and wait for actual acceptance."""
-        if interface not in self.tb.sources:
+        if interface not in self.sources:
             raise ValueError(f"unknown input interface: {interface}")
         payload = self.inputs[interface] if records is None else tuple(records)
-        self.tb.sources[interface].binding.validate_records(self.tb.dut, payload)
-        if self.tb.sources[interface].busy:
+        self.sources[interface].binding.validate_records(self.dut, payload)
+        if self.sources[interface].busy:
             raise RuntimeError(f"concurrent source ownership: {interface}")
-        self.tb.requested[interface].extend(dict(record) for record in payload)
+        self.requested[interface].extend(dict(record) for record in payload)
         for record in payload:
-            self.tb.artifacts.record("requested", interface, record)
-        self.tb.artifacts.event("send_requested", interface=interface, count=len(payload))
-        self.tb.applied += await self.tb.sources[interface].send(payload)
+            self.artifacts.record("requested", interface, record)
+        self.artifacts.event("send_requested", interface=interface, count=len(payload))
+        self.applied += await self.sources[interface].send(payload)
 
     def expect(self, interface: str, records, *, min_idle_cycles=0, contiguous=False):
         """Arm a checked FIFO block before its stimulus; return its exact ticket."""
-        if interface not in self.tb.scenario.expected:
+        if interface not in self.scenario.expected:
             raise ValueError(f"no checking policy for {interface}")
         frame = StreamExpectation(tuple(records), min_idle_cycles, contiguous)
-        self.tb.monitors[interface].binding.validate_records(self.tb.dut, frame.records)
+        self.monitors[interface].binding.validate_records(self.dut, frame.records)
         for record in frame.records:
-            self.tb.artifacts.record("expected", interface, record)
-        ticket = self.tb.scoreboard.expect(interface, frame)
+            self.artifacts.record("expected", interface, record)
+        ticket = self.scoreboard.expect(interface, frame)
         self.tickets[interface] = ticket
         return ticket
 
@@ -785,17 +833,17 @@ class TestContext:
         if isinstance(ticket, str):
             ticket = self.tickets[ticket]
         interface, count = ticket
-        clock = self.tb.monitors[interface].binding.clock
-        while self.tb.scoreboard.completed.get(interface, 0) < count:
+        clock = self.monitors[interface].binding.clock
+        while self.scoreboard.completed.get(interface, 0) < count:
             await self.wait_cycles(clock, 1)
 
     def subscribe(self, interface: str):
         """Subscribe before stimulus; each consumer receives an independent observation queue."""
         from cocotb.queue import Queue
-        if interface not in self.tb.monitors:
+        if interface not in self.monitors:
             raise ValueError(f"unknown monitor: {interface}")
         queue = Queue()
-        self.tb.observers.setdefault(interface, []).append(queue)
+        self.observers.setdefault(interface, []).append(queue)
         return queue
 
     async def receive(self, queue):
@@ -805,67 +853,71 @@ class TestContext:
     async def at_cycle(self, clock: str, cycle: int):
         """Wait for a specific functional falling edge, rejecting a missed deadline."""
         from cocotb.utils import get_sim_time
-        if clock not in self.tb.cycles or not isinstance(cycle, int) or cycle < 0:
+        if clock not in self.cycles or not isinstance(cycle, int) or cycle < 0:
             raise ValueError(f"invalid absolute cycle: {clock}/{cycle}")
-        while self.tb.cycles[clock] < cycle:
-            await self.tb.cycle_events[clock].wait()
-        if (self.tb.cycles[clock] != cycle or self.tb.cycle_time[clock] != int(get_sim_time(unit="ps"))):
+        while self.cycles[clock] < cycle:
+            await self.cycle_events[clock].wait()
+        if (self.cycles[clock] != cycle or self.cycle_time[clock] != int(get_sim_time(unit="ps"))):
             raise RuntimeError(f"missed functional cycle {clock}/{cycle}")
 
-    async def read_at(self, clock: str, cycle: int, interface: str, register: str) -> int:
+    async def read_at(self, clock: str, cycle: int, interface: str,
+                      register: str | None = None) -> int:
         """Initiate one CSR read at its physical master's absolute functional cycle."""
-        name = f"{interface}.{register}" if interface else register
-        domain, _, _ = self.tb.register(name)
-        if self.tb.csr_clocks[domain] != clock:
+        name = self._csr_name(interface, register)
+        domain, _, _ = self.register(name)
+        if self.csr_clocks[domain] != clock:
             raise ValueError(f"{name}: timed access requires its physical bus clock")
         await self.at_cycle(clock, cycle)
-        return await self.tb.csr(name, at_edge=True)
+        return await self.csr(name, at_edge=True)
 
-    async def check_at(self, clock: str, cycle: int, interface: str, register: str, expected: int, *, mask=None):
+    async def check_at(self, clock: str, cycle: int, interface: str,
+                       register: str | int | None = None, expected: int | None = None, *, mask=None):
         """Compare a timed CSR checkpoint, including the actual protocol response."""
-        actual = await self.read_at(clock, cycle, interface, register)
-        self.tb.scoreboard.compare(f"{interface}.{register}", actual, expected, mask=mask)
+        name, expected = self._csr_operand(interface, register, expected)
+        actual = await self.read_at(clock, cycle, name)
+        self.scoreboard.compare(name, actual, expected, mask=mask)
 
-    async def write_at(self, clock: str, cycle: int, interface: str, register: str, value: int, *, mask=None):
+    async def write_at(self, clock: str, cycle: int, interface: str,
+                       register: str | int | None = None, value: int | None = None, *, mask=None):
         """Start a timed CSR write without silently queuing behind another access."""
-        name = f"{interface}.{register}" if interface else register
-        domain, _, _ = self.tb.register(name)
-        if self.tb.csr_clocks[domain] != clock:
+        name, value = self._csr_operand(interface, register, value)
+        domain, _, _ = self.register(name)
+        if self.csr_clocks[domain] != clock:
             raise ValueError(f"{name}: timed access requires its physical bus clock")
         await self.at_cycle(clock, cycle)
-        await self.tb.csr(name, value, mask, at_edge=True)
+        await self.csr(name, value, mask, at_edge=True)
 
     async def wait_cycles(self, clock: str, cycles: int):
         """Wait for positive active edges of a configured driven or observed clock."""
         from cocotb.triggers import RisingEdge, ReadOnly, Timer
-        if clock not in self.tb.clocks or not isinstance(cycles, int) or cycles <= 0:
+        if clock not in self.clocks or not isinstance(cycles, int) or cycles <= 0:
             raise ValueError(f"invalid clock/cycles: {clock}/{cycles}")
         for _ in range(cycles):
-            await RisingEdge(getattr(self.tb.dut, clock))
+            await RisingEdge(getattr(self.dut, clock))
         await ReadOnly()
         await Timer(1, unit="ps")
 
     async def drive(self, clock: str, **signals: int):
         """Drive explicit unowned functional signals before a rising edge."""
         from cocotb.triggers import FallingEdge
-        if clock not in self.tb.clocks or not set(signals) <= self.tb.inputs - self.tb.owned_pins:
+        if clock not in self.clocks or not set(signals) <= self.input_ports - self.owned_pins:
             raise ValueError(f"invalid or owned drive signals: {sorted(signals)}")
-        await FallingEdge(getattr(self.tb.dut, clock))
-        self.tb.applied += self.tb.cycle.drive(signals)
-        self.tb.artifacts.event("drive", clock=clock, values=signals)
+        await FallingEdge(getattr(self.dut, clock))
+        self.applied += self.cycle.drive(signals)
+        self.artifacts.event("drive", clock=clock, values=signals)
 
     async def sample(self, clock: str, *signals: str):
         """Observe settled outputs after an active edge."""
-        if not set(signals) <= self.tb.outputs:
+        if not set(signals) <= self.outputs:
             raise ValueError(f"invalid observation signals: {signals}")
         await self.wait_cycles(clock, 1)
-        return {name: int(getattr(self.tb.dut, name).value) for name in signals}
+        return {name: int(getattr(self.dut, name).value) for name in signals}
 
     async def check_signals(self, clock: str, **expected: int):
         """Compare settled signal-level outputs for non-stream protocols."""
         actual = await self.sample(clock, *expected)
         for name, value in expected.items():
-            self.tb.scoreboard.compare(name, actual[name], value)
+            self.scoreboard.compare(name, actual[name], value)
 
     async def wait_event(self, clock: str, signal: str, value: int = 1, *, timeout_cycles=1024):
         """Wait for a bounded output event using the declared sampling domain."""
@@ -877,24 +929,24 @@ class TestContext:
 
     async def set_backpressure(self, interface: str, ready: bool):
         """Control the sole ready owner of a bound output sink."""
-        if interface not in self.tb.sinks:
+        if interface not in self.sinks:
             raise ValueError(f"no backpressure capability: {interface}")
-        await self.tb.sinks[interface].set_ready(ready)
+        await self.sinks[interface].set_ready(ready)
 
     async def hold(self, interface: str, cycles: int):
         """Check that valid and every payload field remain stable during a stall."""
-        binding = self.tb.monitors[interface].binding
+        binding = self.monitors[interface].binding
         if not binding.ready or cycles <= 0:
             raise ValueError("hold requires a ready/valid output and positive cycles")
         signals = (binding.valid, *binding.fields.values())
         baseline = None
         for _ in range(cycles):
             actual = await self.sample(binding.clock, *signals)
-            self.tb.scoreboard.compare(binding.valid, actual[binding.valid], 1)
-            self.tb.scoreboard.compare(binding.ready, int(getattr(self.tb.dut, binding.ready).value), 0)
+            self.scoreboard.compare(binding.valid, actual[binding.valid], 1)
+            self.scoreboard.compare(binding.ready, int(getattr(self.dut, binding.ready).value), 0)
             if baseline is not None:
                 for name in signals:
-                    self.tb.scoreboard.compare(name, actual[name], baseline[name])
+                    self.scoreboard.compare(name, actual[name], baseline[name])
             baseline = actual
 
     async def parallel(self, *coroutines):
@@ -922,13 +974,18 @@ class TestContext:
                 if not task.done():
                     task.cancel()
 
-    async def reset(self, selector: str = "all", *, cycles=5):
+    async def reset(self, selector: str = "all", cycles=5):
         """Reset only at a quiescent boundary; never erase pending comparisons."""
-        self.tb.scoreboard.finish()
-        if any(driver.busy for driver in (*self.tb.drivers.values(), *self.tb.sources.values())):
+        self.scoreboard.finish()
+        if any(driver.busy for driver in (*self.drivers.values(), *self.sources.values())):
             raise RuntimeError("reset conflicts with active transaction")
-        await self.tb.reset(selector, cycles)
-        self.tb.applied += 1
+        await self._reset(selector, cycles)
+        self.applied += 1
+
+
+def TestContext(tb: Testbench) -> Testbench:
+    """Compatibility constructor for existing authored testbenches; no wrapper."""
+    return tb
 
 
 class ScenarioRunner:
@@ -944,7 +1001,6 @@ class ScenarioRunner:
             scenario = load_scenario(Path(os.environ["FLEXSOC_SCENARIOS"]), os.environ["TEST_NAME"],
                                      seed=int(os.environ["FLEXSOC_SEED"]))
         tb = build_tb(dut, scenario)
-        ctx = TestContext(tb)
         tb.monitor_failed = Event()
         module_name = "_flexsoc_runtime_regmap"
         if tb.drivers:
@@ -965,17 +1021,16 @@ class ScenarioRunner:
                 await tb.initialize()
                 for name, frames in scenario.expected.items():
                     for frame in frames:
-                        ctx.expect(name, frame.records, min_idle_cycles=frame.min_idle_cycles,
+                        tb.expect(name, frame.records, min_idle_cycles=frame.min_idle_cycles,
                                    contiguous=frame.contiguous)
                 tb.phase = "CONFIG"
                 for op in scenario.csr_config:
-                    interface, _, register = op.name.rpartition(".")
                     if op.kind == "write":
-                        await ctx.write(interface, register, op.value, mask=op.mask)
+                        await tb.write(op.name, op.value, mask=op.mask)
                     elif op.kind == "expect":
-                        await ctx.check(interface, register, op.value, mask=op.mask)
+                        await tb.check(op.name, op.value, mask=op.mask)
                     else:
-                        await ctx.poll(interface, register, op.value, mask=op.mask, timeout_cycles=op.timeout_cycles)
+                        await tb.poll(op.name, op.value, mask=op.mask, timeout_cycles=op.timeout_cycles)
                 await Timer(max(period for period, driven in tb.clocks.values() if driven) * 2, unit="ps")
                 config_applied, config_checked = tb.applied, tb.scoreboard.executed
                 tb.phase = "FUNCTIONAL"
@@ -994,9 +1049,9 @@ class ScenarioRunner:
                     tb.cycles[signal] = -1
                     tb.cycle_events[signal] = Event()
                     tb.workers.append(cocotb.start_soon(tick(signal)))
-                await scenario.sequence(ctx)
-                for ticket in tuple(ctx.tickets.values()):
-                    await ctx.wait_checked(ticket)
+                await scenario.sequence(tb)
+                for ticket in tuple(tb.tickets.values()):
+                    await tb.wait_checked(ticket)
                 # Observe every output for a bounded final window, including extra transfers.
                 await Timer(max(period for period, _ in tb.clocks.values()) * scenario.drain_cycles, unit="ps")
                 tb.scoreboard.finish()

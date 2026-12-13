@@ -5,6 +5,7 @@ import json
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.dv.rtl.crossing.structural import load_design
+from flexsoc.tasks.design.rtl.graph.ast import read_ast
 from flexsoc.tasks.dv.rtl.crossing.records import CrossingRecord
 from flexsoc.tasks.dv.rtl.crossing.review import update_reviews
 from .checks import RULES, run_checks
@@ -114,7 +115,7 @@ class RdcTask(InternalTask[RdcResult]):
             raise ValueError(f"Graph is {state.status}; run fx graph --run --itf {self.request.interface}")
         snapshot = EvidenceStore(graph.run_dir).fingerprint(record.inputs())
         config = json.loads(graph.flist.settings.read_text(encoding="utf-8"))
-        design = load_design(json.loads(graph.ast.read_text(encoding="utf-8")), graph.top, config)
+        design = load_design(read_ast(state.ast), graph.top, config, consume_ast=True)
         data = run_checks(design, config, state.ports)
         data.update(schema="flexsoc.rdc.slang.v10", top=graph.top,
                     interface=self.request.interface, sequential_elements=len(design.registers),

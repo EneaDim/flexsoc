@@ -11,7 +11,7 @@ from flexsoc.tasks.core.evidence.sources import rtl_scenario_files
 from flexsoc.tasks.dv.vectors import VerifiedVectors, validate_vectors, wire_records
 
 if TYPE_CHECKING:
-    from flexsoc.tasks.dv.rtl.functional.runtime import TestContext
+    from flexsoc.tasks.dv.rtl.functional.runtime import Testbench
 
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
@@ -81,7 +81,7 @@ class Scenario:
     """Authored data and native async functional sequence; no simulator handles."""
 
     name: str
-    sequence: Callable[[TestContext], Awaitable[None]]
+    sequence: Callable[[Testbench], Awaitable[None]]
     rtl_parameters: dict[str, int] = field(default_factory=dict)
     csr_config: tuple[Register, ...] = ()
     inputs: dict[str, tuple[dict[str, int], ...]] = field(default_factory=dict)

@@ -2,6 +2,7 @@
 from tests.support.paths import REPOSITORY as TEST_REPOSITORY
 import importlib.util
 import json
+from flexsoc.tasks.dv.rtl.crossing.encoding import unpack_document
 from pathlib import Path
 import shutil
 import pytest
@@ -44,7 +45,7 @@ def test_structural_workflow(tmp_path, profile):
                   for path in graph.iterdir() if path.is_file()}
         for scope in ("cdc", "rdc"):
             result = runner.run_cli(run, scope, "--run", "--itf", interface, "--json", check=False, capture=True)
-            observed = json.loads(result.stdout)
+            observed = unpack_document(json.loads(result.stdout))
             # A real violation is not an infrastructure failure.
             assert observed["technical_status"] in {"PASS", "REVIEW", "FAIL"}
             assert result.returncode == (1 if observed["technical_status"] == "FAIL" else 0)

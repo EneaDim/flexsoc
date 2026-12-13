@@ -1,19 +1,13 @@
 """Equalizer-specific CSR encoders, reference predictions and snapshot checks."""
-from pathlib import Path
-import sys
+from flexsoc.tasks.dv.rtl.functional.tests import Register, Testbench
 
-from flexsoc.tasks.dv.rtl.functional.tests import Register
-
-_RUN = Path(__file__).resolve().parents[4]
-for _path in (_RUN / 'design/model', _RUN / 'design/rtl/csr/py'):
-    if str(_path) not in sys.path:
-        sys.path.insert(0, str(_path))
 from demo_model import EqualizerConfig, FixedAdaptiveEqualizer
 import demo_regmap
 
 CSR = demo_regmap.PRIMARY
 
 
+# 1. Map functional intent to ordered CSR writes, readback and commit.
 def configuration(cfg, initial):
     """Use generated register encoders for every shadow write and commit."""
     pairs = [(CSR.CTRL, CSR.CTRL(EN=1, ADAPT=int(cfg.adapt))),
@@ -29,6 +23,7 @@ def configuration(cfg, initial):
         Register('poll', CSR.STATUS.path, 0, mask=3),)
 
 
+# 2. Build independent numerical expectations; no DUT access.
 def predict(samples, cfg, initial=None):
     """Encode signed samples and predict outputs without observing the DUT."""
     reference = FixedAdaptiveEqualizer(cfg, initial)
@@ -38,28 +33,29 @@ def predict(samples, cfg, initial=None):
     return reference, inputs, expected
 
 
-async def program(ctx, cfg, initial):
+# 3. Apply the same CSR configuration during a live simulation.
+async def program(tb: Testbench, cfg, initial):
     """Apply a complete new shadow configuration using the actual CSR transport."""
     for op in configuration(cfg, initial):
-        _, _, register = op.name.rpartition('.')
         if op.kind == 'write':
-            await ctx.write(CSR.name, register, op.value)
+            await tb.write(op.name, op.value)
         elif op.kind == 'expect':
-            await ctx.check(CSR.name, register, op.value)
+            await tb.check(op.name, op.value)
         else:
-            await ctx.poll(CSR.name, register, op.value, mask=op.mask)
+            await tb.poll(op.name, op.value, mask=op.mask, timeout_cycles=op.timeout_cycles)
 
 
-async def check_snapshot(ctx, reference, last_result):
+# 4. Check the actual hardware state against the independent reference.
+async def check_snapshot(tb: Testbench, reference, last_result):
     """Compare coherent tap vector, counters and output at a quiescent boundary."""
-    await ctx.poll(CSR.name, 'STATUS', 0, mask=3)
+    await tb.poll(CSR.STATUS.path, 0, mask=3)
     # The first snapshot read must succeed immediately after the command write.
     # Do not insert a delay or poll that would hide a stale first read.
-    await ctx.write(CSR.name, 'COMMAND', CSR.COMMAND(SNAPSHOT=1))
+    await tb.write(CSR.COMMAND.path, CSR.COMMAND(SNAPSHOT=1))
     for k, tap in enumerate(reference.taps):
-        await ctx.check(CSR.name, f'TAP_ACTIVE_{k}', tap & 0x3ffff)
-    await ctx.check(CSR.name, 'LAST_RESULT', last_result)
-    await ctx.check(CSR.name, 'SAMPLE_COUNT', reference.samples & 0xffffffff)
-    await ctx.check(CSR.name, 'UPDATE_COUNT', reference.updates & 0xffffffff)
-    await ctx.check(CSR.name, 'SAT_COUNT', reference.clips & 0xffffffff)
-    await ctx.check(CSR.name, 'STATUS', 0, mask=3)
+        await tb.check(getattr(CSR, f'TAP_ACTIVE_{k}').path, tap & 0x3ffff)
+    await tb.check(CSR.LAST_RESULT.path, last_result)
+    await tb.check(CSR.SAMPLE_COUNT.path, reference.samples & 0xffffffff)
+    await tb.check(CSR.UPDATE_COUNT.path, reference.updates & 0xffffffff)
+    await tb.check(CSR.SAT_COUNT.path, reference.clips & 0xffffffff)
+    await tb.check(CSR.STATUS.path, 0, mask=3)

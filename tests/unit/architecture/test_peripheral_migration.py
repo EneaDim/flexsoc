@@ -23,6 +23,10 @@ def test_peripheral_sources(tmp_path, monkeypatch, profile, count):
     names = {path.stem for path in scenario_sources(folder)}
     assert len(names) == count
     assert {name for row in plan.values() for name in row["rtl_tests"]} == names
+    if profile == "ethernet":
+        from tests.support.rtl import author_ethernet_replay
+
+        folder = author_ethernet_replay(run)
     for name in names:
         scenario = load_scenario(folder, name)
         scenario.validate(clocks={domain["clock"] for domain in config["clock_domains"]},
@@ -63,9 +67,9 @@ def test_uart_registered_fifo_effects(name, checkpoints):
     ctx = AsyncMock()
     asyncio.run(scenario.sequence(ctx))
     for register, value, expected in checkpoints:
-        start = ctx.mock_calls.index(call.write("", register, value))
+        start = ctx.mock_calls.index(call.write(register, value))
         assert ctx.mock_calls[start + 1:start + 3] == [
-            call.wait_cycles("clk_i", 1), call.check("", "FIFO_STATUS", expected),
+            call.wait_cycles("clk_i", 1), call.check("FIFO_STATUS", expected),
         ]
 
 

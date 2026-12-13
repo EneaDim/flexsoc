@@ -11,6 +11,7 @@ SCENARIO = "interpolation"
 
 def verify():
     """Check shared fraction and signed rounding on both channels."""
+    # 1. Component-level signed interpolation known answers.
     config = TimingConfig()
     left, right = (-100, 200), (100, -200)
     # Half and quarter of one Q20 input-sample interval, respectively.
@@ -19,6 +20,7 @@ def verify():
     # Zero phase selects the left sample exactly, including signed extremes.
     assert interpolate((-32768, 32767), (32767, -32768), 0, config) == (-32768, 32767)
 
+    # 2. Complete functional workload and independent expected symbols.
     # The complete ADC ramp crosses six two-sample gearbox words. With
     # tracking disabled, the three symbol positions are 0.5, 4.5 and 8.5.
     # These are hand-computed I/Q averages, independent of FixedTiming.
@@ -29,6 +31,7 @@ def verify():
     observed = [symbol for sample in samples for symbol in model.compute(sample)]
     assert observed == expected
 
+    # 3. Portable vector export after checking the complete workload.
     # Export only the already verified stream. Clock and gearbox timing are
     # still authored by the RTL scenario, not the numerical Model Test.
     artifacts = os.environ.get("FLEXSOC_MODEL_ARTIFACTS")

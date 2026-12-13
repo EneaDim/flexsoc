@@ -38,4 +38,6 @@ def test_model_case(case):
 
 # 3. Optional results: write plots, vectors and metrics to
 # Path(os.environ["FLEXSOC_MODEL_ARTIFACTS"]) (import os and pathlib.Path),
-# not into authored sources.
+# not into authored sources. For portable vector replay, call write_vectors
+# only after the independent checks pass; keep CSR and hardware clocks out of
+# the functional configuration.

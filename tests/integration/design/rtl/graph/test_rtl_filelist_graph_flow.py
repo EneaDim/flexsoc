@@ -42,7 +42,7 @@ def test_real_filelist_graph_freshness_and_clock_intent(tmp_path, monkeypatch, c
 
     interface = run / "design/rtl/interfaces/reg_iface"
     outputs = (interface / "flist/rtl.f", interface / "flist/rtl.f.json",
-               interface / "graph/graph.json", interface / "graph/ast.json")
+               interface / "graph/graph.json", interface / "graph/ast.json.gz")
     listing = outputs[0].read_text()
     assert "dv/rtl/formal" not in listing and "_assert_fpv.sv" not in listing
     before = {path: path.stat().st_mtime_ns for path in outputs}

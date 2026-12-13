@@ -3,6 +3,26 @@ import hashlib
 import json
 from flexsoc.tasks.design.rtl.graph.graph import Graph
 from flexsoc.tasks.core.evidence.store import EvidenceStore
+from .encoding import unpack_document, write_document
+
+
+def decode_summary(raw: bytes) -> dict:
+    """Share repeated, read-only source coordinates while decoding a sealed report."""
+    locations = {}
+    fields = ("signal", "role", "file", "line", "end_line", "column", "end_column")
+    keys = set(fields)
+
+    def intern_location(value):
+        """Keep the JSON values unchanged; pool only well-formed source locations."""
+        if (value.keys() == keys
+                and all(type(value[name]) is str for name in fields[:3])
+                and type(value["line"]) is int
+                and all(value[name] is None or type(value[name]) is int for name in fields[4:])):
+            key = tuple(value[name] for name in fields)
+            return locations.setdefault(key, value)
+        return value
+
+    return unpack_document(json.loads(raw, object_hook=intern_location))
 
 
 class CrossingRecord:
@@ -46,7 +66,7 @@ class CrossingRecord:
             summary_digest = hashlib.sha256(raw).hexdigest()
             if summary_digest != entry.outputs[summary.relative_to(run).as_posix()]:
                 raise ValueError("technical result changed during inspection")
-            data = json.loads(raw)
+            data = decode_summary(raw)
             del raw
         try:
             upstream = graph.inspect().status
@@ -88,7 +108,7 @@ class CrossingRecord:
         if evidence.fingerprint(inputs) != snapshot:
             raise ValueError("Graph inputs changed during analysis; rerun explicitly")
         folder.mkdir(parents=True, exist_ok=True)
-        evidence.write(summary, (json.dumps(data, separators=(",", ":"), sort_keys=True) + "\n").encode())
+        write_document(summary, data)
         lines = [f"FlexSoC {scope.upper()} structural screening",
                  f"Top: {graph.top}", f"Interface: {request.interface}",
                  f"Technical status: {data['technical_status']}",

@@ -2,12 +2,16 @@
 from pathlib import Path
 
 from flexsoc.reporting.core import relations, report, table, tree
+from flexsoc.tasks.dv.rtl.crossing.encoding import pack_document
 
 
 def crossing_document(scope: str, data: dict) -> dict:
     """Keep structural findings, coverage, technical outcome and decisions distinct."""
     details = data.get("details", {}) if data.get("integrity") == "VERIFIED" else {}
-    review = data.get("review", {})
+    # Never expand shared source cones again in the offline HTML/JSON report.
+    packed = pack_document({**data, "details": details})
+    details = packed["details"]
+    review = packed.get("review", {})
     checks = details.get("checks", [])
     findings = [{**finding, "rule": check["id"]} for check in checks
                 for finding in check.get("findings", [])]
@@ -17,7 +21,7 @@ def crossing_document(scope: str, data: dict) -> dict:
               "kind": scope.upper(), "detail": f["crossing_id"]} for f in crossings
              if f.get("source_domain") and f.get("destination_domain")]
     domains = details.get("clock_domains" if scope == "cdc" else "reset_domains", [])
-    return report(scope, f"{scope.upper()} structural review", {**data, "details": details}, [
+    sections = [
         table("Observed domains", [{"signal": name, "edge": edge} for name, edge in domains]),
         relations("Domain crossing associations", edges, note="Each edge represents a recorded crossing ID."),
         table("Rule inventory", [{k: v for k, v in check.items() if k != "findings"}
@@ -25,12 +29,17 @@ def crossing_document(scope: str, data: dict) -> dict:
         table("Crossings", crossings, ("crossing_id", "assessment", "source", "destination",
               "source_domain", "destination_domain", "protection", "obligation_status")),
         table("Findings", findings, ("rule", "finding_id", "crossing_id", "status", "message",
-              "source", "destination", "rtl_trace")),
+              "source", "destination", "rtl_trace"),
+              note="RTL trace is the shared reference index; inspect it in the trace explorer."),
         tree("Engineering review closure", review),
         table("Review targets", review.get("targets", [])),
         tree("Analysis coverage and obligations", {key: details.get(key) for key in (
             "limitations", "assessment_counts", "protection_counts", "obligation_counts",
-            "synchronous_reset_domains")})],
+            "synchronous_reset_domains")})]
+    if "references" in packed:
+        sections.append({"kind": "crossing-traces", "title": "RTL trace explorer",
+                         "note": "Enter the RTL trace index from a finding or review target. Only that trace is expanded."})
+    return report(scope, f"{scope.upper()} structural review", packed, sections,
         context={"top": data.get("top"), "interface": data.get("interface")}, limitations=(
             "Structural screening covers observed paths only; reviewed acceptance is not automatic proof.",
             "The report does not accept or revoke decisions. Source references are recorded locations."))

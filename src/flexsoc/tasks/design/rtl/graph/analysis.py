@@ -2,11 +2,11 @@
 
 The output is deliberately conservative: symbol identities and direct assignments
 can establish a boundary connection; a port name or an unanalysed expression
-cannot. Raw ``ast.json`` remains the primary evidence for CDC and RDC.
+cannot. The lossless native AST remains the primary evidence for CDC and RDC.
 """
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import defaultdict, deque
 from typing import Any, Mapping
 
 
@@ -79,7 +79,7 @@ def _forward_aliases(members: list[dict[str, Any]], origin: dict[str, str]) -> d
     syntax; ``assign local = a & b`` is not. A symbol reached from conflicting
     boundary sources becomes unresolved instead of choosing one arbitrarily.
     """
-    edges: list[tuple[str, str]] = []
+    edges: dict[str, set[str]] = defaultdict(set)
     for member in members:
         if member.get("kind") != "ContinuousAssign":
             continue
@@ -89,19 +89,18 @@ def _forward_aliases(members: list[dict[str, Any]], origin: dict[str, str]) -> d
         dst = _direct_signal(expr.get("left"))
         src = _direct_signal(expr.get("right"))
         if dst and src:
-            edges.append((dst, src))
-    # Local nets can be declared after their continuous assignments. Resolve
-    # all direct aliases in bounded passes; no regex or source-order guesses.
+            edges[src].add(dst)
+    # Propagate each newly discovered boundary root once along every edge.
+    # Conflicting roots remain unresolved, including through cyclic aliases.
     sources: dict[str, set[str]] = {ident: {name} for ident, name in origin.items()}
-    for _ in range(len(edges) + 1):
-        changed = False
-        for dst, src in edges:
-            incoming = sources.get(src, set())
-            if incoming and not incoming <= sources.get(dst, set()):
-                sources.setdefault(dst, set()).update(incoming)
-                changed = True
-        if not changed:
-            break
+    pending = deque((ident, name) for ident, name in origin.items())
+    while pending:
+        src, name = pending.popleft()
+        for dst in edges.get(src, ()):
+            roots = sources.setdefault(dst, set())
+            if name not in roots:
+                roots.add(name)
+                pending.append((dst, name))
     return {ident: next(iter(names)) for ident, names in sources.items()
             if len(names) == 1}
 

@@ -221,11 +221,12 @@ file dependencies are tracked, not just the entrypoint.
 | `--setup` | Create missing authored scenario sources. |
 | `--validate` | Validate and accept authored scenarios without simulation. |
 | `--run` | Compile and simulate one accepted scenario on one interface. |
+| `--export-c` | Export one accepted static CSR configuration as C and a header, independent of transport. |
 | `--list` | List authored scenario modules. |
 | `--summary`, `--show` | Inspect recorded results and Evidence. |
 | `--show --interfaces` | Show logical streams and payload fields from Config; no scenario import. |
 | `--itf`, `--test` | Select interface and scenario; remembered in interactive context. |
-| `--seed` | Nonnegative integer, default 1; passed to scenario factory and Cocotb. |
+| `--seed` | Nonnegative integer, default 1; passed to the scenario factory for simulation or C export, and to Cocotb for simulation. |
 | `--timeout` | Positive finite wall-clock seconds, default 900; bounds combined Make process. |
 | `--coverage` / `--no-coverage` | Instrument Verilator; default disabled, remembered. |
 | `--waves` / `--no-waves` | Record FST, default enabled; remembered. Authored Makefile must honor `WAVES` and `WAVE_FILE`. |
@@ -240,8 +241,9 @@ file dependencies are tracked, not just the entrypoint.
 
 Use one operation per invocation. Run and wave require an interface and test
 (explicit or resolved context). `--show --interfaces` must not select either
-interface or test. Viewer-only options require `--wave`; execution options
-require `--run`. `--open` requires `--report` without `--json`; JSON waveform
+interface or test. C export requires a test and rejects an explicit interface.
+Viewer-only options require `--wave`; simulation options require `--run`
+except that `--seed` also applies to C export. `--open` requires `--report` without `--json`; JSON waveform
 output requires `--prepare-only`.
 
 The CLI wall timeout and scenario simulation-time timeout are different:
@@ -315,7 +317,7 @@ hardware connectivity. `period_ns` may be required for an observed DUT clock.
 
 
 ```python
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation
+from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
 
 
 def build(seed=1):
@@ -323,10 +325,10 @@ def build(seed=1):
     samples = ({"a": 7, "b": 8}, {"a": 0, "b": 0}, {"a": 15, "b": 1})
     expected = ({"data": 15}, {"data": 0}, {"data": 16})
 
-    async def sequence(ctx):
+    async def sequence(tb: Testbench) -> None:
         # Wait for actual acceptance, then for all expected outputs.
-        await ctx.send("operands")
-        await ctx.wait_checked("sum_out")
+        await tb.send("operands")
+        await tb.wait_checked("sum_out")
 
     return Scenario(
         "adder", sequence, seed=seed,
@@ -340,6 +342,24 @@ uses the planned inputs; `wait_checked` waits for the scoreboard boundary, not
 just the driver's completion. The runtime has already armed the static frames
 when the sequence starts. For dynamically generated expected frames, call
 `expect` before the corresponding stimulus can produce a transfer.
+
+### Reading the generated testbench
+
+The generated Python composition declares clocks (periods in ps), reset
+polarities, one physical CSR master per bank, and functional stream bindings.
+For example, the following binds an input stream with ready/valid flow control:
+
+```python
+tb.add_stream("samples_in", direction="input", clock="clk_i",
+              valid="in_valid_i", ready="in_ready_o",
+              fields={"data": "in_data_i"})
+```
+
+An output binding owns only `ready` when present. Both directions retain an
+independent passive monitor; binding a stream does not start simulation or
+assume that stimulus was accepted. The runner starts clocks, reset, monitors
+and the authored sequence. Existing authored `add_driver`, `add_sink` and
+`add_monitor` compositions remain supported; `fx tb --setup` preserves them.
 
 ### Runtime sequence and timing
 
@@ -370,21 +390,28 @@ completion the runtime waits for expected boundaries, observes a bounded
 final drain window and rejects pending or unexpected transfers. A scenario
 must apply functional stimulus and execute functional checks beyond CONFIG.
 Reset suppresses transfer checking during its active interval. The public
-`ctx.reset` requires quiescence, with no pending checks or active transfer;
+`tb.reset` requires quiescence, with no pending checks or active transfer;
 arbitrary reset-in-flight semantics are not implemented. An observed transfer is compared in FIFO order. Out-of-order or
 tagged protocols require an appropriate authored checking policy.
 
-### TestContext reference
+<a name="testcontext-reference"></a>
+
+### Testbench API reference
+
+The scenario receives the bound `Testbench` directly. `TestContext(tb)` and
+`ctx.tb` remain compatibility entry points returning the same object, not
+a second runtime. New scenarios may declare `async def sequence(tb: Testbench)`.
+The authored payloads are `tb.inputs`; physical input pins are `tb.input_ports`.
 
 Except for the synchronous methods explicitly identified below, operations
 are asynchronous and must be awaited inside the scenario sequence.
 
 | Method | Contract |
 | --- | --- |
-| `write(interface, register, value, mask=None)` | Real CSR write, optional safe masked update. |
-| `read(interface, register)` | Actual CSR bus read, returns integer. |
-| `check(interface, register, expected, mask=None)` | Read and compare through scoreboard. |
-| `poll(interface, register, expected, mask=None, timeout_cycles=100)` | Repeated real reads with bounded bus-clock timeout. |
+| `write(path, value, mask=None)` | Real CSR write, optional safe masked update. |
+| `read(path)` | Actual CSR bus read, returns integer. |
+| `check(path, expected, mask=None)` | Read and compare through scoreboard. |
+| `poll(path, expected, mask=None, timeout_cycles=100)` | Repeated real reads with bounded bus-clock timeout. |
 | `check_measurement(name, actual, minimum=..., maximum=...)` | Synchronous integer range check with inclusive bounds and recorded measurement; author defines units. |
 | `send(interface, records=None)` | Planned or dynamic input payload; waits for actual acceptance. Concurrent ownership of a source is rejected. |
 | `expect(interface, records, min_idle_cycles=0, contiguous=False)` | Synchronous registration of an expected FIFO frame, returning a ticket. |
@@ -392,9 +419,9 @@ are asynchronous and must be awaited inside the scenario sequence.
 | `subscribe(interface)` | Synchronous subscription to observed output; returns queue. |
 | `receive(queue)` | Await next observed record; subscription is not itself a check. |
 | `at_cycle(clock, cycle)` | Wait for the specified absolute functional cycle of a physical clock. |
-| `read_at(clock, cycle, interface, register)` | Read at the selected cycle. |
-| `check_at(clock, cycle, interface, register, expected, mask=None)` | Scheduled CSR comparison. |
-| `write_at(clock, cycle, interface, register, value, mask=None)` | Scheduled write. |
+| `read_at(clock, cycle, path)` | Read at the selected cycle. |
+| `check_at(clock, cycle, path, expected, mask=None)` | Scheduled CSR comparison. |
+| `write_at(clock, cycle, path, value, mask=None)` | Scheduled write. |
 | `wait_cycles(clock, cycles)` | Wait relative to the selected clock. |
 | `drive(clock, **signals)` | Drive explicit DUT signals with clock-aware scheduling. |
 | `sample(clock, *signals)` | Sample named DUT signals. |
@@ -405,6 +432,9 @@ are asynchronous and must be awaited inside the scenario sequence.
 | `parallel(*coroutines)` | Execute authored operations concurrently and propagate failure. |
 | `reset(selector="all", cycles=5)` | Assert/deassert selected reset(s) for the requested cycles. |
 
+A path is `CTRL` (primary bank) or `debug.CTRL` (explicit bank), including
+`CSR.CTRL.path` from a generated map. Existing split bank/name calls such as
+`tb.write("", "CTRL", 3)` remain supported; new tests should use a single path.
 Keyword-only masks, bounds and timeout arguments must be passed by name.
 Use `parallel` for distinct streams or independent domains, not competing
 owners of one source. It propagates failure and cancels siblings. `drive`
@@ -426,17 +456,20 @@ Otherwise a source waiting for acceptance can deadlock against the stalled sink.
 The following sequence is a reusable fragment within such a scenario:
 
 ```python
-async def release_b(ctx):
-    await ctx.wait_event("clk_b_i", "b_valid_o")
-    await ctx.hold("output_b", 3)
-    await ctx.set_backpressure("output_b", True)
+from flexsoc.tasks.dv.rtl.functional.tests import Testbench
 
 
-async def sequence(ctx):
-    await ctx.set_backpressure("output_b", False)
-    await ctx.parallel(ctx.send("input_a"), ctx.send("input_b"), release_b(ctx))
-    await ctx.wait_checked("output_a")
-    await ctx.wait_checked("output_b")
+async def release_b(tb: Testbench) -> None:
+    await tb.wait_event("clk_b_i", "b_valid_o")
+    await tb.hold("output_b", 3)
+    await tb.set_backpressure("output_b", True)
+
+
+async def sequence(tb: Testbench) -> None:
+    await tb.set_backpressure("output_b", False)
+    await tb.parallel(tb.send("input_a"), tb.send("input_b"), release_b(tb))
+    await tb.wait_checked("output_a")
+    await tb.wait_checked("output_b")
 ```
 
 Each output has a separate FIFO; clocks need not share a frequency or phase.
@@ -453,8 +486,9 @@ The HJSON register contract is accepted by CSR; the generated
 `design/rtl/csr/py/<top>_regmap.py` is a separate verified artifact. RTest
 never generates it implicitly. `Field`, `Register`, `RegisterDomain`,
 `DOMAINS`, `PRIMARY`, `domain()` and the optional `CSR(bus)` adapter are defined
-by the generated map. An encoder checks field permissions and widths and
-returns packed integers, not a simulated bus transaction. Use `TestContext`
+by the generated map. An encoder checks field widths and returns packed integers, including
+expected read-only status values, not a simulated bus transaction. Actual
+access permissions are checked during the hardware transaction. Use `Testbench`
 for the real bus ownership and recorded checks.
 
 For the Single equalizer fixture, the following is part of an authored
@@ -478,7 +512,7 @@ names from the generated map, not invented bus addresses.
 
 ```mermaid
 sequenceDiagram
-    participant T as TestContext
+    participant T as Testbench
     participant R as Generated register map
     participant B as Physical bus driver
     participant D as RTL slave
@@ -492,7 +526,10 @@ sequenceDiagram
     T->>Q: Record access and compare observed value
 ```
 
-The runner loads the map passed through `FLEXSOC_REGMAP`. Per-bank locking,
+The runner loads the map passed through `FLEXSOC_REGMAP` and exposes it as
+`tb.regmap`. A sequence can use `CSR = tb.regmap.PRIMARY` or
+`tb.regmap.domain("debug")` without importing a second map at simulation time.
+Per-bank locking,
 access permissions and safe masks are enforced by the runtime. No software
 register mirror substitutes for hardware readback. A masked write must be
 legal for the register's access semantics; it may require a read-modify-write.
@@ -535,8 +572,10 @@ This fragment is not a full runnable factory: `register_configuration` must
 encode the Model's configuration using the actual IP register map. See the
 [Single tutorial](../tutorials/02_single_clock_dsp.md) for the application.
 
-Single `impulse_response` and Multi `interpolation` are authored vector replay
-examples at seed 1. Run the required Model Tests before `rtest --validate`,
+Single `impulse_response`, Multi `interpolation` and Ethernet
+`gmii_pad_1000` are authored vector replay examples at seed 1. Ethernet
+exports checked packet and wire records; the RTL scenario maps the logical
+link configuration to hardware parameters and ordered CSR accesses. Run the required Model Tests before `rtest --validate`,
 which builds all scenario factories. Other designs need not consume Model
 vectors. A missing, altered or stale artifact cannot be silently replaced by
 a freshly calculated expected result.
@@ -545,6 +584,53 @@ The same scenario can later be executed
 on a mapped or routed netlist by GLS, with the same numerical binding. A PPA
 trial needs a compatible explicit handoff of the sealed Model closure; see
 [PPA](08_technology_and_synthesis.md#ppa). No consumer regenerates it implicitly.
+
+<a name="csr-configuration-c-export"></a>
+
+## 💻 Export static CSR configuration to C
+
+The accepted scenario's ordered `csr_config` is shared engineering intent,
+not a second test language. A Model may provide functional configuration and
+verified vectors without knowing register addresses. The RTL scenario maps
+that intent to hardware parameters and `Register` operations.
+
+```bash
+fx csr --py
+fx csr --sw
+fx rtest --validate
+fx rtest --export-c --test gmii_pad_1000 --seed 1
+```
+
+Generate CSR collateral only if it is missing; existing outputs require the
+producer's explicit regeneration procedure. The export requires current
+scenario, Python map and C driver Evidence. It reads the requested seed
+(default 1) and has no transport selection, simulation, compilation or implicit
+stage execution. For an Ethernet workspace the generated pair is
+`dv/rtl/functional/software/ethernet_gmii_pad_1000_1_configure.h` and `.c`.
+Include the header and compile the source together with the existing CSR C
+driver(s). The caller supplies one initialized device pointer per used bank.
+
+| Operation | Exported behavior |
+|---|---|
+| `Register("write", ...)` | One full-width MMIO write using the existing driver. |
+| `Register("expect", ...)` | One actual masked readback comparison. |
+| `Register("poll", ...)` | Bounded read loop; caller supplies `poll_reads` per poll. |
+
+The function returns zero or the negative index of the failed operation.
+Offsets come from the verified Python map; comments preserve symbolic register
+paths. No address map is embedded. Masked writes are deliberately rejected
+rather than silently generating read-modify-write with different side effects.
+An empty static configuration is rejected: dynamic coroutine operations cannot
+be inferred. Existing generated outputs may be renewed only when their
+previous recorded bytes remain intact. Evidence records the export, not a
+successful firmware build or hardware test.
+
+> [!IMPORTANT]
+> A bound in simulated bus cycles is not a firmware time limit. `poll_reads`
+> is a caller-selected count of MMIO reads, not a deadline. The caller owns
+> reset, clock and PHY setup, RTL elaboration parameters, MMIO ordering,
+> privilege, device mapping and side effects. Functional streams, dynamic
+> CSR operations in `sequence`, and scoreboard expectations are not exported.
 
 <a name="execution-results-and-evidence"></a>
 

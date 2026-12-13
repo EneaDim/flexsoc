@@ -41,7 +41,7 @@ class GraphCLI:
                    'Elaborate a saved Slang filelist into a reusable per-interface graph and symbolic boundary.',
                    'VALIDATE or RUN → SHOW / REPORT. Inspect clocks, resets and I/O associations.',
                    'fx graph --run --itf tlul\nfx graph --validate --itf tlul\nfx graph --view --itf tlul',
-                   'RUN/design/rtl/interfaces/<itf>/graph/: ast.json, graph.json, slang.log.',
+                   'RUN/design/rtl/interfaces/<itf>/graph/: ast.json.gz (legacy: ast.json), graph.json, slang.log.',
                    'Requires a current filelist and Slang for production. The report does not elaborate RTL.'))
 @click.option("--ws", type=click.Path(path_type=Path), help="Run directory, otherwise selected run.")
 @click.option("--project-root", type=click.Path(path_type=Path), default=repository_root,

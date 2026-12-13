@@ -408,3 +408,36 @@ def test_generated_reset_fanin_must_be_declared_and_complete():
     design.links["unknown"].add("gate")
     design.aliases["unknown"].add("gate")
     assert check_domains(design, config)
+
+
+def test_shared_control_diagnostics_preserve_every_receiving_association():
+    """Shared controls are screened once per receiver, not once per data launch."""
+    from flexsoc.tasks.dv.rtl.crossing.design import SourceLocation
+    from flexsoc.tasks.dv.rtl.rdc.checks import ResetCrossing, check_isolation_controls
+
+    design = Design(inputs={"clk": "clk", "other": "other", "rst": "rst_n", "en": "enable"})
+    for index in range(8):
+        name = f"src{index}"
+        design.registers[name] = Register(name, "clk", "rst", "posedge", "negedge", "a.sv", index + 1, frozenset())
+    design.registers["ctrl"] = Register("ctrl", "other", "rst", "posedge", "negedge", "a.sv", 9, frozenset())
+    design.source_locations["ctrl"].add(SourceLocation("a.sv", 9, 10, 2, 8, "register_assignment"))
+    crossings = []
+    for index in range(2):
+        dst = f"dst{index}"
+        design.registers[dst] = Register(dst, "clk", "", "posedge", "", "b.sv", index + 1,
+                                         frozenset(f"src{i}" for i in range(8)))
+        design.register_controls[dst] = {("ctrl", None), ("en", None)}
+        crossings.extend(ResetCrossing(f"src{i}", dst, ("rst", "negedge"), ("", ""), True) for i in range(8))
+    isolation, consistency, polarity = check_isolation_controls(design, crossings)
+    assert len(isolation) == 16 and not polarity
+    assert [(item["destination"]["name"], item.get("port", item.get("source", {}).get("name")))
+            for item in consistency] == [("dst0", "ctrl"), ("dst0", "enable"), ("dst1", "ctrl"), ("dst1", "enable")]
+    assert all(item["control_registers"] == ["ctrl"] and item["control_inputs"] == ["enable"] for item in isolation)
+    result = run_checks(design, {})
+    refs = [ref for check in result["checks"] for item in check["findings"]
+            for ref in item["rtl_trace"]["locations"]
+            if ref["signal"] == "ctrl" and ref["role"] == "register_assignment"]
+    assert len(refs) > 16
+    assert all(ref == {"signal": "ctrl", "role": "register_assignment", "file": "a.sv", "line": 9,
+                       "end_line": 10, "column": 2, "end_column": 8} for ref in refs)
+    assert all(ref is refs[0] for ref in refs)

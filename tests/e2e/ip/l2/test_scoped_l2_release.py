@@ -107,6 +107,16 @@ def test_scoped_l2_csr_release(tmp_path):
     release = library / "demo/1.0.0"
     manifest = json.loads((release / ".fx/manifest.json").read_text())
     assert manifest["interfaces"] == ["reg_iface"]
+    # New releases seal the compressed native AST; historical releases remain unchanged.
+    ast_path = "design/rtl/interfaces/reg_iface/graph/ast.json.gz"
+    assert ast_path in manifest["files"]
+    assert ast_path.removesuffix(".gz") not in manifest["files"]
+    from flexsoc.tasks.design.soc.composition import Instance
+    from flexsoc.tasks.design.soc.imports import ReleaseResolver
+    resolver = ReleaseResolver(library, REPOSITORY, tmp_path / "selected_graph")
+    selected = resolver.release(Instance("demo0", "demo", "1.0.0", "reg_iface", "main", {}, (), {}))
+    assert selected["ports"] and selected["csr_size"] > 0
+    assert f"packages/demo/1.0.0/{ast_path}" in resolver.files
     attestation = json.loads((release / manifest["attestation"]).read_text())
     assert attestation["policy"] == "flexsoc-l2-v4"
     assert ".fx/trace/L2/reg_iface/summary.json" in manifest["files"]
@@ -121,6 +131,9 @@ def test_scoped_l2_csr_release(tmp_path):
     shutil.rmtree(run)
     loaded = execute("package", "--load", release, "--ws", restored)
     assert loaded["qualification"] == "QUALIFIED"
+    restored_graph = execute("graph", "--show", "--itf", "reg_iface", "--ws", restored)
+    assert restored_graph["status"] == "CLEAN" and restored_graph["integrity"] == "VERIFIED"
+    assert Path(restored_graph["ast"]).name == "ast.json.gz"
     assert execute("qualify", "--show", "--level", "L2", "--itf", "reg_iface", "--ws", restored)["status"] == "QUALIFIED"
     # The original run must not be a fallback for any native result or source.
     hardware = {name: digest for name, digest in manifest["files"].items()

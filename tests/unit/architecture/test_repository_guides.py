@@ -310,7 +310,7 @@ def test_documented_formal_authoring(tmp_path):
     assert normalized("cover", "PASS", "PASS", True) == "COVERED"
 
 
-def test_ethernet_tutorial_scenario_inventory():
+def test_ethernet_tutorial_scenario_inventory(tmp_path):
     """Keep the tutorial's case list aligned with real factories and Config bindings."""
     import json
     import yaml
@@ -325,6 +325,9 @@ def test_ethernet_tutorial_scenario_inventory():
     names = {path.stem for path in scenario_sources(folder)}
     assert len(names) == 21
     assert names == {name for item in plan["items"] for name in item.get("tests", [])}
+    from tests.support.rtl import author_ethernet_replay
+
+    folder = author_ethernet_replay(tmp_path / "ethernet")
     for name in names:
         assert f"`{name}`" in text, name
         scenario = load_scenario(folder, name, seed=1)

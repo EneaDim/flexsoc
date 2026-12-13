@@ -83,10 +83,26 @@ def test_ethernet_rtest_acceptance_and_stale_sources(tmp_path, capsys):
         domain.setdefault("period_ns", 10)
     (run / ".fx/settings.json").write_text(json.dumps(settings))
     invoke("config", "--validate")
-    seed_fixture(run, "ethernet", "design/rtl/csr", "dv/rtl/functional")
+    seed_fixture(run, "ethernet", "spec", "design/model", "dv/model",
+                 "design/rtl/csr", "dv/rtl/functional")
+    for stage in ("spec", "model", "mtest"):
+        invoke(stage, "--validate")
+    invoke("mtest", "--run")
     invoke("csr", "--validate")
     invoke("csr", "--py")
+    invoke("csr", "--sw")
     invoke("rtest", "--validate")
+    export = invoke("rtest", "--export-c", "--test", "gmii_pad_1000", "--seed", "1", "--json")
+    assert export["status"] == "GENERATED" and export["evidence_state"] == "CLEAN"
+    from pathlib import Path
+    header, source = map(Path, export["outputs"])
+    assert "ethernet_write32" in source.read_text()
+    import shutil
+    import subprocess
+    if shutil.which("cc"):
+        subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-fsyntax-only",
+                        "-I", str(run / "design/rtl/csr/sw"), str(source)], check=True, timeout=30)
+    assert header.is_file()
     before = snapshot_files(run)
     result = invoke("rtest", "--show", "--json")
     assert len(result["tests"]) == 21

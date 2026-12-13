@@ -52,8 +52,9 @@ class RTLTestsCLI:
 @click.option("--setup", is_flag=True, help="Create missing editable scenario sources.")
 @click.option("--validate", is_flag=True, help="Build, validate and accept authored scenarios without simulation.")
 @click.option("--run", "simulate", is_flag=True, help="Compile and simulate one accepted scenario with shared Cocotb runtime/Verilator.")
+@click.option("--export-c", is_flag=True, help="Export accepted static CSR configuration as C; no simulation.")
 @click.option("--itf", type=click.Choice(("reg_iface", "tlul", "axi_lite", "axi")), help="Select RTL interface; remembered across compatible stages.")
-@click.option("--test", help="Scenario ID for simulation, waveform or result view/report; remembered per workspace.")
+@click.option("--test", help="Scenario ID for simulation, C export, waveform or result view/report; remembered per workspace.")
 @click.option("--list", "list_tests", is_flag=True, help="List authored Python scenario modules.")
 @click.option("--summary", is_flag=True, help="Read recorded results and Evidence.")
 @click.option("--show", is_flag=True, help="Read recorded details without executing scenarios.")
@@ -74,34 +75,38 @@ class RTLTestsCLI:
 @click.option("--clean", is_flag=True, help="Remove generated simulation outputs only.")
 @click.option("--coverage/--no-coverage", default=False, help="Instrument simulation; aggregate afterwards with fx coverage --run.")
 @click.option("--waves/--no-waves", default=True, help="Record FST waveform during --run; disable for large simulations.")
-@click.option("--seed", type=click.IntRange(min=0), default=None, help="Simulation seed (default 1).")
+@click.option("--seed", type=click.IntRange(min=0), default=None, help="Scenario seed for simulation or C export (default 1).")
 @click.option("--timeout", type=click.FloatRange(min=0, min_open=True), default=None, help="Simulation timeout in seconds (default 900).")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON.")
 @click.option("--plain", is_flag=True, help="Print plain text.")
 @click.pass_context
-def command(ctx, ws, setup, validate, simulate, itf, test, list_tests,
+def command(ctx, ws, setup, validate, simulate, export_c, itf, test, list_tests,
             summary, show, report, open_report, interfaces, wave, viewer, display_backend, wave_format, wave_view, wave_layout, prepare_only,
             clean, coverage, waves, seed, timeout, as_json, plain):
     """Validate flags, invoke the public API once, and render the actual Result."""
-    operations = {"setup": setup, "validate": validate, "run": simulate,
+    operations = {"setup": setup, "validate": validate, "run": simulate, "export-c": export_c,
                   "list": list_tests, "summary": summary, "show": show, "report": report, "wave": wave, "clean": clean}
     if sum(operations.values()) > 1:
         raise click.UsageError("select one RTL test operation")
     if interfaces and (not show or test is not None or itf is not None):
         raise click.UsageError("--interfaces requires --show without --test or --itf")
     if test is not None and (setup or validate or list_tests or clean):
-        raise click.UsageError("--test requires a simulation or result view/report")
+        raise click.UsageError("--test requires a simulation, C export or result view/report")
     if open_report and (not report or as_json):
         raise click.UsageError("--open requires --report without --json")
     if clean and itf is None:
         raise click.UsageError("--clean requires --itf")
     if (simulate or wave) and (itf is None or test is None):
         raise click.UsageError("--run/--wave requires --itf and --test")
-    if (coverage or seed is not None or timeout is not None) and not simulate:
-        raise click.UsageError("--coverage/--seed/--timeout requires --run")
+    if (coverage or timeout is not None) and not simulate:
+        raise click.UsageError("--coverage/--timeout requires --run")
+    if seed is not None and not (simulate or export_c):
+        raise click.UsageError("--seed requires --run or --export-c")
     if (wave and not prepare_only and as_json) or (plain and as_json):
         raise click.UsageError("incompatible output options")
     from click.core import ParameterSource
+    if export_c and (not test or ctx.get_parameter_source("itf") == ParameterSource.COMMANDLINE):
+        raise click.UsageError("--export-c requires --test without --itf")
     if not simulate and ctx.get_parameter_source("waves") == ParameterSource.COMMANDLINE:
         raise click.UsageError("--waves/--no-waves requires --run")
     if not wave and (prepare_only or any(ctx.get_parameter_source(name) == ParameterSource.COMMANDLINE
@@ -112,7 +117,7 @@ def command(ctx, ws, setup, validate, simulate, itf, test, list_tests,
         action = "interfaces"
     try:
         result = ctx.obj.api.execute(RTLTestsRequest(action, ws, test,
-                            itf or "all", viewer, coverage, 1 if seed is None else seed,
+                            ("all" if export_c else itf or "all"), viewer, coverage, 1 if seed is None else seed,
                             900 if timeout is None else timeout,
                             display_backend=display_backend, wave_format=wave_format,
                             wave_view=wave_view, wave_layout=wave_layout, prepare_only=prepare_only, waves=waves))

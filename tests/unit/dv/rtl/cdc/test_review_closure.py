@@ -198,8 +198,8 @@ def test_compact_ledger_preserves_history_and_legacy_read(record):
     history = deepcopy(first["review"]["history"])
     ledger = record.folder / "reviews.json"
     packed = json.loads(ledger.read_text())
-    assert packed["schema"] == 2
-    assert len(packed["traces"]) < sum(len(e["observations"]) for e in packed["events"])
+    assert packed["schema"] == 3
+    assert len(packed["references"]["traces"]) < sum(len(e["observations"]) for e in packed["events"])
     # The same verified historical observations remain readable in schema 1.
     legacy = {"schema": 1, "events": history}
     ledger.write_text(json.dumps(legacy))
@@ -211,7 +211,7 @@ def test_compact_ledger_preserves_history_and_legacy_read(record):
     assert record.inspect()["review"]["history"] == history
     updated = record.decide("all", "assessment")
     assert updated["review"]["history"][0] == history[0]
-    assert json.loads(ledger.read_text())["schema"] == 2
+    assert json.loads(ledger.read_text())["schema"] == 3
 
 
 def test_bad_compact_trace_reference_is_rejected(record):
@@ -220,7 +220,7 @@ def test_bad_compact_trace_reference_is_rejected(record):
     ledger = record.folder / "reviews.json"
     data = json.loads(ledger.read_text())
     row = data["events"][0]["observations"][0]
-    row["rtl_trace_index"] = len(data["traces"])
+    row["rtl_trace"] = len(data["references"]["traces"])
     ledger.write_text(json.dumps(data))
     run = record.source.parent
     EvidenceTask(EvidenceRequest(run, "record", record.stage + "/reviews",
