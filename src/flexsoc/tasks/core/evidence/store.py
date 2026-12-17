@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 from flexsoc.tasks.core.evidence.sources import authored_inventory
 
 

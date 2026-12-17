@@ -46,7 +46,7 @@ def vector_review(workspace: Path, project: Path, interface: str) -> dict:
     import re
     from flexsoc.api.dv.rtl.functional.api import RTLTestsAPI, RTLTestsRequest
     from flexsoc.tasks.core.evidence.store import EvidenceStore
-    from flexsoc.tasks.dv.vectors import load_verified_vectors
+    from flexsoc.tasks.dv.rtl.functional.scenario import load_verified_vectors
     from flexsoc.tasks.signoff.signoff import SignoffRequest, SignoffTask
 
     store = EvidenceStore(workspace)

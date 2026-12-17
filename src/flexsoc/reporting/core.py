@@ -49,7 +49,7 @@ def render(document: dict) -> str:
     """Render a portable HTML snapshot with no external assets or executable input."""
     if document.get("schema") != "flexsoc.review.v1":
         raise ValueError("unsupported review schema")
-    return templates.render("reporting/review.html.j2", payload=embedded_json(document))
+    return templates.render("reporting/review/index.html.j2", payload=embedded_json(document))
 
 
 def write_report(folder: Path, document: dict) -> None:

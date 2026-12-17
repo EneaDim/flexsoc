@@ -882,7 +882,7 @@ export CANDIDATE
 python - <<'PYTHON'
 import os
 from pathlib import Path
-from flexsoc.tasks.dv.vectors import transfer_verified_vectors
+from flexsoc.tasks.dv.rtl.functional.scenario import transfer_verified_vectors
 
 transfer_verified_vectors(Path(os.environ["SOURCE_WS"]),
                           Path(os.environ["CANDIDATE"]), "impulse_response", 1)

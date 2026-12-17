@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 from flexsoc.tasks.design.soc.composition import Composition, read_hjson, safe_path
 from flexsoc.tasks.design.soc.interconnect.topology import Topology
 

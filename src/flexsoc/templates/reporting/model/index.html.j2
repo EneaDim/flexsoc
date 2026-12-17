@@ -1,0 +1,28 @@
+<<% extends "reporting/base.html.j2" %>>
+<<% block title %>>FlexSoC · Model Verification Explorer<<% endblock %>>
+<<% block identity %>>Model verification<<% endblock %>>
+<<% block styles %>><<% include "reporting/model/explorer.css.j2" %>><<% endblock %>>
+<<% block content %>>
+<div class="app">
+  <aside class="sidebar">
+    <div class="eyebrow">Review sections</div>
+    <nav id="navigation" aria-label="Review sections"></nav>
+    <p class="muted">Offline model review. Snapshot, not live qualification.</p>
+  </aside>
+  <main class="main">
+    <div id="breadcrumb" class="breadcrumb"></div>
+    <h1 id="title"></h1>
+    <div id="subtitle" class="muted"></div>
+    <div id="warnings"></div>
+    <div id="content"></div>
+    <footer>FlexSoC · Read-only review of recorded results. Regenerate after executing new tests or editing inputs.</footer>
+  </main>
+</div>
+<noscript>This offline explorer requires local JavaScript. Open the recorded results and source files directly if JavaScript is disabled.</noscript>
+<<% endblock %>>
+<<% block scripts %>>
+<script type="application/json" id="model-data"><<: payload :>></script>
+<script>
+  <<% include "reporting/model/explorer.js.j2" %>>
+</script>
+<<% endblock %>>

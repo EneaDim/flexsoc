@@ -22,9 +22,12 @@
 # Period : <<: clock.period_text :>> ns (<<: clock.period_origin :>>)
 create_clock -name {<<: clock.port :>>} -period <<: clock.period_text :>> [get_ports {<<: clock.port :>>}]
 
+<<% else %>><<% if virtual %>># No physical clock. The authored virtual clock constrains input-to-output timing.
+create_clock -name {<<: virtual.name :>>} -period <<: virtual.period_text :>>
+
 <<% else %>># No primary clocks established. Review the Graph and Config.
 
-<<% endfor %>>
+<<% endif %>><<% endfor %>>
 # =============================================================================
 # 2. GENERATED CLOCKS
 # =============================================================================
@@ -99,7 +102,7 @@ set_clock_uncertainty <<: clock.uncertainty_text :>> [get_clocks {<<: clock.port
 # Graph sources: <<: port.sources :>>
 # TODO: assign a justified input delay reference and transition
 <<% else %>># Status: TIMED
-# Clock : <<: port.clock :>> (Graph register frontier)
+# Clock : <<: port.clock :>> (<<% if virtual %>>authored virtual timing reference<<% else %>>Graph register frontier<<% endif %>>)
 set_input_delay -clock {<<: port.clock :>>} -min 0 [get_ports {<<: port.name :>>}]
 set_input_delay -clock {<<: port.clock :>>} -max <<: port.delay :>> [get_ports {<<: port.name :>>}]
 set_input_transition <<: port.electrical :>> [get_ports {<<: port.name :>>}]
@@ -118,7 +121,7 @@ set_input_transition <<: port.electrical :>> [get_ports {<<: port.name :>>}]
 # Graph sources: <<: port.sources :>>
 # TODO: assign a justified output delay reference and load
 <<% else %>># Status: TIMED
-# Clock : <<: port.clock :>> (Graph register frontier)
+# Clock : <<: port.clock :>> (<<% if virtual %>>authored virtual timing reference<<% else %>>Graph register frontier<<% endif %>>)
 set_output_delay -clock {<<: port.clock :>>} -min 0 [get_ports {<<: port.name :>>}]
 set_output_delay -clock {<<: port.clock :>>} -max <<: port.delay :>> [get_ports {<<: port.name :>>}]
 set_load <<: port.electrical :>> [get_ports {<<: port.name :>>}]

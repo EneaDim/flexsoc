@@ -9,7 +9,7 @@ import click
 from flexsoc.api.dv.rtl.dft.api import DftAPI
 from flexsoc.interfaces.cli.dv.rtl.crossing_output import render_screening
 from flexsoc.interfaces.cli.help import FlowHelpCommand, workflow_help
-from flexsoc.tasks.config.context import repository_root
+from flexsoc.tasks.config.config import repository_root
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 from flexsoc.tasks.dv.rtl.crossing.encoding import pack_document
 from flexsoc.tasks.dv.rtl.dft.dft import DftRequest

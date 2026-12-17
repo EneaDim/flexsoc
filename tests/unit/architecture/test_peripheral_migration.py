@@ -6,7 +6,7 @@ import shutil
 import pytest
 from scripts.run_ip_flow import FIXTURES, fixture_languages
 from flexsoc.tasks.config.config import ConfigTask, ConfigRequest
-from flexsoc.tasks.spec.documents import SpecDocuments
+from flexsoc.tasks.spec.spec import SpecDocuments
 from flexsoc.tasks.dv.rtl.functional.tests import load_scenario, scenario_sources
 
 

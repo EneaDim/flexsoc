@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from flexsoc.executors.resources import worker_count
 from flexsoc.tasks.core.asic import StageResult, external_hashes, native, require_files
 from flexsoc.tasks.core.pdk.views import Technology, executable
-from flexsoc.tasks.dv import vectors
+from flexsoc.templates.dv.rtl.functional.support import export
 from flexsoc.tasks.dv.rtl.functional.scenario import load_scenario
 from flexsoc.tasks.dv.rtl.functional.simulator import Simulator
 from flexsoc.tasks.signoff.common import AnalysisRequest, AnalysisTask
@@ -194,7 +194,7 @@ class GlsTask(AnalysisTask[GlsResult]):
                     != ("ACCEPTED", "CLEAN", "VERIFIED")
                     or not vector_inputs.keys() <= accepted.inputs.keys()):
                 raise ValueError("Model vector provenance not accepted; run fx rtest --validate")
-            external.update(external_hashes((Path(vectors.__file__),)))
+            external.update(external_hashes((Path(export.__file__),)))
         if scenario.rtl_parameters != syn["parameters"]:
             raise ValueError("GLS Scenario parameters differ from the synthesized specialization")
         external.update(external_hashes((self.project / "src/flexsoc/tasks/dv/rtl/functional").glob("*.py")))
@@ -218,5 +218,5 @@ class GlsTask(AnalysisTask[GlsResult]):
         """Produce the native analysis or correlate the recorded reports."""
         return run_gls(work, self.top, prepared["target"], prepared["scenarios"], prepared["regmap"],
                        flist.inspect().native_lines,
-                       self.root / f"design/rtl/interfaces/{self.request.interface}/{self.top}.sv", artifacts["netlist"],
+                       flist.entry, artifacts["netlist"],
                        tech, cfg["test"], cfg["seed"], syn["parameters"], build_profile=cfg["build_profile"])

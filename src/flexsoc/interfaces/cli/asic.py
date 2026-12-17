@@ -8,8 +8,8 @@ import click
 from flexsoc.interfaces.cli.help import FlowHelpCommand, workflow_help
 from flexsoc.interfaces.cli.review import REVIEW_STAGES, ReviewCommand
 from flexsoc.interfaces.cli.output import (render_table, rich_output, short_path, render_stage_status, format_bytes)
-from flexsoc.tasks.config.context import Workspace
-from flexsoc.tasks.design.rtl.interfaces import IP_INTERFACES
+from flexsoc.tasks.config.config import Workspace
+from flexsoc.tasks.design.rtl.interfaces import IP_INTERFACES, ASIC_INTERFACES
 from flexsoc.tasks.signoff.common import ANALYSES
 
 
@@ -322,7 +322,7 @@ def asic_command(name, api_type, request_type):
                    **({"review_stage": name} if name in REVIEW_STAGES else {}), context_settings={"help_option_names": ["-h", "--help"]},
                    help=asic_help(name))
     @click.option("--ws", type=click.Path(path_type=Path), help="Workspace path.")
-    @click.option("--itf", "itf", type=click.Choice(IP_INTERFACES), default="reg_iface", show_default=True,
+    @click.option("--itf", "itf", type=click.Choice(ASIC_INTERFACES if name in ("syn", "sta", "power_estimate", "gls", "power_analysis") else IP_INTERFACES), default="reg_iface", show_default=True,
                   help="One RTL interface.")
     @click.option("--setup", is_flag=True, help="Create missing editable settings; preserve existing edits.")
     @click.option("--validate", is_flag=True, help="Validate and accept authored settings.")

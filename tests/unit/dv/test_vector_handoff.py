@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from flexsoc.tasks.core.evidence.store import EvidenceStore
-from flexsoc.tasks.dv.vectors import load_verified_vectors, transfer_verified_vectors
+from flexsoc.tasks.dv.rtl.functional.scenario import load_verified_vectors, transfer_verified_vectors
 from tests.unit.dv.test_portable_vectors import producer
 
 
@@ -78,7 +78,7 @@ def test_dsp_fixture_replays_native_model_artifact(tmp_path, profile, case, sour
     from flexsoc.tasks.dv.model.tests import ModelTestsTask, ModelTestsRequest
     from flexsoc.tasks.dv.rtl.functional.scenario import load_scenario
     from flexsoc.tasks.dv.rtl.functional.tests import RTLTestsTask, RTLTestsRequest
-    from flexsoc.tasks.dv.vectors import wire_records
+    from flexsoc.templates.dv.rtl.functional.support.export import wire_records
     from flexsoc.tasks.signoff.gls.gls import GlsTask, GlsRequest
     from flexsoc.templates.engine import templates
 

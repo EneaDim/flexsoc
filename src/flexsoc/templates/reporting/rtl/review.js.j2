@@ -1,8 +1,6 @@
-<script>
 'use strict';
-<<% include "reporting/theme.js.j2" %>>
 (() => {
-  bindReviewTheme(document.getElementById('review-theme'));
+  bindReviewTheme(document.getElementById('theme'));
   const search=document.getElementById('case-search'),outcome=document.getElementById('case-outcome');
   const filter=()=>{const text=search.value.toLowerCase(),state=outcome.value;
     document.querySelectorAll('[data-case-row]').forEach(row=>{
@@ -14,4 +12,3 @@
     const text=e.target.value.toLowerCase();document.querySelectorAll('[data-source-path]').forEach(node=>{node.hidden=!node.dataset.sourcePath.toLowerCase().includes(text);});
   });
 })();
-</script>

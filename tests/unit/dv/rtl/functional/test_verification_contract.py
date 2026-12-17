@@ -8,7 +8,7 @@ import shutil
 import yaml
 
 import pytest
-from flexsoc.tasks.spec.documents import SpecDocuments
+from flexsoc.tasks.spec.spec import SpecDocuments
 from flexsoc.tasks.dv.rtl.functional.tests import load_scenario, scenario_sources
 from scripts.run_ip_flow import FIXTURES, fixture_settings
 

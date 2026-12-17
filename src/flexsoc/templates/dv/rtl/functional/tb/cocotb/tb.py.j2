@@ -48,7 +48,10 @@ def build_tb(dut, scenario) -> Testbench:
         ready=<<: binding.ready :>>, fields=<<: binding.fields :>>,
     )
 <<% endfor %>>
-<<% endif %>>    return tb
+<<% endif %>><<% if pin_bindings | default([]) %>>    # Direct pin groups: explicit drive/sample operations, no handshake.
+<<% for binding in pin_bindings %>>    tb.add_pins(<<: binding.name :>>, direction=<<: binding.direction :>>,
+                clock=<<: binding.clock :>>, fields=<<: binding.fields :>>, formats=<<: binding.formats :>>)
+<<% endfor %>><<% endif %>>    return tb
 
 
 # 6. Simulation entry point: runner owns reset, CONFIG, sequence and drain.

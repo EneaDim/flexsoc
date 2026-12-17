@@ -6,7 +6,7 @@ import pytest
 
 from flexsoc.interfaces.cli import review
 from flexsoc.interfaces.cli.main import FlexSoCCLI
-from flexsoc.tasks.config.context import RuntimeSettings
+from flexsoc.tasks.config.config import RuntimeSettings
 from flexsoc.tasks.syn.algorithms import SYNTHESIS_PROFILES
 
 

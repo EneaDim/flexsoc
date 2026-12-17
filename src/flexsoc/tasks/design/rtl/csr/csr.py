@@ -10,7 +10,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace, repository_root
+from flexsoc.tasks.config.config import Workspace, repository_root
 from flexsoc.executors.process import ExecutionContext
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.core.evidence.store import EvidenceStore

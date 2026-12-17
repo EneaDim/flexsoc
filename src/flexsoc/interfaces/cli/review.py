@@ -14,7 +14,7 @@ import click
 from click.core import ParameterSource
 
 from flexsoc.interfaces.cli.help import FlowHelpCommand, StructuredHelpCommand, workflow_help
-from flexsoc.tasks.config.context import Workspace, repository_root
+from flexsoc.tasks.config.config import Workspace, repository_root
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES, IP_INTERFACES
 
 
@@ -271,7 +271,7 @@ def ppa_command():
                         "itf", "profiles", "activity", "duty", "path_limit", "require_complete")):
                     raise click.UsageError("exploration settings require --run")
                 if output is None:
-                    from flexsoc.tasks.config.context import RuntimeSettings
+                    from flexsoc.tasks.config.config import RuntimeSettings
                     source = Workspace(ws).root
                     saved = {} if ctx.meta.get("flexsoc_isolated") else RuntimeSettings(source).read()
                     previous = saved.get("ppa", {}).get("last_output")
@@ -316,7 +316,7 @@ def ppa_command():
             if view:
                 open_report(output / "index.html")
             if not ctx.meta.get("flexsoc_isolated") and (output / "report.json").is_file():
-                from flexsoc.tasks.config.context import RuntimeSettings
+                from flexsoc.tasks.config.config import RuntimeSettings
                 RuntimeSettings(source).update(lambda data: data.setdefault("ppa", {}).update(last_output=str(output)))
             status = exploration_status(result, require_complete)
             if status:

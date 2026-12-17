@@ -95,24 +95,6 @@ def validate_vectors(data: dict) -> None:
                         raise ValueError(f"vector value out of range: {name}.{field}")
 
 
-def write_vectors(artifact_dir: Path, data: dict) -> Path:
-    """Export checked values under the native Model Test artifact directory.
-
-    This is not a PASS decision: only the native runner and Evidence can
-    establish that the authored case actually passed.
-    """
-    validate_vectors(data)
-    path = artifact_dir / "vectors" / _identity(data["case"], data["seed"])
-    if any(part.is_symlink() for part in (path, *path.parents)):
-        raise ValueError(f"unsafe vector artifact path: {path}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # Reject duplicate exports rather than silently replacing another test's data.
-    with path.open("x", encoding="utf-8") as stream:
-        json.dump(data, stream, indent=2, sort_keys=True, allow_nan=False)
-        stream.write("\n")
-    return path
-
-
 class VerifiedVectors(NamedTuple):
     """Validated vector data and consumed files; not itself an Evidence seal."""
 
@@ -153,9 +135,12 @@ class RunArtifacts:
         self.root = root
         self.widths = {}
         self.index = 0
-        for name, monitor in tb.monitors.items():
+        groups = {name: monitor.binding.fields for name, monitor in tb.monitors.items()}
+        pin_groups = getattr(tb, "pin_groups", {})
+        groups.update({name: group["fields"] for name, group in pin_groups.items()})
+        for name, fields in groups.items():
             self.widths[name] = {}
-            for field, pin in monitor.binding.fields.items():
+            for field, pin in fields.items():
                 handle = getattr(tb.dut, pin)
                 self.widths[name][field] = len(handle) if hasattr(handle, "__len__") else 1
         if root is not None:
@@ -169,6 +154,7 @@ class RunArtifacts:
                 "requirements": scenario.requirements, "timeout_us": scenario.timeout_us,
                 "drain_cycles": scenario.drain_cycles, "ignored_outputs": scenario.ignored_outputs,
                 "vectors": {name: {"fields": fields, "encoding": "raw unsigned bit patterns",
+                                     "protocol": "pins" if name in pin_groups else "stream",
                                      "format": "hex" if len(fields) == 1 else "jsonl"}
                             for name, fields in self.widths.items()},
             }, indent=2, sort_keys=True) + "\n", encoding="utf-8")

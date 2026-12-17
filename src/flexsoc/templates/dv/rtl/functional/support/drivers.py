@@ -240,6 +240,21 @@ class CycleDriver:
         return len(pins)
 
 
+def validate_payload(dut, name, fields, records, *, numeric=None):
+    """Check logical records against actual simulator pin widths."""
+    for record in records:
+        if set(record) != set(fields):
+            raise ValueError(f"{name}: expected payload fields {sorted(fields)}")
+        for field, value in record.items():
+            pin = getattr(dut, fields[field])
+            width = len(pin) if hasattr(pin, "__len__") else 1
+            if numeric and field in numeric:
+                if numeric[field]["width"] != width:
+                    raise ValueError(f"{name}.{field}: numerical format disagrees with {width}-bit pin")
+            elif not isinstance(value, int) or not 0 <= value < 1 << width:
+                raise ValueError(f"{name}.{field}: value outside {width}-bit field")
+
+
 @dataclass(frozen=True, slots=True)
 class StreamBinding:
     """Bind logical payload fields to an explicit valid/ready boundary."""
@@ -251,17 +266,7 @@ class StreamBinding:
 
     def validate_records(self, dut, records, *, numeric=None):
         """Check raw payloads or explicit numerical output widths against actual pins."""
-        for record in records:
-            if set(record) != set(self.fields):
-                raise ValueError(f"{self.valid}: expected payload fields {sorted(self.fields)}")
-            for field, value in record.items():
-                pin = getattr(dut, self.fields[field])
-                width = len(pin) if hasattr(pin, "__len__") else 1
-                if numeric and field in numeric:
-                    if numeric[field]["width"] != width:
-                        raise ValueError(f"{self.valid}.{field}: numerical format disagrees with {width}-bit pin")
-                elif not isinstance(value, int) or not 0 <= value < 1 << width:
-                    raise ValueError(f"{self.valid}.{field}: value outside {width}-bit field")
+        validate_payload(dut, self.valid, self.fields, records, numeric=numeric)
 
     async def sample(self, dut, period_ps: int):
         """Capture stable pre-edge handshake values, then await the transfer edge."""

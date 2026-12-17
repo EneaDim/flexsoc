@@ -104,6 +104,16 @@ Graph; CDC and RDC require the current Graph, which verifies Filelist and live
 source/include closure. SDC is an optional, explicitly selected CDC/RDC input.
 None of these analyses implicitly executes an upstream stage or repairs its records.
 
+For an explicit `direct` scope with no configured clock domains, an empty
+register inventory is not by itself a coverage failure or proof of clockless
+logic. The shared clockless checks must establish the supported continuous-
+assignment subset, observed output drivers and acyclic dependencies without
+extraction limitations or ambiguous drivers. Only then can sequential CDC/RDC
+checks be marked not applicable; boundary checks remain active. DFT can mark
+its empty sequential inventories not applicable with accepted SDC intent;
+a virtual I/O clock is not a physical scan clock. Other scopes retain the
+missing-register coverage diagnostic.
+
 ```bash
 fx flist --validate
 fx graph --validate
@@ -247,6 +257,10 @@ fx lint --view
 ### Priority policy and ownership
 
 The tracked policy is `src/flexsoc/tasks/design/rtl/lint/priority-map.json`.
+Its classification and offline catalog reader live together in `lint.py`
+next to that policy. An explicit developer audit is available through
+`python -m flexsoc.tasks.design.rtl.lint.lint`; ordinary lint and catalog
+inspection never contact vendor websites.
 It contains `default` and `tools`, with `P0`–`P3` lists for Slang, Verilator
 and Verible lint. Error/fatal severity always maps to P0; unlisted
 non-errors use the policy default (P2). Native severity and code are

@@ -169,7 +169,7 @@ class Scenario:
                 if any(set(record) != set(interfaces[name]["fields"]) for frame in frames for record in frame.records):
                     raise ValueError(f"{name}: expected payload fields disagree with binding")
             if clocks is not None:
-                known = clocks | {item["clock"] for item in interfaces.values()}
+                known = clocks | {item["clock"] for item in interfaces.values() if item.get("clock")}
                 if set(self.clock_periods) - known:
                     raise ValueError("scenario contains an unconfigured clock override")
 

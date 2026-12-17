@@ -54,9 +54,15 @@ async def sequence(tb: Testbench) -> None:
 <<% endfor %>>    # Initialize ATOP extension pins explicitly when not driven by the BFM.
 <<% endif %>>
 <<% endif %>>    # A. Initial functional input driving.
-<<% for name in input_interfaces %>>    # await tb.send("<<: name :>>")
+<<% for name in input_interfaces %>><<% if name in pin_interfaces | default([]) %>>    # for record in INPUTS["<<: name :>>"]:
+    #     await tb.drive_pins("<<: name :>>", record)
+    #     Sample the corresponding output group before driving the next record.
+<<% else %>>    # await tb.send("<<: name :>>")
+<<% endif %>>
 <<% endfor %>>    # B. Output monitoring and scoreboard checkpoints.
-<<% for name in output_interfaces %>>    # await tb.wait_checked("<<: name :>>")  # For a nonempty expected frame.
+<<% for name in output_interfaces %>><<% if name in pin_interfaces | default([]) %>>    # await tb.sample_pins("<<: name :>>"<<% if not clock_names %>>, settle_ps=1000<<% endif %>>)  # Explicit output observation.
+<<% else %>>    # await tb.wait_checked("<<: name :>>")  # For a nonempty expected frame.
+<<% endif %>>
 <<% endfor %>><<% if csr_names %>>
     # C. Optional runtime control changes through the physical CSR bus.
     # await tb.write("bank.REGISTER", new_value)

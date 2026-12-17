@@ -5,7 +5,7 @@ from flexsoc.api.syn import SynAPI, SynRequest
 from flexsoc.api.signoff.sta import StaAPI, StaRequest
 from flexsoc.api.signoff.power_estimate import PowerEstimateAPI, PowerEstimateRequest
 from flexsoc.exploration.report import current, summarize_trial
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.design.rtl.interfaces import IP_INTERFACES
 from flexsoc.tasks.syn.algorithms import SYNTHESIS_PROFILES

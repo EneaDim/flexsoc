@@ -17,7 +17,7 @@ from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 from flexsoc.tasks.design.rtl.graph.analysis import inspect_ast
 from flexsoc.tasks.design.rtl.graph.ast import RAW_AST, COMPRESSED_AST, ast_name, compress_ast, read_ast
 from flexsoc.tasks.design.rtl.graph.boundary import module_boundary
-from flexsoc.tasks.config.configuration import Configuration
+from flexsoc.tasks.config.config import Configuration
 from flexsoc.tasks.design.rtl.graph.clock_reset import discovered_domains, reconcile_domains
 
 

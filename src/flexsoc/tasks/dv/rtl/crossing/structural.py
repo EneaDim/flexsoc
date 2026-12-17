@@ -771,8 +771,14 @@ def _normalize_types(ast: dict, *, consume_ast: bool = False) -> dict:
     return tree
 
 
-def load_design(ast: dict, top: str, config: dict | None = None, *, consume_ast: bool = False) -> Design:
-    """Collect hierarchical assignments and edge-triggered register endpoints."""
+def load_design(ast: dict, top: str, config: dict | None = None, *,
+                consume_ast: bool = False, clockless_candidate: bool = False) -> Design:
+    """Collect hierarchical assignments and edge-triggered register endpoints.
+
+    A caller screening explicit clockless intent may omit the generic missing
+    register diagnostic after the AST gate. It must still check the extracted
+    structure with clockless_structure_issue before accepting that intent.
+    """
     aliases = {str(n["addr"]): n.get("target") for n in _nodes(ast)
                if n.get("kind") == "TypeAlias" and "addr" in n}
 
@@ -1340,6 +1346,6 @@ def load_design(ast: dict, top: str, config: dict | None = None, *, consume_ast:
         design.xor_outputs.pop(signal, None)
         design.event_logic.pop(signal, None)
         design.event_muxes.pop(signal, None)
-    if not design.registers:
+    if not design.registers and not clockless_candidate:
         design.limitations.add("No sequential register endpoints observed; complete coverage not established")
     return design

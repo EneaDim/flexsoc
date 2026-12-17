@@ -12,8 +12,7 @@ from rich.console import Console
 from rich.table import Table
 from rich import box
 
-from flexsoc.tasks.design.rtl.lint.catalog import inspect_rows
-from flexsoc.tasks.design.rtl.lint.priority import TOOLS, PRIORITIES, read_policy, POLICY_PATH
+from flexsoc.tasks.design.rtl.lint.lint import POLICY_PATH, PRIORITIES, TOOLS, inspect_rows, read_policy
 from flexsoc.interfaces.cli.dv.rtl.lint.rendering import _use_color
 
 

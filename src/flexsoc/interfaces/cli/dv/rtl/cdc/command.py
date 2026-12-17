@@ -4,7 +4,7 @@ import re
 import sys
 from pathlib import Path
 
-from flexsoc.tasks.config.context import repository_root
+from flexsoc.tasks.config.config import repository_root
 import click
 from flexsoc.api.dv.rtl.cdc.api import CdcAPI
 from flexsoc.tasks.dv.rtl.cdc.cdc import CdcRequest

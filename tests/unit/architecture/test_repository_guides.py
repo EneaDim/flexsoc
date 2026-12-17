@@ -68,6 +68,7 @@ def test_numbered_primary_tutorials():
         "03_multi_clock_dsp.md",
         "04_processorless_soc.md",
         "05_processor_soc.md",
+        "06_bottom_up_module.md",
     ]
     assert sorted(p.name for p in root.glob("[0-9][0-9]_*.md")) == expected
     text = (root / "readme.md").read_text()
@@ -162,7 +163,7 @@ def test_fundamental_documented_contracts(capsys):
 def test_documented_config_schema(tmp_path):
     """Validate the authored JSON examples using the real Config schema."""
     import json
-    from flexsoc.tasks.config.configuration import Configuration
+    from flexsoc.tasks.config.config import Configuration
 
     text = (REPOSITORY / "docs/03_workspace.md").read_text()
     for block in re.findall(r"```json\n(.*?)\n```", text, re.DOTALL):

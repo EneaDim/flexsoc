@@ -115,7 +115,7 @@ def test_offline_report_escapes_payload_and_preserves_json(tmp_path):
               "power_scenarios": [{"id": "vectorless", "kind": "primary_input_assumption"}]}
     write_report(tmp_path, report)
     html = (tmp_path / "index.html").read_text()
-    assert "--orange:#ff9b3d" in html and "--blue:#64c9ff" in html
+    assert "--orange: #ff9b3d" in html and "--blue: #64c9ff" in html
     assert "</script><script>alert(1)" not in html and "\\u003c/script" in html
     data = json.loads((tmp_path / "report.json").read_text())
     assert data["source"] == report["source"] and data["pareto_by_scenario"]["vectorless"] == ["area3"]

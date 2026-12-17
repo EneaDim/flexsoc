@@ -611,7 +611,8 @@ def check_boundary(design: Design, config: dict, ports: tuple[dict, ...] | None)
     return findings
 
 
-def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = None) -> dict:
+def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = None,
+               *, clockless: bool = False) -> dict:
     """Execute independent RDC checks and expose all unproven obligations."""
     crossings = find_crossings(design)
     independent, resetless = check_crossings(design, crossings)
@@ -670,6 +671,14 @@ def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = No
         "RDC-017": (RULES["RDC-017"]["name"], polarity),
         "RDC-018": (RULES["RDC-018"]["name"], boundary_checks),
     }
+    if clockless:
+        # The direct scope established the absence of sequential structure from
+        # the Graph. Keep boundary diagnostics; other empty checks are inapplicable.
+        checks = {key: (check[0], check[1], "NOT_APPLICABLE")
+                  if key != "RDC-018" and check[1] == [] else check
+                  for key, check in checks.items()}
+        if boundary_checks == []:
+            checks["RDC-018"] = (RULES["RDC-018"]["name"], [], "COMPLETE")
     result = analyze_result(checks, design.limitations)
     result["reset_domains"] = sorted({reset_domain(design, r.reset, r.reset_edge) for r in design.registers.values()
                                       if r.reset and reset_domain(design, r.reset, r.reset_edge)[0]})

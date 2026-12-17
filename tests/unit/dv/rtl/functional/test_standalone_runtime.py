@@ -100,7 +100,7 @@ assert not any(key == "flexsoc" or key.startswith("flexsoc.") for key in sys.mod
 def test_existing_authored_imports_share_class_identity():
     """Preserve real consumers while migrating their authored import paths."""
     from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench, Scoreboard
-    from flexsoc.tasks.dv.vectors import VerifiedVectors, validate_vectors, wire_records
+    from flexsoc.templates.dv.rtl.functional.support.export import VerifiedVectors, validate_vectors, wire_records
     from flexsoc.templates.dv.rtl.functional.support import export
 
     assert (Scenario, Testbench, Scoreboard) == (support.Scenario, support.Testbench,

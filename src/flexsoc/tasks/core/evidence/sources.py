@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 
 LANGUAGE_SUFFIXES = {"python": {".py"}, "c": {".c", ".h"}, "octave": {".m"}}
 DATA_SUFFIXES = {".json", ".yaml", ".yml", ".hjson", ".toml", ".txt", ".csv", ".npy", ".npz"}

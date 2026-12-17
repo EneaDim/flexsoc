@@ -1,0 +1,23 @@
+<<% extends "reporting/base.html.j2" %>>
+<<% block title %>>FlexSoC / Synthesis exploration<<% endblock %>>
+<<% block identity %>>Synthesis exploration<<% endblock %>>
+<<% block styles %>><<% include "reporting/synthesis/explorer.css.j2" %>><<% endblock %>>
+<<% block actions %>><button type="button" id="export">Export JSON</button><<% endblock %>>
+<<% block content %>>
+<main>
+<div class="eyebrow">Post-synthesis · Design space</div><h1>Synthesis exploration</h1><p class="muted" id="context"></p>
+<div id="reportNote" class="notice" hidden></div>
+<div class="notice">Pre-placement PPA only. Setup closure does not qualify routed timing, hold, equivalence or functional correctness. Power uses the selected scenario and lacks extracted parasitics.</div>
+<section class="grid" id="metrics" aria-label="Exploration summary"></section>
+<section class="panel"><h2>Trade-off explorer</h2><p class="muted small">Compare the measured candidates. Pareto candidates minimize area and selected power while maximizing worst setup slack. Choose a candidate from the selector, matrix or plot. Zoom with the wheel over the chart or the buttons; pan with the arrow controls.</p><div class="controls"><label>Power scenario<select id="scenario"></select></label><label>X axis<select id="x"></select></label><label>Y axis<select id="y"></select></label><label>Candidate filter<select id="filter"><option value="all">All candidates</option><option value="feasible">Setup feasible</option><option value="pareto">Pareto only</option><option value="incomplete">Incomplete / failed</option></select></label><label>Find profile<input id="search" type="search" placeholder="area3"></label></div><div class="plot-controls" aria-label="Plot navigation"><button id="zoomIn" type="button">Zoom +</button><button id="zoomOut" type="button">Zoom −</button><button id="panLeft" type="button" aria-label="Pan left">←</button><button id="panRight" type="button" aria-label="Pan right">→</button><button id="panUp" type="button" aria-label="Pan up">↑</button><button id="panDown" type="button" aria-label="Pan down">↓</button><button id="resetZoom" type="button">Reset zoom</button><span id="zoomState" class="muted small" aria-live="polite"></span></div><svg id="plot" class="chart" viewBox="0 0 940 360" role="img" aria-label="Interactive PPA scatter plot"></svg><div class="legend"><span><i style="background:var(--blue)"></i>Pareto</span><span><i style="background:var(--green)"></i>Setup feasible</span><span><i style="background:var(--red)"></i>Setup failed</span><span><i style="background:var(--yellow)"></i>Incomplete PPA</span></div><p id="plotNote" class="muted small" aria-live="polite"></p></section>
+<section class="panel"><h2>Candidate matrix</h2><div class="tablewrap" id="matrix"></div></section>
+<div class="split"><section class="panel" id="candidate"><h2>Candidate details</h2><div class="controls"><label>Selected profile<select id="candidateSelect"></select></label></div><div id="detail"></div></section><section class="panel"><h2>Mapped hierarchy</h2><p class="muted small">Exact mapped instance identities only. Child timing is a sample of reported capture paths, not a complete hierarchical STA. Unmatched leaf power is not imputed.</p><div id="hierarchy"></div></section></div>
+<section class="panel"><h2>Run provenance</h2><div id="provenance"></div></section><footer>FlexSoC · Offline report · No external assets or network requests.</footer>
+</main>
+<<% endblock %>>
+<<% block scripts %>>
+<script type="application/json" id="data"><<: report_json :>></script>
+<script>
+  <<% include "reporting/synthesis/explorer.js.j2" %>>
+</script>
+<<% endblock %>>

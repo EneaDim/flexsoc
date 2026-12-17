@@ -11,6 +11,7 @@ from flexsoc.tasks.dv.rtl.crossing.records import CrossingRecord
 from flexsoc.tasks.dv.rtl.crossing.review import update_reviews
 from flexsoc.tasks.dv.rtl.crossing.sdc import bind_clock_intent, resolve_sdc
 from flexsoc.tasks.dv.rtl.crossing.structural import load_design
+from flexsoc.tasks.design.rtl.graph.clock_reset import clockless_ast_issue, clockless_structure_issue
 from .checks import RULES, run_checks
 
 
@@ -105,8 +106,15 @@ class DftTask(InternalTask[DftResult]):
         config = json.loads(graph.flist.settings.read_text(encoding="utf-8"))
         ast = read_ast(state.ast)
         constraints = resolve_sdc(selected.read_text(encoding="utf-8"), ast, graph.top) if selected else None
-        design = load_design(ast, graph.top, config, consume_ast=True)
+        clockless = graph.interface == "direct" and config.get("clock_domains") == []
+        issue = clockless_ast_issue(ast, state) if clockless else ""
+        design = load_design(ast, graph.top, config, consume_ast=True,
+                             clockless_candidate=clockless and not issue)
         del ast
+        if clockless:
+            issue = issue or clockless_structure_issue(design)
+            if issue:
+                design.limitations.add(issue)
         details = None
         if constraints is not None:
             _, details = bind_clock_intent(constraints, design, config)

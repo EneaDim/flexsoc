@@ -5,7 +5,9 @@ import json
 import pytest
 
 from flexsoc.tasks.core.evidence.store import EvidenceStore
-from flexsoc.tasks.dv.vectors import load_verified_vectors, validate_vectors, wire_records, write_vectors
+from flexsoc.tasks.dv.rtl.functional.scenario import load_verified_vectors
+from flexsoc.templates.dv.rtl.functional.support.export import validate_vectors, wire_records
+from flexsoc.tasks.dv.model.tests import write_vectors
 
 
 def payload():
@@ -155,7 +157,8 @@ def test_opt_in_replay_acceptance_tracks_model_closure(tmp_path):
     folder.mkdir(parents=True)
     (folder / "__init__.py").write_text("")
     (folder / "impulse.py").write_text('''from pathlib import Path
-from flexsoc.tasks.dv.vectors import load_verified_vectors, wire_records
+from flexsoc.tasks.dv.rtl.functional.scenario import load_verified_vectors
+from flexsoc.templates.dv.rtl.functional.support.export import wire_records
 from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation
 
 async def sequence(ctx):
@@ -192,7 +195,8 @@ def build(seed=1):
     inputs, external = {}, {}
     gls.prepare({"test": "impulse", "seed": 1}, None, {}, {"parameters": {}}, inputs, external)
     assert key in inputs
-    assert any(path.endswith("/dv/vectors.py") for path in external)
+    assert any(path.endswith("/dv/rtl/functional/scenario.py") for path in external)
+    assert any(path.endswith("/support/export.py") for path in external)
     # New Model Test files invalidate only the replay, not an unrelated legacy case.
     authored_test = tmp_path / "dv/model/another_test.py"
     authored_test.write_text("# newly authored Model Test\n")

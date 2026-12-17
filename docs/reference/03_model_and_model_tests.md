@@ -458,11 +458,11 @@ results must remain distinct.
 
 ## 🔗 Source contract and references
 
-`tasks/design/model/model.py` and `reference.py` own model acceptance and
-source discovery. `tasks/dv/model/tests.py`, `scenarios.py`, `backends.py`
+`tasks/design/model/model.py` owns model acceptance and source discovery. `tasks/dv/model/tests.py`, `scenarios.py`, `backends.py`
 and `report.py` own the Model Tests lifecycle, native case observations and
-review. `tasks/dv/vectors.py` owns the portable vector contract. These paths
-are relative to `src/flexsoc/`.
+review. Model export belongs to `tasks/dv/model/tests.py`; verified vector
+import and transfer belong to `tasks/dv/rtl/functional/scenario.py`. These
+paths are relative to `src/flexsoc/`.
 
 - [pytest JUnit output](https://docs.pytest.org/en/stable/how-to/output.html)
 - [GNU Octave command-line options](https://docs.octave.org/interpreter/Command-Line-Options.html)
@@ -636,9 +636,11 @@ or CDC simulation; use the [RTL explorer](06_functional_verification.md#result-r
 
 ### Numerical vector implementation
 
-The portable schema-1/2 validation, exact wire encoding and writer are implemented
-in the pure `templates/dv/rtl/functional/support/export.py` template, without a dependency on framework tasks. The existing
-`flexsoc.tasks.dv.vectors` reader verifies the sealed Model Test result and
+The Model writer belongs to `tasks/dv/model/tests.py`. Portable schema-1/2
+validation and exact wire encoding use the same pure format routines in
+`templates/dv/rtl/functional/support/export.py`, which remains independent
+of framework tasks. The
+`flexsoc.tasks.dv.rtl.functional.scenario` reader verifies the sealed Model Test result and
 returns its source closure; it does not duplicate numerical validation.
 Authored Model tests write JSON directly under the selected runner
 `vectors/` directory, without importing FlexSoC. The Model Tests Task validates

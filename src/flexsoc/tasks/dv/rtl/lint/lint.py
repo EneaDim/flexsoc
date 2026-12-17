@@ -13,17 +13,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace, direct_target
 from flexsoc.executors.process import ExecutionContext
 from flexsoc.executors.command_log import append_external
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.design.rtl.flist.flist import Filelist
-from flexsoc.tasks.design.rtl.lint.priority import read_policy, classify
+from flexsoc.tasks.design.rtl.lint.lint import PRIORITIES, TOOLS, classify, read_policy
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
-TOOLS = ("slang", "verilator", "verible-syntax", "verible-lint")
-PRIORITIES = ("P0", "P1", "P2", "P3")
 _DIAG = re.compile(r"^(.*?):(\d+)(?::(\d+)(?:-\d+)?)?:\s*(?:(error|warning|note|info)\s*:\s*)?(.*)$", re.I)
 
 
@@ -376,10 +374,15 @@ class LintRecords:
         settings = Workspace(run).metadata / "settings.json"
         if settings.is_symlink() or not settings.is_file():
             raise FileNotFoundError(f"run configuration missing: {settings}")
-        self.top = json.loads(settings.read_text(encoding="utf-8"))["name"]
-        selected = (tuple(bus for bus in RTL_INTERFACES if bus != "axi" or
-                          (run / "design/rtl/interfaces/axi" / f"{self.top}.sv").is_file())
-                    if req.interface == "all" else (req.interface,))
+        config = json.loads(settings.read_text(encoding="utf-8"))
+        self.top = config["name"]
+        if req.interface != "all":
+            selected = (req.interface,)
+        elif direct_target(config):
+            selected = ("direct",)
+        else:
+            selected = tuple(bus for bus in RTL_INTERFACES if bus != "direct" and
+                             (bus != "axi" or (run / "design/rtl/interfaces/axi" / f"{self.top}.sv").is_file()))
         selected_tools = TOOLS if req.tool == "all" else (req.tool,)
         closures = []
         for bus in selected:

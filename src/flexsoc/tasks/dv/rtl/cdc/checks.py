@@ -623,6 +623,13 @@ def check_boundary(config: dict, ports: tuple[dict, ...] | None) -> list[dict] |
     associated = dict(config.get("input_clock_domains", {}))
     covered = set(associated)
     for name, binding in sorted(config.get("verification_interfaces", {}).items()):
+        if "valid" not in binding:
+            # Pin sampling timing is not evidence of an external launch clock.
+            # Preserve the ordinary input-boundary obligations below.
+            for pin in binding["fields"].values():
+                if boundary.get(pin, {}).get("direction") != binding["direction"]:
+                    findings.append(dict(finding("CDC-018", "REVIEW", f"{name}: {pin} missing or wrong direction"), port=pin))
+            continue
         clock = binding["clock"]
         clock_port = boundary.get(clock, {})
         expected = clock if clock_port.get("direction") == "input" else clock_port.get("io_clock_output_source", "")
@@ -662,7 +669,8 @@ def check_boundary(config: dict, ports: tuple[dict, ...] | None) -> list[dict] |
     return findings
 
 
-def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = None) -> dict:
+def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = None,
+               *, clockless: bool = False) -> dict:
     """Execute supported checks explicitly and expose remaining coverage gaps."""
     crossings = find_crossings(design, config)
     synchronizer_checks, synchronized, protections = check_synchronizer_candidates(design, crossings)
@@ -797,6 +805,14 @@ def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = No
             item.update(status="PASS", message="Observed registered unit-step Gray updates and qualified receiving chain",
                         obligation="Verify initial Gray/binary alignment, reset transitions, physical skew and sampling constraints.")
     # Build the rule result only after the actual local decisions.
+    if clockless:
+        # The direct scope established the absence of sequential structure from
+        # the Graph. Keep boundary diagnostics; other empty checks are inapplicable.
+        checks = {key: (check[0], check[1], "NOT_APPLICABLE")
+                  if key != "CDC-018" and check[1] == [] else check
+                  for key, check in checks.items()}
+        if boundary_checks == []:
+            checks["CDC-018"] = (RULES["CDC-018"]["name"], [], "COMPLETE")
     result = analyze_result(checks, design.limitations)
     result["clock_domains"] = sorted({design.domain(r.clock, r.edge) for r in design.registers.values()
                                       if design.domain(r.clock, r.edge)[0]})

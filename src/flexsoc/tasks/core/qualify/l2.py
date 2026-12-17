@@ -1,7 +1,7 @@
 """Read existing RTL stage results for an explicitly selected L2 release."""
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace, repository_root
+from flexsoc.tasks.config.config import Workspace, repository_root
 
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.design.rtl.flist.flist import Filelist
@@ -17,7 +17,7 @@ from flexsoc.tasks.dv.rtl.functional.contract import RTLTestsRequest
 from flexsoc.tasks.dv.rtl.functional.verification import RTLVerification
 from flexsoc.tasks.dv.rtl.crossing.records import CrossingRecord
 from flexsoc.tasks.core.trace.trace import Trace, TraceRequest
-from flexsoc.tasks.spec.documents import L2_GATE_LABELS, qualification_gates
+from flexsoc.tasks.spec.spec import L2_GATE_LABELS, qualification_gates
 from flexsoc.tasks.dv.rtl.functional.coverage import Coverage, CoverageRequest
 
 
@@ -242,7 +242,7 @@ class L2Policy:
                     raise ValueError("; ".join(result.issues))
                 self.track(f"trace_l2/{bus}", required=(result.report.relative_to(run).as_posix(),))
                 self.add(Path(__file__).parents[1] / "trace/trace.py")
-                self.add(Path(__file__).parents[2] / "spec/documents.py")
+                self.add(Path(__file__).parents[2] / "spec/spec.py")
                 return f"PASS ({len(result.scenarios)} scenarios; current L2 Trace)"
 
             def coverage():

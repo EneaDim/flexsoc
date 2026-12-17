@@ -11,17 +11,35 @@ from datetime import datetime, timezone
 from pathlib import Path
 from xml.etree import ElementTree
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.templates.engine import templates
 from flexsoc.tasks.core.evidence.sources import model_files
-from flexsoc.tasks.design.model.reference import ReferenceModel
-from flexsoc.tasks.dv.vectors import validate_vectors
+from flexsoc.tasks.design.model.model import ReferenceModel
+from flexsoc.templates.dv.rtl.functional.support.export import _identity, validate_vectors
 from flexsoc.tasks.design.soc.verification import scaffold_context
 
 from .scenarios import LANGUAGES, ModelScenarios
 from .backends import CBackend, MBackend, PythonBackend
+
+def write_vectors(artifact_dir: Path, data: dict) -> Path:
+    """Export checked values under the native Model Test artifact directory.
+
+    This is not a PASS decision: only the native runner and Evidence can
+    establish that the authored case actually passed.
+    """
+    validate_vectors(data)
+    path = artifact_dir / "vectors" / _identity(data["case"], data["seed"])
+    if any(part.is_symlink() for part in (path, *path.parents)):
+        raise ValueError(f"unsafe vector artifact path: {path}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Reject duplicate exports rather than silently replacing another test's data.
+    with path.open("x", encoding="utf-8") as stream:
+        json.dump(data, stream, indent=2, sort_keys=True, allow_nan=False)
+        stream.write("\n")
+    return path
+
 
 @dataclass(frozen=True, slots=True)
 class ModelTestsRequest:

@@ -6,6 +6,8 @@ from pathlib import Path
 
 import click
 
+from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
+
 from flexsoc.api.dv.rtl.functional.api import RTLTestsAPI
 from flexsoc.interfaces.cli.dv.rtl.functional.rendering import RTLTestsRenderer
 from flexsoc.interfaces.cli.review import ReviewCommand
@@ -53,7 +55,7 @@ class RTLTestsCLI:
 @click.option("--validate", is_flag=True, help="Build, validate and accept authored scenarios without simulation.")
 @click.option("--run", "simulate", is_flag=True, help="Compile and simulate one accepted scenario with shared Cocotb runtime/Verilator.")
 @click.option("--export-c", is_flag=True, help="Export accepted static CSR configuration as C; no simulation.")
-@click.option("--itf", type=click.Choice(("reg_iface", "tlul", "axi_lite", "axi")), help="Select RTL interface; remembered across compatible stages.")
+@click.option("--itf", type=click.Choice(RTL_INTERFACES), help="Select RTL interface; remembered across compatible stages.")
 @click.option("--test", help="Scenario ID for simulation, C export, waveform or result view/report; remembered per workspace.")
 @click.option("--list", "list_tests", is_flag=True, help="List authored Python scenario modules.")
 @click.option("--summary", is_flag=True, help="Read recorded results and Evidence.")

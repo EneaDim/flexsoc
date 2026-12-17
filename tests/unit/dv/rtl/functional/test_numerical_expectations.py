@@ -5,7 +5,8 @@ from types import SimpleNamespace
 import pytest
 
 from flexsoc.tasks.dv.rtl.functional.tests import RunArtifacts, Scoreboard, StreamBinding, StreamExpectation
-from flexsoc.tasks.dv.vectors import validate_vectors, wire_records, write_vectors
+from flexsoc.templates.dv.rtl.functional.support.export import validate_vectors, wire_records
+from flexsoc.tasks.dv.model.tests import write_vectors
 
 
 def policy(**changes):

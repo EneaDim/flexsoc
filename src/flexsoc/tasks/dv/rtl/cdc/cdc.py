@@ -5,6 +5,7 @@ import json
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.dv.rtl.crossing.structural import load_design
+from flexsoc.tasks.design.rtl.graph.clock_reset import clockless_ast_issue, clockless_structure_issue
 from flexsoc.tasks.design.rtl.graph.ast import read_ast
 from flexsoc.tasks.dv.rtl.crossing.records import CrossingRecord
 from flexsoc.tasks.dv.rtl.crossing.sdc import attach_sdc_result, bind_clock_intent, resolve_sdc
@@ -125,13 +126,20 @@ class CdcTask(InternalTask[CdcResult]):
         ast = read_ast(state.ast)
         constraints = (resolve_sdc(selected_sdc.read_text(encoding="utf-8"), ast, graph.top)
                        if selected_sdc is not None else None)
-        design = load_design(ast, graph.top, config, consume_ast=True)
+        clockless = graph.interface == "direct" and config.get("clock_domains") == []
+        issue = clockless_ast_issue(ast, state) if clockless else ""
+        design = load_design(ast, graph.top, config, consume_ast=True,
+                             clockless_candidate=clockless and not issue)
         del ast
+        if clockless:
+            issue = issue or clockless_structure_issue(design)
+            if issue:
+                design.limitations.add(issue)
         sdc_details = None
         if constraints is not None:
             config, sdc_details = bind_clock_intent(constraints, design, config)
             sdc_details["path"] = selected_sdc.relative_to(graph.run_dir).as_posix()
-        data = run_checks(design, config, state.ports)
+        data = run_checks(design, config, state.ports, clockless=clockless and not issue)
         if sdc_details is not None:
             attach_sdc_result(data, sdc_details, design)
         data.update(schema="flexsoc.cdc.slang.v13", top=graph.top,

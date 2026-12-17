@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.core.evidence.sources import csr_files
 

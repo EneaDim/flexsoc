@@ -8,11 +8,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.configuration import Configuration
+from flexsoc.tasks.config.config import Configuration
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 from flexsoc.tasks.design.rtl.graph.graph import Graph
-from flexsoc.tasks.design.rtl.graph.clock_reset import reconcile_domains
+from flexsoc.tasks.design.rtl.graph.clock_reset import reconcile_domains, require_clockless_graph
 from flexsoc.templates.engine import templates
 
 
@@ -153,7 +153,10 @@ class SdcTask(InternalTask[SdcResult]):
                     raise ValueError(f"unsafe SDC path: {path}")
             if self.sdc.constraints.exists() and not self.sdc.request.force:
                 raise FileExistsError(f"SDC already exists; edit and --validate, or --run --force: {self.sdc.constraints}")
-            sources = {self.sdc.relative(path): path for path in (self.sdc.config.path, graph.index)}
+            paths = (self.sdc.config.path, graph.index)
+            if self.sdc.interface == "direct" and config.get("clock_domains") == []:
+                paths += (graph.ast,)
+            sources = {self.sdc.relative(path): path for path in paths}
             evidence = EvidenceStore(self.sdc.run_dir)
             snapshot = evidence.fingerprint(sources)
             content, clocks, issues, checks = self.generate(config, graph)
@@ -214,6 +217,18 @@ class SdcTask(InternalTask[SdcResult]):
         for issue in reconcile_domains(list(config.get("clock_domains", [])), ports, graph.events):
             issues.append({"severity": "WARNING" if issue.code == "AMBIGUOUS_EDGE" else "ERROR",
                            "code": issue.code, "message": str(issue)})
+        virtual = None
+        if self.sdc.interface == "direct" and config.get("clock_domains") == []:
+            authored = config.get("sdc_defaults", {})
+            try:
+                require_clockless_graph(graph, config)
+                if not {"clock_period_ns", "input_delay_ns", "output_delay_ns"} <= authored.keys():
+                    raise ValueError("author clock_period_ns, input_delay_ns and output_delay_ns for the virtual timing reference")
+                if authored["input_delay_ns"] + authored["output_delay_ns"] >= authored["clock_period_ns"]:
+                    raise ValueError("virtual timing budget must leave a positive input-to-output delay")
+                virtual = {"name": "virtual_io", "period_text": f"{authored['clock_period_ns']:g}"}
+            except ValueError as exc:
+                issues.append({"severity": "ERROR", "code": "CLOCKLESS_INTENT", "message": str(exc)})
         reset_notes: list[str] = []
         control_notes: list[str] = []
         reset_seen: set[str] = set()
@@ -300,8 +315,8 @@ class SdcTask(InternalTask[SdcResult]):
                                    "message": f"{name}: forwarded clock requires output timing review"})
                 continue
             source = port.get("io_clock_sources", [])
-            proven = (port.get("io_clock_complete") is True and isinstance(source, list)
-                      and len(source) == 1 and source[0] in live_clocks)
+            proven = (virtual is not None or (port.get("io_clock_complete") is True and isinstance(source, list)
+                      and len(source) == 1 and source[0] in live_clocks))
             if not proven or direction not in {"input", "output"}:
                 unresolved += 1
                 issues.append({"severity": "WARNING", "code": "UNRESOLVED_IO",
@@ -313,13 +328,13 @@ class SdcTask(InternalTask[SdcResult]):
                     (inputs if direction == "input" else outputs).append(
                         {"name": name, "status": "UNTIMED", "sources": ", ".join(source) if isinstance(source, list) else "unknown"})
                 continue
-            clock = source[0]
+            clock = virtual["name"] if virtual else source[0]
             detail = {"name": name, "status": "TIMED", "clock": clock,
                       "delay": f"{(defaults['input_delay_ns'] if direction == 'input' else defaults['output_delay_ns']):g}",
                       "electrical": f"{(defaults['input_transition_ns'] if direction == 'input' else defaults['output_load']):g}"}
             (inputs if direction == "input" else outputs).append(detail)
             mapped += 1
-        if not clocks:
+        if not clocks and virtual is None:
             issues.append({"severity": "WARNING", "code": "CLOCK_UNRESOLVED",
                            "message": "Graph proves no configured or structural primary clock"})
         checks = {"top_ports": len(ports), "mapped_data_ports": mapped,
@@ -327,10 +342,13 @@ class SdcTask(InternalTask[SdcResult]):
                   "coverage": "PARTIAL" if issues else "COMPLETE"}
         content = templates.render(
             "design/rtl/sdc/constraints.sdc.j2", top=graph.top, interface=self.sdc.interface,
-            clocks=clock_rows, relationships=relationships, reset_notes=reset_notes,
+            clocks=clock_rows, virtual=virtual, relationships=relationships, reset_notes=reset_notes,
             top_port_count=len(ports), inouts=inouts,
             control_notes=control_notes, inputs=inputs, outputs=outputs,
             unresolved_notes=unresolved_notes)
+        if virtual:
+            clocks.append({"name": virtual["name"], "port": None,
+                           "period_ns": float(virtual["period_text"]), "kind": "virtual"})
         return content, clocks, issues, checks
 
     def publish(self, path: Path, content: str) -> None:

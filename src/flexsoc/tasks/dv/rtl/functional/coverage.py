@@ -14,10 +14,11 @@ from pathlib import Path
 from flexsoc.executors.process import ExecutionContext, file_bytes
 from flexsoc.executors.command_log import append_external
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.configuration import Configuration
+from flexsoc.tasks.config.config import Configuration
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from .verification import RTLVerification
 from flexsoc.tasks.design.rtl.flist.flist import Filelist
+from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 from flexsoc.tasks.core.evidence.sources import rtl_tb_files
 
 
@@ -192,7 +193,7 @@ class CoverageTask(InternalTask[CoverageResult]):
         req = self.coverage.request
         if req.action not in {"run", "summary", "show", "validate"}:
             raise ValueError(f"unsupported coverage action: {req.action}")
-        if req.interface not in {"reg_iface", "tlul", "axi_lite", "axi"}:
+        if req.interface not in RTL_INTERFACES:
             raise ValueError(f"unsupported RTL interface: {req.interface}")
         if req.test is not None:
             raise ValueError("coverage does not run tests; use fx rtest --run --coverage --test NAME")

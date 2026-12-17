@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.context import Workspace, repository_root
+from flexsoc.tasks.config.config import Workspace, repository_root
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.core.package.release import Release, checked_root, check_identity, write_compact
 from flexsoc.tasks.core.qualify.qualify import Qualification, QualifyRequest

@@ -10,9 +10,9 @@ import click
 from flexsoc.api.dv.rtl.formal.api import FormalAPI
 from flexsoc.interfaces.cli.review import ReviewCommand
 from flexsoc.interfaces.cli.output import render_table
-from flexsoc.tasks.config.context import Workspace, repository_root
+from flexsoc.tasks.config.config import Workspace, repository_root
 from flexsoc.tasks.dv.rtl.formal.formal import FormalRequest, MODES
-from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
+from flexsoc.tasks.design.rtl.interfaces import BUS_INTERFACES
 
 
 class FormalCLI:
@@ -71,7 +71,7 @@ LIMITATIONS / PREREQUISITES
     @click.option("--run", "run_flag", is_flag=True, help="Execute selected formal obligations.")
     @click.option("--summary", is_flag=True, help="Read latest recorded attempts (default).")
     @click.option("--show", is_flag=True, help="Read detailed per-property outcomes and artifacts.")
-    @click.option("--itf", type=click.Choice((*RTL_INTERFACES, "all")), default="all")
+    @click.option("--itf", type=click.Choice((*BUS_INTERFACES, "all")), default="all")
     @click.option("--scope", type=click.Choice(("csr", "ip", "all")), default="csr",
                   help="CSR integration (default/L2), optional authored IP/SoC properties, or both.")
     @click.option("--target", help="Select csr_core_<bank>, csr_<bank>, csr_top; with --scope ip, select ip or ip_<name>.")

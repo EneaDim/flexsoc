@@ -15,6 +15,7 @@ Each guided project connects engineering theory to actual commands and observed 
 | [03. Multi-clock DSP](03_multi_clock_dsp.md) | Receiver timing recovery and clock-domain verification |
 | [04. Processorless SoC](04_processorless_soc.md) | UART-controlled GPIO and Timer, composition and system DV |
 | [05. Processor-based SoC](05_processor_soc.md) | Ibex, RV32 firmware and observed system execution |
+| [06. Bottom-up module](06_bottom_up_module.md) | CSR-free authored top, Model vectors, direct-pin RTL and mapped characterization |
 
 Each tutorial includes its own executable lifecycle, explicit SDC-backed CDC/RDC, independent DFT screening, and inspection of the standalone TB workspace. Ethernet, Single and Multi include a concrete Model export and RTL import of the same checked vectors. The SoC tutorials retain their system-specific oracles and firmware workloads rather than inventing a numerical vector dependency. The Single Clock DSP includes the mapped and physical ASIC continuation; the processorless tutorial includes the AXI4 Full memory variant.
 
@@ -30,7 +31,7 @@ For a course, use one abstraction at a time; for independent study, follow a com
 
 ## 🏫 Using the laboratories in a university course
 
-The five projects can be taught as independent practical modules. Choose a lab by its engineering question, not by an assumed mandatory pipeline.
+The six projects can be taught as independent practical modules. Choose a lab by its engineering question, not by an assumed mandatory pipeline.
 
 | Course topic | Suggested laboratory and checkpoint |
 | --- | --- |

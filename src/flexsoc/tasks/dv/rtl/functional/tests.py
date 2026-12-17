@@ -7,12 +7,13 @@ import shutil
 from dataclasses import replace
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace, direct_target
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.core.evidence.store import EvidenceStore, evidence_state
 from flexsoc.tasks.core.evidence.sources import rtl_tb_files, rtl_model_inventory
 from flexsoc.tasks.design.soc.verification import scaffold_context
 from flexsoc.tasks.design.rtl.flist.flist import Filelist
+from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 from flexsoc.tasks.design.rtl.graph.graph import Graph
 from flexsoc.templates.engine import templates
 
@@ -84,6 +85,8 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
                     csr_names=sorted(self.verification.config.get("csr_banks", {})),
                     interface_fields={name: tuple(binding["fields"]) for name, binding in
                                       self.verification.config.get("verification_interfaces", {}).items()},
+                    pin_interfaces=[name for name, binding in self.verification.config.get("verification_interfaces", {}).items()
+                                    if "valid" not in binding],
                     input_interfaces=[name for name, binding in self.verification.config.get("verification_interfaces", {}).items()
                                       if binding["direction"] == "input"],
                     output_interfaces=[name for name, binding in self.verification.config.get("verification_interfaces", {}).items()
@@ -104,11 +107,14 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
         names = self.verification.names()
         if not names:
             raise ValueError("no authored RTL scenario factories")
-        clocks = {item["clock"] for item in self.verification.config.get("clock_domains", ())} or None
+        clocks = ({item["clock"] for item in self.verification.config["clock_domains"]}
+                  if "clock_domains" in self.verification.config else None)
         vector_dependencies = {}
         for name in names:
             case = load_scenario(self.verification.scenarios, name)
             case.validate(clocks=clocks, interfaces=self.verification.config.get("verification_interfaces", {}))
+            if direct_target(self.verification.config) and case.rtl_parameters:
+                raise ValueError("direct scenario specialization requires matching authored parameter defaults and Graph")
             vector_dependencies[name] = case.vector_dependencies
         dependencies = (*sources, Workspace(self.verification.run_dir).metadata / "settings.json", *((self.verification.regmap,) if self.verification.has_csr() else ()))
         dependencies += rtl_model_inventory(self.verification.run_dir)
@@ -120,7 +126,7 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
     def run(self) -> RTLTestsResult:
         """Dispatch one operation without implicit setup or acceptance."""
         req = self.verification.request
-        if req.interface not in {"all", "reg_iface", "tlul", "axi_lite", "axi"}:
+        if req.interface not in (*RTL_INTERFACES, "all"):
             raise ValueError(f"unsupported CSR interface: {req.interface}")
         if req.test and (not _IDENTIFIER.fullmatch(req.test) or req.test.startswith("_")):
             raise ValueError(f"invalid RTL scenario: {req.test}")
@@ -170,7 +176,8 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
         req = self.verification.request
         top, run_root = self.verification.top, self.verification.run_dir
         target = self.verification.target(req.interface)
-        rtl = run_root / "design/rtl/interfaces" / req.interface / f"{top}.sv"
+        filelist = Filelist(run_root, req.interface)
+        rtl = filelist.entry
         stage = f"dv/rtl/tb/{req.interface}/cocotb"
         # Scenario and TB acceptance already fingerprint the consumed Config.
         # Do not gate a standalone simulation on unrelated Config acceptance.
@@ -182,12 +189,13 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
                 continue
             if self.verification.evidence(key) != "CLEAN":
                 raise ValueError(f"{key} is missing, stale or corrupt; {message}")
-        filelist = Filelist(run_root, req.interface)
         closure = filelist.inspect()
         if closure.status != "CLEAN":
             raise ValueError("RTL filelist is not current; run fx flist --run")
         scenario = load_scenario(self.verification.scenarios, req.test, seed=req.seed)
         scenario.validate(interfaces=self.verification.config.get("verification_interfaces", {}))
+        if req.interface == "direct" and scenario.rtl_parameters:
+            raise ValueError("direct scenario specialization requires matching authored parameter defaults and Graph")
         sources = tuple(target / name for name in (f"{top}_tb.sv", f"{top}_tb.py", "Makefile"))
         if not all(p.is_file() for p in sources):
             raise ValueError("incomplete shared-runtime TB; prepare and validate a new scaffold")
@@ -198,8 +206,7 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
             raise ValueError("obsolete TB scaffold; migrate authored edits to build_tb explicitly")
         scenario_files = self.verification.source_files()
         inputs = self.verification.inputs(*rtl_tb_files(target), rtl, *scenario_files, *((self.verification.regmap,) if self.verification.has_csr() else ()),
-                             Workspace(run_root).metadata / "settings.json", rtl.parent / "flist/rtl.f",
-                             rtl.parent / "flist/rtl.f.json")
+                             Workspace(run_root).metadata / "settings.json", filelist.path, filelist.manifest)
         dependencies = rtl_model_inventory(run_root)
         for path in (*closure.sources, *closure.includes, *dependencies):
             if path.is_file() and not path.is_symlink() and path.is_relative_to(run_root):
@@ -229,7 +236,7 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
             return replace(result, status="FAIL", reason=data["reason"], evidence_state="STALE")
         artifacts = (record, result.log, result.report, result.wave, record.parent / "config.json",
                      record.parent / "control.jsonl")
-        for category in ("inputs", "requested", "accepted", "expected", "actual"):
+        for category in ("inputs", "requested", "accepted", "applied", "expected", "actual"):
             artifacts += tuple(sorted((record.parent / category).glob("*")))
         if req.coverage and result.status == "PASS":
             artifacts += (record.parent / "coverage.dat",)

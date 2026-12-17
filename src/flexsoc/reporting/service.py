@@ -8,7 +8,7 @@ from flexsoc.reporting.assurance import crossing_review, formal_review
 from flexsoc.reporting.structure import graph_review, lint_review, sdc_review
 from flexsoc.reporting.verification import functional_review, model_review
 from flexsoc.reporting.workloads import ppa_review, workload_review
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 
 
 def collect(stage: str, workspace: Path, project: Path, interface: str, abstraction: str = "post_syn",

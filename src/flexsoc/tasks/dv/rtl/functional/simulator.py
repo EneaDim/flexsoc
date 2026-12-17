@@ -57,7 +57,7 @@ class Simulator:
             if path.is_symlink() or (path.exists() and not path.is_file()):
                 raise ValueError(f"unsafe simulation artifact: {path}")
             path.unlink(missing_ok=True)
-        for name in ("inputs", "requested", "accepted", "expected", "actual"):
+        for name in ("inputs", "requested", "applied", "accepted", "expected", "actual"):
             path = output / name
             if path.is_symlink() or (path.exists() and not path.is_dir()):
                 raise ValueError(f"unsafe vector directory: {path}")
@@ -161,7 +161,7 @@ class Simulator:
             },
             "runtime_artifacts": [p.relative_to(output).as_posix() for p in
                                   (output / "config.json", output / "control.jsonl",
-                                   *(p for category in ("inputs", "requested", "accepted", "expected", "actual")
+                                   *(p for category in ("inputs", "requested", "applied", "accepted", "expected", "actual")
                                      for p in sorted((output / category).glob("*")))) if p.is_file()],
             "log": str(log), "report": str(report) if report.is_file() else None,
             "wave": str(wave) if wave.is_file() and wave.stat().st_size else None,
@@ -217,7 +217,7 @@ class Simulator:
             path = output / name
             if path.is_file() and not path.is_symlink():
                 metrics["artifact_bytes"][name] = path.stat().st_size
-        for category in ("inputs", "requested", "accepted", "expected", "actual"):
+        for category in ("inputs", "requested", "applied", "accepted", "expected", "actual"):
             directory = output / category
             if not directory.is_dir() or directory.is_symlink():
                 continue

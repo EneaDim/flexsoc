@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from flexsoc.tasks.design.rtl.lint.priority import POLICY_PATH, classify, read_policy
-from flexsoc.tasks.design.rtl.lint.catalog import inspect_rows
+from flexsoc.tasks.design.rtl.lint.lint import POLICY_PATH, classify, read_policy
+from flexsoc.tasks.design.rtl.lint.lint import inspect_rows
 from flexsoc.interfaces.cli.dv.rtl.lint.rendering import render_lint
 from flexsoc.tasks.dv.rtl.lint.lint import LintResult, LintBackend
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -564,3 +565,40 @@ def test_authored_tb_helpers_are_tracked(tmp_path):
     assert freshness() == "CLEAN"
     helper.write_bytes(b"changed")
     assert freshness() == "STALE"
+
+
+@pytest.mark.parametrize("clocked", [False, True], ids=["clockless", "resetless"])
+def test_direct_pin_groups_preserve_named_dut_connections(tmp_path, clocked):
+    """Render raw-pin groups without replacing the complete DUT connection list."""
+    run = scaffold(tmp_path)
+    task = TBTask(TBRequest(tmp_path, run, "setup", "reg_iface"))
+    task.values["csr_banks"] = {}
+    groups = {"operands": {"direction": "input", "fields": {"a": "a_i", "b": "b_i"}},
+              "result": {"direction": "output", "fields": {"y": "y_o"}}}
+    clocks = ()
+    raw_ports = [("a_i", "input", "logic[7:0]"), ("b_i", "input", "logic[7:0]"),
+                 ("y_o", "output", "logic[7:0]")]
+    if clocked:
+        raw_ports.insert(0, ("clk_i", "input", "logic"))
+        clocks = (TBClock("main", "clk_i", None, None, 10),)
+        for group in groups.values():
+            group["clock"] = "clk_i"
+    task.values["verification_interfaces"] = groups
+    ports = tuple({"name": name, "direction": direction, "role": "data", "datatype": datatype,
+                   "dimensions": "", "resolved_type": datatype}
+                  for name, direction, datatype in raw_ports)
+    boundary = {"parameters": "parameter int WIDTH = 8" if clocked else "",
+                "parameter_names": ("WIDTH",) if clocked else (), "imports": ()}
+    files = task.render("demo", clocks, "direct", ports, boundary, task.target)
+    sv = files[task.target / "demo_tb.sv"]
+    py = files[task.target / "demo_tb.py"]
+    connection_block = sv.split("u_dut (", 1)[1].split(");", 1)[0]
+    connections = re.findall(r"\.(\w+)\s*\(\s*(\w+)\s*\)", connection_block)
+    assert connections == [(name, name) for name, _, _ in raw_ports]
+    assert len(re.findall(r",", connection_block)) == len(raw_ports) - 1
+    assert "{" not in connection_block
+    assert "tb.add_pins('operands'" in py and "tb.add_pins('result'" in py
+    if clocked:
+        assert ".WIDTH(WIDTH)" in sv
+        assert "tb.add_clock('clk_i', 10000, True)" in py
+    ast.parse(py)

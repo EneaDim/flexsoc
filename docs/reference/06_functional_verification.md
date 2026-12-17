@@ -268,6 +268,21 @@ Makefile with `FLEXSOC_FILELIST` pointing to an appropriate native RTL filelist,
 `TEST_NAME` selecting the authored case, and the required simulator/Cocotb/BFM
 dependencies installed. CSR maps, Model sources and data remain workspace inputs.
 
+#### Direct-pin groups
+
+In an authored `direct` workspace, a `verification_interfaces` entry with
+`direction` and `fields` but no `valid` or `ready` binds sampled packed
+integral pins. Use `await tb.drive_pins(name, record)` for each planned input
+and `await tb.sample_pins(name, settle_ps=1000)` for a clockless observation.
+For clocked groups declare `clock` and omit `settle_ps`; sampling is on the
+active rising edge. Model vector formats must match the Graph width and
+signedness. The same scoreboard compares exact or numerical expectations;
+`applied/` records actual driven pins, not handshake acceptances. The supported
+clockless subset requires a current, acyclic, continuous-assignment Graph.
+Author parameter defaults in the module and elaborate them again rather than
+running a different direct specialization against that Graph. See the
+[complete bottom-up example](../tutorials/06_bottom_up_module.md).
+
 #### Execute a generated testbench independently
 
 Prepare and accept the RTL filelist, Graph, TB and authored scenario explicitly

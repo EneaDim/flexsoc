@@ -3,11 +3,11 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from flexsoc.tasks.config.context import Workspace
-from flexsoc.tasks.config.configuration import Configuration
+from flexsoc.tasks.config.config import Configuration, Workspace, direct_target
 from flexsoc.tasks.core.evidence.store import EvidenceStore, evidence_state
 from flexsoc.tasks.core.evidence.sources import rtl_scenario_files
 from flexsoc.tasks.design.rtl.flist.flist import Filelist
+from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 from .contract import RTLTestsRequest, RTLTestsResult
 from .scenario import scenario_sources
 
@@ -71,7 +71,8 @@ class RTLVerification:
         interfaces = {}
         for name, binding in sorted(self.config.get("verification_interfaces", {}).items()):
             interfaces[name] = {**binding,
-                                "protocol": "ready_valid" if binding.get("ready") else "valid",
+                                "protocol": ("pins" if "valid" not in binding else
+                                             "ready_valid" if binding.get("ready") else "valid"),
                                 "record_example": {key: 0 for key in binding["fields"]}}
         contract = {"config": str(Workspace(self.run_dir).metadata / "settings.json"),
                     "clock_domains": self.config.get("clock_domains", []),
@@ -84,9 +85,11 @@ class RTLVerification:
         """Select an explicit variant or the available system tops."""
         if self.request.interface != "all":
             return (self.request.interface,)
-        return tuple(bus for bus in ("reg_iface", "tlul", "axi_lite", "axi")
-                     if (self.config.get("kind") != "soc" and bus != "axi") or
-                     (self.run_dir / "design/rtl/interfaces" / bus / f"{self.top}.sv").is_file())
+        if direct_target(self.config):
+            return ("direct",)
+        return tuple(bus for bus in RTL_INTERFACES if bus != "direct" and
+                     ((self.config.get("kind") != "soc" and bus != "axi") or
+                      (self.run_dir / "design/rtl/interfaces" / bus / f"{self.top}.sv").is_file()))
 
     def target(self, interface: str) -> Path:
         """Return the existing structural TB directory for this interface."""

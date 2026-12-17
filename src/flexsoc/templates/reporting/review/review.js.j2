@@ -31,7 +31,6 @@ function crossingTraceView(root){
   }
   open.onclick=draw;draw();
 }
-<<% include "reporting/theme.js.j2" %>>
 bindReviewTheme($('theme'));$('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='flexsoc-review.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 $('title').textContent=d.title;document.title='FlexSoC · '+d.title;$('snapshot').textContent='Snapshot '+d.snapshot;$('context').textContent=d.stage+' / '+Object.entries(d.context).map(([k,v])=>`${label(k)}: ${display(v)}`).join(' · ');
 for(const [k,v] of Object.entries(d.states)){const n=el('div',undefined,'state');n.append(el('div',label(k),'eyebrow'),el('strong',display(v),tone(v)));$('states').append(n)}

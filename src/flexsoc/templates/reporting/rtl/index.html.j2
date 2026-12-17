@@ -1,0 +1,51 @@
+<<% extends "reporting/base.html.j2" %>>
+<<% block title %>>FlexSoC RTL verification report<<% endblock %>>
+<<% block identity %>>RTL verification<<% endblock %>>
+<<% block styles %>><<% include "reporting/rtl/explorer.css.j2" %>><<% endblock %>>
+<<% block content %>>
+<div class="rtl-layout">
+  <aside class="rtl-sidebar">
+    <div class="eyebrow">Review sections</div>
+    <nav class="review-nav" aria-label="Review sections">
+      <a href="#overview">Overview</a>
+      <a href="#cases">Tests</a>
+      <a href="#sources">Sources</a>
+      <a href="#guide">Guide</a>
+    </nav>
+    <p class="muted">Offline RTL review. Snapshot, not live qualification.</p>
+  </aside>
+  <main class="rtl-main">
+    <h1><<: top|e :>> · RTL Verification Explorer</h1>
+    <p class="muted">Snapshot: <<: snapshot|e :>> UTC. Regenerate after a new run; XML remains the machine-readable result.</p>
+    <noscript>Interactive explorers require local JavaScript. Original artifact links remain available.</noscript>
+    <section id="overview" class="panel"><h2>Overview</h2><<: heading :>></section>
+    <section id="cases" class="panel">
+      <h2>Execution matrix</h2>
+      <div class="review-controls">
+        <label>Search scenarios <input id="case-search" type="search"></label>
+        <label>Outcome <select id="case-outcome"><option value="all">All outcomes</option>
+          <<% for state in counts %>><option value="<<: state|e :>>"><<: state|e :>></option><<% endfor %>>
+        </select></label>
+      </div>
+      <div class="scroll-table"><table><thead><tr><th>Scenario</th><th>Result</th><th>Evidence</th></tr></thead><tbody><<: rows :>></tbody></table></div>
+    </section>
+    <<: sections :>>
+    <section id="sources" class="panel review-sources">
+      <h2>Source Browser</h2>
+      <p>Current authored source previews; not historical execution snapshots.</p>
+      <label>Filter paths <input id="source-search" type="search"></label>
+      <<: sources :>>
+    </section>
+    <<% include "reporting/rtl/guide.html.j2" %>>
+    <footer>FlexSoC · Read-only review of recorded results. Regenerate after executing new tests or editing inputs.</footer>
+  </main>
+</div>
+<<% endblock %>>
+<<% block scripts %>>
+<script>
+  <<% include "reporting/rtl/explorer.js.j2" %>>
+</script>
+<script>
+  <<% include "reporting/rtl/review.js.j2" %>>
+</script>
+<<% endblock %>>

@@ -41,3 +41,24 @@ def test_export_exact_bytes_for_large_payload(tmp_path):
     write_report(tmp_path / "review", data)
     assert (tmp_path / "review/index.html").read_bytes() == expected_html
     assert (tmp_path / "review/report.json").read_bytes() == expected_json
+
+
+@pytest.mark.parametrize("view,values", [
+    ("review", {"payload": "{}"}),
+    ("model", {"payload": "{}"}),
+    ("rtl", {"top": "<unsafe>", "snapshot": "snapshot", "heading": "", "counts": {},
+             "rows": "", "sections": "", "sources": ""}),
+    ("synthesis", {"report_json": "{}"}),
+])
+def test_specialist_reports_share_the_offline_shell(view, values):
+    """All explorers have one identity, one theme control and the same base assets."""
+    from flexsoc.templates.engine import templates
+
+    html = templates.render(f"reporting/{view}/index.html.j2", **values)
+    assert html.count('class="report-header"') == 1
+    assert html.count('id="theme"') == 1
+    assert html.count("function bindReviewTheme") == 1
+    assert html.count("--orange: #ff9b3d") == 1
+    assert 'src="https://' not in html and 'href="https://' not in html
+    if view == "rtl":
+        assert "&lt;unsafe&gt;" in html and "<unsafe>" not in html

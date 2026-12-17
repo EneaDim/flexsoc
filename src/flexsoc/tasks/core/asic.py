@@ -10,14 +10,13 @@ from dataclasses import dataclass, field
 from typing import Generic, TypeVar
 from pathlib import Path
 
-from flexsoc.tasks.config.context import repository_root
+from flexsoc.tasks.config.config import Configuration, direct_target, repository_root
 
 from flexsoc.executors.process import ExecutionContext
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.configuration import Configuration
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.design.rtl.flist.flist import Filelist
-from flexsoc.tasks.design.rtl.interfaces import IP_INTERFACES
+from flexsoc.tasks.design.rtl.interfaces import IP_INTERFACES, ASIC_INTERFACES, rtl_top_path
 from flexsoc.tasks.design.rtl.sdc.sdc import Sdc, SdcRequest
 from flexsoc.tasks.core.pdk.views import absolute_path, accepted_technology, executable
 
@@ -110,13 +109,16 @@ class ASICReader(Generic[ResultT]):
 
     def __init__(self, request: StageRequest, stage: str):
         """Bind existing workspace paths and the shared evidence inventory."""
-        if request.interface not in IP_INTERFACES:
+        if request.interface not in (ASIC_INTERFACES if stage in ("syn", "signoff/post_syn") else IP_INTERFACES):
             raise ValueError("select one IP interface for the ASIC flow")
         self.request = request
         self.config = Configuration(request.run_dir)
         self.root = self.config.run_dir
         absolute_path(str(self.root))
-        self.top = self.config.read()["name"]
+        config = self.config.read()
+        self.top = config["name"]
+        if request.interface == "direct" or direct_target(config):
+            rtl_top_path(self.root, config, request.interface)
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", self.top):
             raise ValueError("ASIC top must be a simple Verilog identifier")
         self.store = EvidenceStore(self.root)

@@ -50,7 +50,7 @@ def test_help_is_standalone_and_ordered(capsys):
 
 def test_reset_and_input_clock_intent_validation(tmp_path):
     """Accept only declared, disjoint reset groups and data input launch clocks."""
-    from flexsoc.tasks.config.configuration import Configuration
+    from flexsoc.tasks.config.config import Configuration
     import pytest
 
     cfg = {"name": "probe", "clock_domains": [
@@ -153,7 +153,7 @@ def test_progressive_hardware_edits(tmp_path, monkeypatch, capsys):
 
 def test_new_metadata_and_explicit_historical_workspace(tmp_path, monkeypatch):
     """Discover .fx workspaces without changing historical metadata paths."""
-    from flexsoc.tasks.config.context import Workspace
+    from flexsoc.tasks.config.config import Workspace
     import pytest
 
     current = tmp_path / "new"

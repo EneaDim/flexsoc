@@ -200,4 +200,4 @@ def render_snapshot(root: Path, report: dict | None = None) -> None:
     if report.get("schema") != 1 or not isinstance(report.get("trials"), list):
         raise ValueError("unsupported PPA snapshot")
     store.write(store.checked_file("index.html"), templates.render(
-        "reporting/synthesis_exploration.html.j2", report_json=embedded_json(report)).encode())
+        "reporting/synthesis/index.html.j2", report_json=embedded_json(report)).encode())

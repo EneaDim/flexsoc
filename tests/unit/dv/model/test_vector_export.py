@@ -2,7 +2,8 @@
 from scripts.run_ip_flow import seed_fixture
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.dv.model.tests import ModelTestsRequest, ModelTestsTask
-from flexsoc.tasks.dv.vectors import load_verified_vectors, wire_records
+from flexsoc.tasks.dv.rtl.functional.scenario import load_verified_vectors
+from flexsoc.templates.dv.rtl.functional.support.export import wire_records
 
 import pytest
 
@@ -11,7 +12,7 @@ def test_single_model_exports_verified_impulse(tmp_path):
     """Use native pytest, not a fabricated report or expected DUT response."""
     seed_fixture(tmp_path, "single", "design/model", "dv/model", languages=("python",))
     # ModelTestsTask consumes a Config name through the normal scaffold path.
-    from flexsoc.tasks.config.context import Workspace
+    from flexsoc.tasks.config.config import Workspace
     from tests.support.cli import CLIClient
 
     CLIClient().execute("config", "--init", "--ws", tmp_path, "--name", "demo").require(0)

@@ -18,7 +18,7 @@ def test_unrun_rtl_report_has_review_navigation_and_real_sources(tmp_path):
     report = Path(json.loads(observed.stdout)["html_report"])
     html = report.read_text()
     assert 'data-outcome="NOT_RUN"' in html
-    assert "id='case-search'" in html and "id='review-theme'" in html
+    assert 'id="case-search"' in html and 'id="theme"' in html
     assert "Source Browser" in html and "Verification Explorer guide" in html
     assert "demo_core.sv" in html and "equalizer.py" in html
     assert "not historical execution snapshots" in html

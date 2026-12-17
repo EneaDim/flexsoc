@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 
 from .export import RunArtifacts
-from .drivers import CSRDriver, CycleDriver, StreamBinding, StreamDriver, StreamSink, StreamMonitor
+from .drivers import (CSRDriver, CycleDriver, StreamBinding, StreamDriver, StreamSink,
+                      StreamMonitor, validate_payload)
 from .scenario import Scenario, StreamExpectation, _value, load_scenario
 from .scoreboard import Scoreboard
 
@@ -26,6 +27,8 @@ class Testbench:
         self.tickets = {}
         self.clocks, self.resets, self.drivers = {}, {}, {}
         self.csr_clocks, self.sources, self.sinks, self.monitors = {}, {}, {}, {}
+        self.pin_groups = {}
+        self.pin_offsets = {}
         self.cycle = CycleDriver(dut)
         self.workers = []
         self.clock_workers = []
@@ -78,6 +81,28 @@ class Testbench:
         self.drivers[name], self.csr_clocks[name] = driver, clock
         self.csr_locks[name] = Lock()
 
+    def add_pins(self, name: str, *, direction: str, clock: str | None, fields: dict[str, str], formats: dict[str, dict]):
+        """Bind explicit sampled pin groups; no valid/ready signal is inferred."""
+        pins = set(fields.values())
+        ports = self.input_ports if direction == "input" else self.outputs
+        if (direction not in {"input", "output"} or not fields or len(pins) != len(fields)
+                or name in self.pin_groups or name in self.monitors or not pins <= ports
+                or (clock not in self.clocks if self.clocks else clock is not None)):
+            raise ValueError(f"invalid direct-pin binding: {name}")
+        if set(formats) != set(fields):
+            raise ValueError(f"incomplete direct-pin formats: {name}")
+        for field, pin in fields.items():
+            handle = getattr(self.dut, pin)
+            width = len(handle) if hasattr(handle, "__len__") else 1
+            if formats[field]["width"] != width:
+                raise ValueError(f"{name}.{field}: elaborated width differs from Graph; use matching parameters")
+        if direction == "input":
+            if pins & self.owned_pins:
+                raise ValueError(f"conflicting input pin ownership: {name}")
+            self.owned_pins.update(pins)
+            self.pin_offsets[name] = 0
+        self.pin_groups[name] = {"direction": direction, "clock": clock, "fields": dict(fields), "formats": formats}
+
     def add_stream(self, name: str, *, direction: str, clock: str, valid: str,
                    ready: str | None, fields: dict[str, str]):
         """Bind one functional interface and its independent passive monitor.
@@ -87,7 +112,7 @@ class Testbench:
         """
         if direction not in {"input", "output"} or clock not in self.clocks:
             raise ValueError(f"invalid stream direction or clock: {name}")
-        if name in self.monitors:
+        if name in self.monitors or name in self.pin_groups:
             raise ValueError(f"duplicate stream binding: {name}")
         binding = StreamBinding(clock, valid, ready, fields)
         period = self.clocks[clock][0]
@@ -134,17 +159,35 @@ class Testbench:
         if unknown:
             raise ValueError(f"unbound clock overrides: {sorted(unknown)}")
         for name, records in self.scenario.inputs.items():
-            if name not in self.sources:
+            if name in self.pin_offsets:
+                validate_payload(self.dut, name, self.pin_groups[name]["fields"], records)
+            elif name in self.sources:
+                self.sources[name].binding.validate_records(self.dut, records)
+            else:
                 raise ValueError(f"unknown source: {name}")
-            self.sources[name].binding.validate_records(self.dut, records)
+        if any(not self.scenario.inputs.get(name) for name in self.pin_offsets):
+            raise ValueError("each direct input group requires planned input records")
         outputs = {name for name, monitor in self.monitors.items() if monitor.output}
+        outputs.update(name for name, group in self.pin_groups.items() if group["direction"] == "output")
         if set(self.scenario.expected) | set(self.scenario.ignored_outputs) != outputs:
             raise ValueError("every output stream needs an expected (possibly empty/dynamic) or explicit ignore policy")
         for name, frames in self.scenario.expected.items():
             for frame in frames:
-                self.monitors[name].binding.validate_records(self.dut, frame.records, numeric=frame.numeric)
-        if not self.clocks or not any(driven for _, driven in self.clocks.values()):
+                self.validate_expectation(name, frame)
+        if self.scenario.model_vector is not None:
+            # Exact vector widths must agree even when every value fits a narrower pin.
+            for category in ("inputs", "expected"):
+                for name, stream in self.scenario.model_vector.data[category].items():
+                    if name not in self.pin_groups:
+                        continue
+                    for field, fmt in stream["fields"].items():
+                        observed = self.pin_groups[name]["formats"][field]
+                        if any(fmt[key] != observed[key] for key in ("width", "signed")):
+                            raise ValueError(f"{name}.{field}: vector format disagrees with elaborated pin")
+        if self.clocks and not any(driven for _, driven in self.clocks.values()):
             raise ValueError("testbench needs a driven simulation clock")
+        if not self.clocks and (not self.pin_groups or self.drivers or self.monitors or self.resets):
+            raise ValueError("clockless testbench requires explicit direct-pin groups")
         for name, driver in self.sources.items():
             if name not in self.monitors or self.monitors[name].binding != driver.binding:
                 raise ValueError(f"missing source monitor: {name}")
@@ -177,7 +220,8 @@ class Testbench:
                 clock = Clock(getattr(self.dut, signal), period, unit="ps")
                 self.clock_workers.append(clock)
                 clock.start(start_high=False)
-        await self._reset()
+        if self.clocks:
+            await self._reset()
         for sink in self.sinks.values():
             await sink.set_ready(True)
 
@@ -388,13 +432,26 @@ class Testbench:
         self.artifacts.event("send_requested", interface=interface, count=len(payload))
         self.applied += await self.sources[interface].send(payload)
 
+    def validate_expectation(self, interface: str, frame: StreamExpectation):
+        """Reuse the numerical/bit comparison contract for both boundary styles."""
+        if interface in self.pin_groups:
+            if frame.min_idle_cycles or frame.contiguous:
+                raise ValueError("direct-pin expectations have no stream gap policy")
+            group = self.pin_groups[interface]
+            for field, fmt in (frame.numeric or {}).items():
+                if any(fmt[key] != group["formats"][field][key] for key in ("width", "signed")):
+                    raise ValueError(f"{interface}.{field}: numerical format disagrees with elaborated pin")
+            validate_payload(self.dut, interface, group["fields"], frame.records, numeric=frame.numeric)
+        else:
+            self.monitors[interface].binding.validate_records(self.dut, frame.records, numeric=frame.numeric)
+
     def expect(self, interface: str, records, *, min_idle_cycles=0, contiguous=False, numeric=None):
         """Arm a checked FIFO block before its stimulus; return its exact ticket."""
         self._require_no_reset()
         if interface not in self.scenario.expected:
             raise ValueError(f"no checking policy for {interface}")
         frame = StreamExpectation(tuple(records), min_idle_cycles, contiguous, {} if numeric is None else numeric)
-        self.monitors[interface].binding.validate_records(self.dut, frame.records, numeric=frame.numeric)
+        self.validate_expectation(interface, frame)
         self.artifacts.expectation(interface, frame, self.scoreboard.registered.get(interface, 0))
         ticket = self.scoreboard.expect(interface, frame)
         self.tickets[interface] = ticket
@@ -405,6 +462,10 @@ class Testbench:
         if isinstance(ticket, str):
             ticket = self.tickets[ticket]
         interface, count = ticket
+        if interface in self.pin_groups:
+            if self.scoreboard.completed.get(interface, 0) < count:
+                raise AssertionError(f"{interface}: missing explicit pin samples")
+            return
         clock = self.monitors[interface].binding.clock
         while self.scoreboard.completed.get(interface, 0) < count:
             await self.wait_cycles(clock, 1)
@@ -468,6 +529,70 @@ class Testbench:
             await RisingEdge(getattr(self.dut, clock))
         await ReadOnly()
         await Timer(1, unit="ps")
+
+    async def drive_pins(self, interface: str, record: dict[str, int]):
+        """Apply exactly the next planned record and observe the actual pin values.
+
+        Clocked inputs are driven on the falling edge. Clockless inputs are
+        driven in the current writable phase. There is no acceptance handshake.
+        """
+        self._require_no_reset()
+        if interface not in self.pin_offsets:
+            raise ValueError(f"unknown direct input group: {interface}")
+        group = self.pin_groups[interface]
+        fields, clock = group["fields"], group["clock"]
+        offset = self.pin_offsets[interface]
+        planned = self.scenario.inputs[interface]
+        if offset >= len(planned) or record != planned[offset]:
+            raise AssertionError(f"{interface}: direct input differs from planned record {offset}")
+        validate_payload(self.dut, interface, fields, (record,))
+        pins = set(fields.values())
+        if pins & self.active_drives:
+            raise RuntimeError(f"concurrent direct input ownership: {interface}")
+        from cocotb.triggers import FallingEdge, ReadOnly, Timer
+        self.active_drives.update(pins)
+        try:
+            if clock is not None:
+                await FallingEdge(getattr(self.dut, clock))
+            self.artifacts.record("requested", interface, record)
+            self.applied += self.cycle.drive({pin: record[field] for field, pin in fields.items()})
+            await ReadOnly()
+            observed = {field: int(getattr(self.dut, pin).value) for field, pin in fields.items()}
+            self.artifacts.record("applied", interface, observed)
+            self.artifacts.event("pins_applied", interface=interface, payload=observed)
+            if observed != record:
+                raise AssertionError(f"{interface}: observed inputs differ from requested pins")
+            self.pin_offsets[interface] += 1
+            await Timer(1, unit="ps")
+        finally:
+            self.active_drives.difference_update(pins)
+
+    async def sample_pins(self, interface: str, *, settle_ps: int | None = None):
+        """Sample one explicit observation and consume its independent expectation."""
+        self._require_no_reset()
+        group = self.pin_groups.get(interface)
+        if group is None or group["direction"] != "output":
+            raise ValueError(f"unknown direct output group: {interface}")
+        fields, clock = group["fields"], group["clock"]
+        if clock is not None:
+            if settle_ps is not None:
+                raise ValueError("clocked pin groups sample at an active edge")
+            observed = await self.sample(clock, *fields.values())
+        else:
+            if type(settle_ps) is not int or settle_ps <= 0:
+                raise ValueError("clockless sampling requires a positive authored settle_ps")
+            from cocotb.triggers import ReadOnly, Timer
+            await Timer(settle_ps, unit="ps")
+            await ReadOnly()
+            observed = {pin: int(getattr(self.dut, pin).value) for pin in fields.values()}
+            await Timer(1, unit="ps")
+        payload = {field: observed[pin] for field, pin in fields.items()}
+        self.artifacts.record("actual", interface, payload)
+        self.artifacts.event("output_observed", interface=interface, payload=payload)
+        if interface not in self.scenario.ignored_outputs:
+            self.scoreboard.observe(interface, payload, 0)
+        self.transactions += 1
+        return payload
 
     async def drive(self, clock: str, **signals: int):
         """Drive explicit unowned functional signals before a rising edge."""
@@ -559,6 +684,8 @@ class Testbench:
     async def reset(self, selector: str = "all", cycles=5):
         """Reset only at a quiescent boundary; never erase pending comparisons."""
         self._require_no_reset()
+        if not self.clocks:
+            raise ValueError("no clock/reset operation is available in this testbench")
         if (self.active_drives or any(self.requested.values()) or
                 any(driver.busy for driver in (*self.drivers.values(), *self.sources.values(),
                                                 *self.sinks.values()))):
@@ -616,7 +743,8 @@ class ScenarioRunner:
                         await tb.check(op.name, op.value, mask=op.mask)
                     else:
                         await tb.poll(op.name, op.value, mask=op.mask, timeout_cycles=op.timeout_cycles)
-                await Timer(max(period for period, driven in tb.clocks.values() if driven) * 2, unit="ps")
+                if tb.clocks:
+                    await Timer(max(period for period, driven in tb.clocks.values() if driven) * 2, unit="ps")
                 config_applied, config_checked = tb.applied, tb.scoreboard.executed
                 tb.phase = "FUNCTIONAL"
                 from cocotb.triggers import FallingEdge
@@ -638,8 +766,11 @@ class ScenarioRunner:
                 for ticket in tuple(tb.tickets.values()):
                     await tb.wait_checked(ticket)
                 # Observe every output for a bounded final window, including extra transfers.
-                await Timer(max(period for period, _ in tb.clocks.values()) * scenario.drain_cycles, unit="ps")
+                if tb.clocks:
+                    await Timer(max(period for period, _ in tb.clocks.values()) * scenario.drain_cycles, unit="ps")
                 tb.scoreboard.finish()
+                if any(offset != len(scenario.inputs[name]) for name, offset in tb.pin_offsets.items()):
+                    raise AssertionError("missing planned direct input records")
                 if any(tb.requested.values()):
                     raise AssertionError("missing accepted input transfers")
                 if tb.applied <= config_applied or tb.scoreboard.executed <= config_checked:

@@ -9,7 +9,7 @@ from html import escape
 import json
 import os
 from pathlib import Path
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 from flexsoc.tasks.core.evidence.store import EvidenceStore, evidence_state
 from flexsoc.reporting.core import embedded_json
 from flexsoc.templates.engine import templates
@@ -98,7 +98,7 @@ def explorers(output: Path, sealed: set[Path]) -> str:
                     parts.append(f'<p>Numerical reference — {escape(name)}: see the sealed '
                                  'numerical expectations and comparison policy below. '
                                  'Raw actual codes are shown without an expected overlay.</p>')
-                for category in ("inputs", "requested", "accepted", "expected", "actual"):
+                for category in ("inputs", "requested", "applied", "accepted", "expected", "actual"):
                     if numerical and category == "expected":
                         continue
                     path = output / category / (name + suffix)
@@ -109,7 +109,7 @@ def explorers(output: Path, sealed: set[Path]) -> str:
                         truncated.append(category)
                 if not records:
                     continue
-                for category, operation in (("accepted", "input_accepted"), ("actual", "output_observed")):
+                for category, operation in (("applied", "pins_applied"), ("accepted", "input_accepted"), ("actual", "output_observed")):
                     if category not in records:
                         continue
                     relevant = (e for e in events if e.get("op") == operation and e.get("interface") == name)
@@ -347,45 +347,14 @@ class RTLVerificationReport:
                 key = path.relative_to(self.verification.run_dir).as_posix()
                 tracked[key] = path
                 sources.append(f'<div data-source-path="{escape(key, quote=True)}">{details(path, key)}</div>')
-        guide = """<section id="guide" class="review-guide"><h2>Verification Explorer guide</h2>
-          <h3>Start with the execution matrix</h3><p>Filter interface/scenario pairs by name and outcome.
-          PASS is a recorded functional result, not a formal proof. CLEAN describes hashes, not correctness.
-          A stale result belongs to a previous input revision; regenerate this snapshot after a new run.</p>
-          <h3>Compare transactions</h3><p>Open a scenario and its Stream Explorer. Select the stream, field,
-          expected/actual or another recorded category, signed or unsigned encoding, and fractional bits.
-          Q15 values divide signed codes by 32768. Index comparison is an ordinal preview, not a second scoreboard.
-          Use the range controls to focus on a mismatch. Scatter Y selects a second field for complex I/Q.</p>
-          <h3>Inspect CSR and waveform</h3><p>CSR Explorer shows recorded bus events and timestamp information.
-          Use the original FST/VCD link or fx rtest --wave with --itf, --test and --wave-layout to inspect the
-          actual signal history. Internal state is not reconstructed from a Python model.</p>
-          <h3>Review design and coverage</h3><p>The Source Browser shows current authored sources, not an
-          archived revision of each attempt. Interface-wide aggregate coverage is not per-scenario closure.
-          Use fx coverage --show for point-level analysis. Model results are available through fx mtest --report.</p>
-          <h3>Review a scenario</h3><p>Choose an authored scenario and inspect its recorded checks, stream
-          timestamps, CSR snapshots and original vectors. Interpret the numerical encoding using the
-          scenario contract; do not infer missing data or treat a PASS badge as system qualification.</p></section>"""
-        document = ("<!doctype html><html lang='en' data-theme='dark'><head><meta charset='utf-8'>"
-                    "<meta name='viewport' content='width=device-width'><title>FlexSoC RTL verification report</title>"
-                    + templates.render("dv/rtl/functional/report/review.css.j2") + "</head><body>"
-                    "<nav class='review-nav'><strong>FlexSoC / RTL verification</strong>"
-                    "<a href='#overview'>Overview</a><a href='#cases'>Tests</a><a href='#sources'>Sources</a>"
-                    "<a href='#guide'>Guide</a><button type='button' id='review-theme'>Light theme</button></nav>"
-                    f"<h1>{escape(self.verification.top)} · RTL Verification Explorer</h1><p class='muted'>Snapshot: {datetime.now(timezone.utc).isoformat()} UTC. "
-                    "Regenerate after a new run; XML remains the machine-readable result.</p>"
-                    "<noscript>Interactive explorers require local JavaScript. Original artifact links remain available.</noscript>"
-                    "<section id='overview'><h2>Overview</h2>" + heading + "</section>"
-                    "<section id='cases'><h2>Execution matrix</h2><div class='review-controls'>"
-                    "<label>Search scenarios <input id='case-search' type='search'></label>"
-                    "<label>Outcome <select id='case-outcome'><option value='all'>All outcomes</option>"
-                    + "".join(f"<option value='{escape(state, quote=True)}'>{escape(state)}</option>" for state in counts)
-                    + "</select></label></div><div class='scroll-table'><table><tr><th>Scenario</th><th>Result</th><th>Evidence</th></tr>"
-                    + "".join(rows) + "</table></div></section>" + "".join(sections)
-                    + "<section id='sources' class='review-sources'><h2>Source Browser</h2>"
-                      "<p>Current authored source previews; not historical execution snapshots.</p>"
-                      "<label>Filter paths <input id='source-search' type='search'></label>" + "".join(sources) + "</section>"
-                    + guide + "<footer>FlexSoC · Read-only review of recorded results. Regenerate after executing new tests or editing inputs.</footer>"
-                    + templates.render("dv/rtl/functional/report/explorer.js.j2")
-                    + templates.render("dv/rtl/functional/report/review.js.j2") + "</body></html>")
+        # Only the view fragments above contain pre-escaped HTML. The shared
+        # template owns the shell, navigation, controls and presentation assets.
+        document = templates.render(
+            "reporting/rtl/index.html.j2", top=self.verification.top,
+            snapshot=datetime.now(timezone.utc).isoformat(), heading=heading,
+            counts=counts, rows="".join(rows), sections="".join(sections),
+            sources="".join(sources),
+        )
         folder.mkdir(parents=True, exist_ok=True)
         evidence.write(destination, document.encode("utf-8"))
         # A report has its own output record; it cannot change execution Evidence.

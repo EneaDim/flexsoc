@@ -9,10 +9,9 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace, repository_root
+from flexsoc.tasks.config.config import Configuration, Workspace, repository_root
 
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.configuration import Configuration
 from flexsoc.tasks.core.evidence.store import EvidenceEntry, EvidenceStore
 from flexsoc.tasks.design.soc.composition import Composition, VERSION, identifier, read_hjson, safe_path
 from flexsoc.tasks.design.soc.imports import ReleaseResolver, validate_bindings
