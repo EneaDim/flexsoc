@@ -74,7 +74,9 @@ def test_docs_without_workspace(tmp_path, monkeypatch, capsys):
         assert cli([scope, "--docs", "--json", "--isolated"]) == 0
         data = json.loads(capsys.readouterr().out)
         assert data["status"] == "DOCUMENTED" and data["summary"] is None
-        assert [r["id"] for r in data["details"]["rules"]] == [f"{scope.upper()}-{i:03d}" for i in range(1, 19)]
+        expected_ids = [f"{scope.upper()}-{i:03d}" for i in range(1, 19)
+                        if scope != "cdc" or i != 17]
+        assert [r["id"] for r in data["details"]["rules"]] == expected_ids
         assert cli([scope, "--docs", "--debug", f"{scope.upper()}-009", "--json", "--isolated"]) == 0
         rules = json.loads(capsys.readouterr().out)["details"]["rules"]
         assert len(rules) == 1 and rules[0]["id"] == f"{scope.upper()}-009" and rules[0]["purpose"]

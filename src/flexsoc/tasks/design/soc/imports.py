@@ -8,7 +8,7 @@ from pathlib import Path
 
 from flexsoc.tasks.core.package.release import Release
 from flexsoc.tasks.core.evidence.store import EvidenceStore
-from flexsoc.tasks.design.rtl.flist.paths import SourcePaths
+from flexsoc.tasks.design.rtl.flist.flist import SourcePaths
 from flexsoc.tasks.design.rtl.graph.ast import RAW_AST, COMPRESSED_AST, ast_name, read_ast
 from flexsoc.tasks.design.soc.composition import Composition, Instance, HOST_PORTS, IDENTIFIER, safe_path
 from flexsoc.tasks.design.soc.interconnect.topology import Topology

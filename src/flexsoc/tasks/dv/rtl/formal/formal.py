@@ -11,13 +11,11 @@ from dataclasses import dataclass, field, replace
 from copy import deepcopy
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Configuration, Workspace
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.configuration import Configuration
 from flexsoc.tasks.core.evidence.store import EvidenceStore
-from flexsoc.tasks.design.rtl.flist.flist import Filelist
-from flexsoc.tasks.design.rtl.interfaces import IP_INTERFACES, RTL_INTERFACES
-from flexsoc.tasks.design.rtl.flist.paths import SourcePaths
+from flexsoc.tasks.design.rtl.flist.flist import Filelist, SourcePaths
+from flexsoc.tasks.design.rtl.interfaces import IP_INTERFACES, BUS_INTERFACES
 from flexsoc.templates.engine import templates
 from .config import DEFAULTS, SOURCE_DIRS, csr_metadata, read_config, sources, IDENT
 from .sby import digest, inventory, run_job, missing_declarations, SMT_ENGINE, PDR_ENGINE, COMMON_TOOLS, PDR_TOOLS, WITNESS_SOLVER
@@ -105,7 +103,7 @@ class FormalVerification:
         self.settings = Configuration(self.workspace).read()
         if request.target is not None and not IDENT.fullmatch(request.target):
             raise ValueError("invalid formal target")
-        if request.interface not in (*RTL_INTERFACES, "all") or request.scope not in ("csr", "ip", "all"):
+        if request.interface not in (*BUS_INTERFACES, "all") or request.scope not in ("csr", "ip", "all"):
             raise ValueError("unsupported formal interface or scope")
         if request.interface == "axi" and request.scope == "csr" and request.action == "run":
             raise ValueError("AXI Full supports authored formal targets, not generated CSR proofs")
@@ -382,7 +380,7 @@ class FormalVerification:
         if self.request.interface != "all":
             return (self.request.interface,)
         if self.settings.get("kind") == "soc":
-            return tuple(bus for bus in RTL_INTERFACES if
+            return tuple(bus for bus in BUS_INTERFACES if
                          (self.workspace / "design/rtl/interfaces" / bus / f"{self.settings['name']}.sv").is_file())
         return IP_INTERFACES
 

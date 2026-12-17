@@ -43,7 +43,8 @@ def test_published_scenario_acceptance(tmp_path):
         assert pattern["expected"] == model["outputs"](state)
         edges.add((pattern["from"], state))
     assert len(edges) == 16 and state == "RESET"
-    for name in ("fsm_controller_transitions", "controller_contract"):
+    execute("rtest", "--setup")
+    for name in ("fsm_controller_transitions", "controller_contract", "smoke"):
         load_scenario(scenarios, name).validate(clocks={"clk_i"}, interfaces={})
     accepted = execute("rtest", "--validate")
     assert accepted["status"] == "VALIDATED"

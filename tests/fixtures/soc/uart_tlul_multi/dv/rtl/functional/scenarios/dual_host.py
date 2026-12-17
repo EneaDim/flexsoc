@@ -1,5 +1,5 @@
 """Exercise two actual UART masters sharing the generated TL-UL fabric."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 
 CLK = "clk_i"
 BIT_CYCLES = round(100_000_000 / 115_200)

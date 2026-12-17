@@ -169,7 +169,7 @@ def write_model_report(result: ModelTestsResult, entry: EvidenceEntry, top: str,
                                 "matches_execution": valid_execution and key in entry.inputs and key not in entry.changes})
     # Embedded data must remain inert even when authored strings contain HTML.
     payload = embedded_json(data)
-    document = templates.render("dv/model/report/index.html.j2", payload=payload)
+    document = templates.render("reporting/model/index.html.j2", payload=payload)
     destination.parent.mkdir(parents=True, exist_ok=True)
     evidence.write(destination, document.encode("utf-8"))
     EvidenceStore(run).publish("record", "dv/reports/model", tracked, {destination.relative_to(run).as_posix(): destination})

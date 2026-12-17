@@ -1,7 +1,7 @@
 """Exercise a non-default rational clock relationship."""
 from dataclasses import asdict
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 from ..timing import TimingConfig, check_snapshot, configuration, predict
 
 

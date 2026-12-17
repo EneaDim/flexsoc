@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -80,7 +81,7 @@ def test_setup_validate_and_read_only(tmp_path):
     assert not (run / ".fx/evidence/dv/rtl/tb/reg_iface" / "cocotb" / "evidence.json").exists()
     assert {path.name for path in created.outputs} == {"demo_tb.sv", "demo_tb.py", "Makefile"}
     assert {path.name for path in created.root.iterdir()} == {"demo_tb.sv", "demo_tb.py", "Makefile"}
-    assert "from flexsoc.tasks.dv.rtl.functional.tests import Testbench" in (created.root / "demo_tb.py").read_text()
+    assert "from support import Testbench" in (created.root / "demo_tb.py").read_text()
     preserved = task("setup", period=10)
     assert preserved.status == "PRESERVED"
     accepted = task("validate")
@@ -88,6 +89,11 @@ def test_setup_validate_and_read_only(tmp_path):
     assert accepted.evidence_state == "CLEAN"
     record = EvidenceTask(EvidenceRequest(run, "inspect", "dv/rtl/tb/reg_iface/cocotb")).run().entries[0]
     assert record.integrity == "VERIFIED" and record.freshness == "CLEAN"
+    support = run / "dv/rtl/functional/support/scoreboard.py"
+    assert support.relative_to(run).as_posix() in record.inputs
+    support.write_text(support.read_text() + "\n# Authored support revision\n")
+    assert EvidenceTask(EvidenceRequest(run, "inspect", "dv/rtl/tb/reg_iface/cocotb")).run().entries[0].freshness == "STALE"
+    task("validate")
     before = {p: p.stat().st_mtime_ns for p in created.outputs}
     read = task("show")
     assert read.status == "CLEAN"
@@ -180,8 +186,8 @@ endmodule
     result = TBTask(TBRequest(tmp_path, run, "setup", "reg_iface",
                               period_ns=10)).run()
     harness = (result.root / "demo_tb.py").read_text()
-    assert "tb.add_stream('source', direction='input'" in harness
-    assert "tb.add_stream('sink', direction='output'" in harness
+    assert "'source', direction='input'" in harness
+    assert "'sink', direction='output'" in harness
     assert "StreamDriver" not in harness and "StreamMonitor" not in harness
     assert "rx_sample_i" in harness and "rx_valid_i" in harness
     call = next(n for n in ast.walk(ast.parse(harness))
@@ -296,7 +302,7 @@ def test_generated_cocotb_requires_actual_output_checks(tmp_path):
                                period_ns=10)).run()
     harness = (created.root / "demo_tb.py").read_text()
     assert "await ScenarioRunner().run(dut, build_tb)" in harness
-    assert "from flexsoc.tasks.dv.rtl.functional.tests import Testbench" in harness
+    assert "from support import Testbench" in harness
     assert ".vec" not in harness
 
 
@@ -559,3 +565,40 @@ def test_authored_tb_helpers_are_tracked(tmp_path):
     assert freshness() == "CLEAN"
     helper.write_bytes(b"changed")
     assert freshness() == "STALE"
+
+
+@pytest.mark.parametrize("clocked", [False, True], ids=["clockless", "resetless"])
+def test_direct_pin_groups_preserve_named_dut_connections(tmp_path, clocked):
+    """Render raw-pin groups without replacing the complete DUT connection list."""
+    run = scaffold(tmp_path)
+    task = TBTask(TBRequest(tmp_path, run, "setup", "reg_iface"))
+    task.values["csr_banks"] = {}
+    groups = {"operands": {"direction": "input", "fields": {"a": "a_i", "b": "b_i"}},
+              "result": {"direction": "output", "fields": {"y": "y_o"}}}
+    clocks = ()
+    raw_ports = [("a_i", "input", "logic[7:0]"), ("b_i", "input", "logic[7:0]"),
+                 ("y_o", "output", "logic[7:0]")]
+    if clocked:
+        raw_ports.insert(0, ("clk_i", "input", "logic"))
+        clocks = (TBClock("main", "clk_i", None, None, 10),)
+        for group in groups.values():
+            group["clock"] = "clk_i"
+    task.values["verification_interfaces"] = groups
+    ports = tuple({"name": name, "direction": direction, "role": "data", "datatype": datatype,
+                   "dimensions": "", "resolved_type": datatype}
+                  for name, direction, datatype in raw_ports)
+    boundary = {"parameters": "parameter int WIDTH = 8" if clocked else "",
+                "parameter_names": ("WIDTH",) if clocked else (), "imports": ()}
+    files = task.render("demo", clocks, "direct", ports, boundary, task.target)
+    sv = files[task.target / "demo_tb.sv"]
+    py = files[task.target / "demo_tb.py"]
+    connection_block = sv.split("u_dut (", 1)[1].split(");", 1)[0]
+    connections = re.findall(r"\.(\w+)\s*\(\s*(\w+)\s*\)", connection_block)
+    assert connections == [(name, name) for name, _, _ in raw_ports]
+    assert len(re.findall(r",", connection_block)) == len(raw_ports) - 1
+    assert "{" not in connection_block
+    assert "tb.add_pins('operands'" in py and "tb.add_pins('result'" in py
+    if clocked:
+        assert ".WIDTH(WIDTH)" in sv
+        assert "tb.add_clock('clk_i', 10000, True)" in py
+    ast.parse(py)

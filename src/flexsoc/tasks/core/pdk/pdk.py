@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.core.pdk.catalogue import CATALOGUE
 from flexsoc.tasks.core.pdk.install import discover, fetch, fetch_pdk, installed, revisions

@@ -61,7 +61,7 @@ def test_generic_authoring_preserves_edits_and_rejects_unfinished_tests(tmp_path
                                  {"direction": "input", "width": True}))
 def test_invalid_generic_port_hints(tmp_path, bad):
     """Reject non-representable authoring metadata before rendering SV."""
-    from flexsoc.tasks.config.configuration import Configuration
+    from flexsoc.tasks.config.config import Configuration
     task = Configuration(tmp_path / "run")
     with pytest.raises(ValueError, match="invalid functional port"):
         task.check({"name": "widget", "functional_ports": {"signal_i": bad}})

@@ -3,7 +3,7 @@ import argparse
 from pathlib import Path
 
 from flexsoc.reporting.service import generate_review
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 
 

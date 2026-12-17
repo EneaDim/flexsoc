@@ -1,7 +1,7 @@
 """Low-energy stream freezes gradient and tap updates."""
 from dataclasses import asdict
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 from ..equalizer import EqualizerConfig, check_snapshot, configuration, predict
 
 

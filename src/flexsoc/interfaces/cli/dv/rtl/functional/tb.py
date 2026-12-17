@@ -7,10 +7,12 @@ from pathlib import Path
 
 import click
 
+from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
+
 from flexsoc.api.dv.rtl.functional.tb import TBAPI
 from flexsoc.interfaces.cli.help import FlowHelpCommand
 from flexsoc.interfaces.cli.output import render_table
-from flexsoc.tasks.config.context import Workspace, repository_root
+from flexsoc.tasks.config.config import Workspace, repository_root
 from flexsoc.tasks.dv.rtl.functional.tb import TBRequest
 
 
@@ -33,7 +35,7 @@ class TBCLI:
     @click.option("--validate", is_flag=True, help="Elaborate the wrapper with Slang and accept sources.")
     @click.option("--summary", is_flag=True, help="Read structural acceptance (default).")
     @click.option("--show", is_flag=True, help="Read structural files and Evidence.")
-    @click.option("--itf", type=click.Choice(("reg_iface", "tlul", "axi_lite", "axi")), help="RTL interface.")
+    @click.option("--itf", type=click.Choice(RTL_INTERFACES), help="RTL interface.")
     @click.option("--period-ns", type=float, help="Fallback clock period for domains without Config period_ns.")
     @click.option("--plain", is_flag=True, help="Print plain text.")
     @click.option("--json", "as_json", is_flag=True, help="Print structured JSON.")

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from flexsoc.tasks.config.context import repository_root
+from flexsoc.tasks.config.config import repository_root
 
 import click
 

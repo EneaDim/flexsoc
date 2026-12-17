@@ -1,5 +1,5 @@
 """Verify IFG readback and completion of the configuration mailbox."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 
 
 def build(seed: int = 1) -> Scenario:

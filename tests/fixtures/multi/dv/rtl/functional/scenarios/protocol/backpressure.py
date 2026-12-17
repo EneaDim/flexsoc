@@ -1,7 +1,7 @@
 """TX can stop under output backpressure without losing samples."""
 from dataclasses import asdict
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 from ..timing import TimingConfig, check_snapshot, configuration, predict
 
 

@@ -10,7 +10,12 @@ from tests.support.paths import REPOSITORY
 
 FIXTURE = REPOSITORY / "tests/fixtures/fsm"
 INTERFACE = "reg_iface"
-SCENARIOS = ("fsm_controller_transitions", "controller_contract")
+# Each observation checks the encoded state and five status outputs.
+SCENARIOS = {
+    "fsm_controller_transitions": 38 * 6,
+    "controller_contract": 14 * 6,
+    "smoke": 3 * 6,
+}
 
 
 def command(run, *args, expected=0):
@@ -99,12 +104,12 @@ def test_fsm_native_l2_candidate(tmp_path):
     command(run, "tb", "--validate", "--itf", INTERFACE)
     accepted = command(run, "rtest", "--validate")
     assert set(accepted["tests"]) == set(SCENARIOS)
-    for name in SCENARIOS:
+    for name, minimum_checks in SCENARIOS.items():
         command(run, "rtest", "--run", "--itf", INTERFACE, "--test", name, "--coverage")
         result = command(run, "rtest", "--show", "--itf", INTERFACE, "--test", name)
         assert result["status"] == "PASS" and result["evidence_state"] == "CLEAN"
         assert result["checks_failed"] == 0
-        assert result["checks_executed"] >= (38 * 6 if name == SCENARIOS[0] else 14 * 6)
+        assert result["checks_executed"] >= minimum_checks
     trace = command(run, "trace", "--run", "--level", "L2", "--itf", INTERFACE)
     assert not trace["issues"] and trace["rtl_covered"] == trace["rtl_required"] > 0
     command(run, "coverage", "--run", "--itf", INTERFACE)

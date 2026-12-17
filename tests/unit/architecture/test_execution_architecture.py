@@ -7,7 +7,7 @@ from flexsoc.executors.local import LocalExecutor
 from flexsoc.executors.process import ExecutionContext, ExecutionMetrics
 from flexsoc.interfaces.cli.main import COMMANDS, FlexSoCCLI
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.context import RuntimeSettings, Workspace
+from flexsoc.tasks.config.config import RuntimeSettings, Workspace
 
 
 class NativeExit(InternalTask[int]):
@@ -103,7 +103,7 @@ def test_model_report_uses_shared_offline_palette(tmp_path, monkeypatch, capsys)
                  ["model", "--setup"], ["mtest", "--setup"], ["mtest", "--report"]):
         assert cli([*args, "--isolated"]) == 0, capsys.readouterr()
     report = (run / "dv/model/reports/index.html").read_text()
-    assert "--orange:#ff9b3d" in report and "--blue:#64c9ff" in report
+    assert "--orange: #ff9b3d" in report and "--blue: #64c9ff" in report
     assert "FlexSoC · Model Verification Explorer" in report and "NOT_RUN" in report
     assert not (run / "dv/model/results").exists()
 

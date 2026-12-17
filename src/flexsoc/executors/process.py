@@ -13,7 +13,7 @@ import uuid
 from typing import Callable, Iterator, Sequence
 
 from flexsoc.executors.command_log import active_log, append_external
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 
 
 @dataclass

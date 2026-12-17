@@ -1,11 +1,12 @@
 """Join recorded native timing paths with workload instance power by exact identity."""
 from dataclasses import dataclass
 import json
+from heapq import nsmallest
 from pathlib import Path
 
 from flexsoc.tasks.core.asic import StageResult, current_external
 from flexsoc.tasks.signoff.common import AnalysisRequest, AnalysisTask
-from flexsoc.tasks.signoff.power import instance_power
+from flexsoc.tasks.signoff.power import read_instance_power
 from flexsoc.tasks.signoff.sta.sta import native_paths
 
 
@@ -41,8 +42,8 @@ def correlate(document: dict, instances: dict, mode: str = "setup") -> dict:
             "unique_path_instances": len(all_names), "unique_matched_instances": len(matched_names),
             "match_percent": 100 * len(matched_names) / len(all_names),
             "unique_matched_power_w": sum(instances[name]["total_w"] for name in matched_names),
-            "hotspots": [{"instance": name, **instances[name]} for name in sorted(
-                instances, key=lambda name: (-instances[name]["total_w"], name))[:10]],
+            "hotspots": [{"instance": name, **instances[name]} for name in nsmallest(10,
+                instances, key=lambda name: (-instances[name]["total_w"], name))],
             "semantics": "average matched instance power; not marginal path energy"}
 
 
@@ -88,7 +89,7 @@ class FusionTask(AnalysisTask[FusionResult]):
         paths = Path(timing["corners"][tech.setup_corner]["modes"]["setup"]["paths_json"])
         instance_report = Path(power["instance_report"])
         data = correlate(json.loads(paths.read_text(encoding="utf-8")),
-                         instance_power(instance_report.read_text(encoding="utf-8")))
+                         read_instance_power(instance_report))
         data.update(status="GENERATED", corner=tech.setup_corner, stage=self.request.stage, top=self.top,
                     pdk=tech.name, workload=cfg["test"], timing_report=str(paths), instance_report=str(instance_report),
                     total_w=power["total_w"], annotated_percent=power["annotated_percent"],

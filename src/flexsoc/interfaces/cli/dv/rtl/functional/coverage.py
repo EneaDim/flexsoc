@@ -8,11 +8,13 @@ from pathlib import Path
 
 import click
 
+from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
+
 from flexsoc.interfaces.cli.help import FlowHelpCommand, workflow_help
 
 from flexsoc.api.dv.rtl.functional.coverage import CoverageAPI
 from flexsoc.interfaces.cli.output import render_table, render_metric_table, format_bytes
-from flexsoc.tasks.config.context import Workspace, repository_root
+from flexsoc.tasks.config.config import Workspace, repository_root
 from flexsoc.tasks.dv.rtl.functional.coverage import CoverageRequest
 
 
@@ -36,7 +38,7 @@ class CoverageCLI:
     @click.option("--type", "kind", help="Filter debug coverage points by measured Verilator type.")
     @click.option("--scope", type=click.Choice(("dut", "tb", "other", "all")), default="dut", help='Filter the displayed coverage metric scope.')
     @click.option("--uncovered/--no-uncovered", default=False, help="Show only uncovered debug points.")
-    @click.option("--itf", type=click.Choice(("reg_iface", "tlul", "axi_lite", "axi")), help='Select the RTL interface (reg_iface, tlul, axi_lite, axi).')
+    @click.option("--itf", type=click.Choice(RTL_INTERFACES), help='Select the RTL interface (reg_iface, tlul, axi_lite, axi).')
     @click.option("--json", "as_json", is_flag=True, help='Print the result as JSON.')
     def command(ws, project_root, run, summary, show, validate, debug, kind, scope, uncovered, itf, as_json):
         """Aggregate recorded RTL Tests coverage or inspect measured points."""

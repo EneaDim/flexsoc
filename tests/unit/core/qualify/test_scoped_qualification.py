@@ -84,7 +84,11 @@ def test_l2_publication_and_verified_reload(common, tmp_path, monkeypatch):
     assert l1.path.relative_to(run).as_posix() in manifest["files"]
     imported = PackageTask(PackageRequest("load", tmp_path / "imported", release.path)).run()
     assert imported.qualification == "QUALIFIED"
-    assert qualify(imported.path, "L2", action="show").status == "QUALIFIED"
+    restored = qualify(imported.path, "L2", action="show")
+    assert restored.status == "QUALIFIED"
+    assert restored.report == imported.path / ".fx/qualification/L2/axi_lite/qualification.json"
+    assert restored.report.is_file() and restored.report.with_suffix(".sha256").is_file()
+    assert not (imported.path / ".fx/qualification/L2/qualification.json").exists()
     other.write_text("unselected source change")
     assert qualify(run, "L2", action="show").status == "QUALIFIED"
     external.write_text("changed external dependency")
@@ -111,12 +115,20 @@ def test_cli_scope_and_workflow(common, tmp_path, monkeypatch, capsys):
 
 
 @pytest.mark.component
-def test_l2_gate_composition(common, tmp_path, monkeypatch):
+@pytest.mark.parametrize("with_dft", [False, True])
+def test_l2_gate_composition(common, tmp_path, monkeypatch, with_dft):
     """Check every L2 gate with controlled producer observations and real Evidence."""
     from types import SimpleNamespace as NS
     from pathlib import Path
 
     run, bus = common, "axi_lite"
+    if with_dft:
+        plan = run / "spec/testplan.yaml"
+        plan.write_text(plan.read_text() + "  - id: TP-DFT\n    requirements: [REQ-001]\n"
+                        "    qualification_level: L2\n    qualification_gates: [dft]\n")
+        cli = CLIClient()
+        cli.execute("spec", "--validate", "--ws", run, "--isolated").require()
+        cli.execute("trace", "--run", "--level", "L1", "--ws", run, "--isolated").require()
     assert qualify(run).status == "QUALIFIED"
     src = write(run, "design/rtl/core/tiny_core.sv", "module tiny_core; endmodule")
     checker = write(run, "dv/rtl/formal/vip/check.sv", "controlled checker")
@@ -148,7 +160,21 @@ def test_l2_gate_composition(common, tmp_path, monkeypatch):
             cdc = vars(result)
         else:
             rdc = vars(result)
-    monkeypatch.setattr(l2, "CrossingRecord", lambda request, scope: NS(inspect=lambda: cdc if scope == "cdc" else rdc))
+    observations = {"cdc": cdc, "rdc": rdc}
+    if with_dft:
+        shift = "design/rtl/sdc/shift/tiny.sdc"
+        write(run, shift, "create_clock -name shift -period 10 [get_ports clk_i]\n")
+        output = f"dv/rtl/dft/{bus}/summary.json"
+        path = write(run, output, {"status": "controlled"})
+        record(run, f"dv/rtl/dft/{bus}", (shift,), (output,))
+        dft = dict(freshness="CLEAN", integrity="VERIFIED", upstream="CLEAN",
+                   technical_status="PASS", summary=path, review=dict(review),
+                   details={"analysis": "PRE_SCAN_SHIFT_SCREENING",
+                            "sdc": {"path": shift, "bindings": [{"domain": "clk", "status": "BOUND_PRIMARY"}]},
+                            "clock_partitions": [["clk", "posedge"]]})
+        observations["dft"] = dft
+        monkeypatch.setattr(l2, "DftResult", NS)
+    monkeypatch.setattr(l2, "CrossingRecord", lambda request, scope: NS(inspect=lambda: observations[scope]))
     monkeypatch.setattr(l2, "CdcResult", NS)
     monkeypatch.setattr(l2, "RdcResult", NS)
     closure = write(run, "controlled/filelist.json", {"sources": {str(src): "controlled"}, "includes": {}})
@@ -189,7 +215,34 @@ def test_l2_gate_composition(common, tmp_path, monkeypatch):
     assert trace.run().scenarios == {"smoke": "PASS"}
     result = qualify(run, "L2")
     assert result.status == "QUALIFIED", result.issues
-    assert len(result.checks) == 12
+    assert len(result.checks) == (14 if with_dft else 12)
+    if with_dft:
+        assert result.checks[f"{bus} / DFT"] == result.checks[f"{bus} / Testplan TP-DFT"] == "PASS"
+        inventory = json.loads(result.report.read_text())["files"]
+        assert f"dv/rtl/dft/{bus}/summary.json" in inventory and shift in inventory
+        # No missing, stale, open, or unbound shift result can close this allocation.
+        for change in ({"freshness": "MISSING", "technical_status": "NOT_RUN"},
+                       {"freshness": "STALE"}, {"integrity": "INVALID"},
+                       {"review": {"status": "OPEN"}}, {"technical_status": "FAIL", "review": {"status": "FAIL"}},
+                       {"details": {}}, {"details": {**dft["details"], "clock_partitions": [["other", "posedge"]]}}):
+            observations["dft"] = {**dft, **change}
+            rejected = qualify(run, "L2")
+            assert rejected.status == "FAILED"
+            assert rejected.checks[f"{bus} / DFT"] == rejected.checks[f"{bus} / Testplan TP-DFT"] == "FAIL"
+        observations["dft"] = dft
+        # An unsealed shift input or an edited constraint cannot qualify either.
+        record(run, f"dv/rtl/dft/{bus}", (), (f"dv/rtl/dft/{bus}/summary.json",))
+        assert qualify(run, "L2").checks[f"{bus} / DFT"] == "FAIL"
+        record(run, f"dv/rtl/dft/{bus}", (shift,), (f"dv/rtl/dft/{bus}/summary.json",))
+        assert qualify(run, "L2").status == "QUALIFIED"
+        original_shift = (run / shift).read_text()
+        (run / shift).write_text(original_shift + "# changed mode\n")
+        assert qualify(run, "L2", action="show").status == "STALE"
+        assert qualify(run, "L2").checks[f"{bus} / DFT"] == "FAIL"
+        (run / shift).write_text(original_shift)
+        assert qualify(run, "L2").status == "QUALIFIED"
+    else:
+        assert f"{bus} / DFT" not in result.checks
     assert trace.trace.path.relative_to(run).as_posix() in json.loads(result.report.read_text())["files"]
     original = (run / execution).read_bytes()
     record_data = json.loads(original)

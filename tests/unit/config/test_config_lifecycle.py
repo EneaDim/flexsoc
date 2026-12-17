@@ -180,7 +180,7 @@ def test_directory_context_and_explicit_precedence(tmp_path, monkeypatch):
 def test_directory_context_rejects_missing_and_unsafe_markers(tmp_path, monkeypatch):
     """Never discover an unrelated workspace or follow a symlinked settings marker."""
     import pytest
-    from flexsoc.tasks.config.context import Workspace
+    from flexsoc.tasks.config.config import Workspace
 
     monkeypatch.chdir(tmp_path)
     with pytest.raises(FileNotFoundError, match="no workspace"):
@@ -195,7 +195,7 @@ def test_directory_context_rejects_missing_and_unsafe_markers(tmp_path, monkeypa
 
 def test_repository_root_resolution_from_nested_workspace(tmp_path, monkeypatch):
     """Anchor shared hardware paths at the enclosing checkout, not the run directory."""
-    from flexsoc.tasks.config.context import repository_root
+    from flexsoc.tasks.config.config import repository_root
     from flexsoc.tasks.design.rtl.flist.flist import Filelist
 
     root = tmp_path / "checkout"

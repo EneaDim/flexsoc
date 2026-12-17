@@ -8,21 +8,20 @@ import hashlib
 import json
 import re
 import subprocess
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace, direct_target
 from flexsoc.executors.process import ExecutionContext
 from flexsoc.executors.command_log import append_external
 from flexsoc.tasks.base import InternalTask
 from flexsoc.tasks.design.rtl.flist.flist import Filelist
-from flexsoc.tasks.design.rtl.lint.priority import read_policy, classify
+from flexsoc.tasks.design.rtl.lint.lint import PRIORITIES, TOOLS, classify, read_policy
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
-TOOLS = ("slang", "verilator", "verible-syntax", "verible-lint")
-PRIORITIES = ("P0", "P1", "P2", "P3")
 _DIAG = re.compile(r"^(.*?):(\d+)(?::(\d+)(?:-\d+)?)?:\s*(?:(error|warning|note|info)\s*:\s*)?(.*)$", re.I)
 
 
@@ -79,7 +78,11 @@ class LintBackend:
     @staticmethod
     def ownership(file: str, project: Path, run: Path) -> str:
         """Source-based ownership; never infer ownership from a warning message."""
-        path = LintBackend.absolute_source(file, project, run)
+        return LintBackend._ownership(LintBackend.absolute_source(file, project, run), project, run)
+
+    @staticmethod
+    def _ownership(path: Path, project: Path, run: Path) -> str:
+        """Classify an already resolved source identity."""
         try:
             rel = path.relative_to(project)
             if rel.parts[:2] == ("hw", "ips") and len(rel.parts) > 2 and rel.parts[2] in {"pkgs", "prim", "prim_opentitan"}:
@@ -101,9 +104,11 @@ class LintBackend:
     def _entry(self, tool: str, file: str, line: int, col: int, code: str,
                severity: str, message: str, project: Path, run: Path) -> dict[str, Any]:
         """Normalize a native diagnostic with the common priority and ownership policy."""
+        path = self.absolute_source(file, project, run)
+        raw = str(file or "").removeprefix("file://").removeprefix("file:")
         return {"tool": tool, "priority": classify(tool, code, severity, self.policy),
-                "owner": self.ownership(file, project, run),
-                "file": self._file(file, project, run), "line": line, "column": col,
+                "owner": self._ownership(path, project, run),
+                "file": str(path) if raw else "", "line": line, "column": col,
                 "code": code, "severity": severity, "message": message}
 
     def _slang(self, path: Path, project: Path, run: Path) -> list[dict[str, Any]]:
@@ -236,32 +241,37 @@ class LintBackend:
             binary = "verible-verilog-syntax" if name == "verible-syntax" else "verible-verilog-lint"
             # Verible is file-scoped (no top elaboration or filelist parser).
             # Persist each file's raw output; aggregate without hiding parse errors.
-            transcript = []
-            for source in sources:
-                argv = (binary, "--ruleset=all", str(source)) if name == "verible-lint" else (binary, str(source))
-                commands.append(list(argv))
-                source_log = folder / (hashlib.sha256(str(source).encode()).hexdigest()[:16] + ".log")
-                rc, output = self._execute(argv, project, source_log)
-                logs.append(source_log)
-                codes.append(rc)
-                transcript.append(f"$ {' '.join(argv)}\n{output}")
-                findings = self._text(name, output, project, run)
-                rows.extend(findings)
-                if rc == 127:
-                    error = f"{binary} not available"
-                    break
-                if rc != 0 and not error:
-                    # Verible lint exits 1 for rule violations.  Findings are
-                    # valid evidence, not an execution failure.  Other exit
-                    # codes (or exit 1 without parsed findings) remain errors.
-                    if not (name == "verible-lint" and rc == 1
-                            and findings):
-                        error = f"{binary} exited with code {rc}; see {log}"
-            log.write_text("\n".join(transcript), encoding="utf-8")
-            evidence.write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
+            with log.open("w", encoding="utf-8") as transcript:
+                for index, source in enumerate(sources):
+                    argv = (binary, "--ruleset=all", str(source)) if name == "verible-lint" else (binary, str(source))
+                    commands.append(list(argv))
+                    source_log = folder / (hashlib.sha256(str(source).encode()).hexdigest()[:16] + ".log")
+                    rc, output = self._execute(argv, project, source_log)
+                    logs.append(source_log)
+                    codes.append(rc)
+                    if index:
+                        transcript.write("\n")
+                    transcript.write(f"$ {' '.join(argv)}\n")
+                    transcript.write(output)
+                    findings = self._text(name, output, project, run)
+                    rows.extend(findings)
+                    if rc == 127:
+                        error = f"{binary} not available"
+                        break
+                    if rc != 0 and not error:
+                        # Verible lint exits 1 for rule violations.  Findings are
+                        # valid evidence, not an execution failure.  Other exit
+                        # codes (or exit 1 without parsed findings) remain errors.
+                        if not (name == "verible-lint" and rc == 1
+                                and findings):
+                            error = f"{binary} exited with code {rc}; see {log}"
+            with evidence.open("w", encoding="utf-8") as stream:
+                json.dump(rows, stream, indent=2)
+                stream.write("\n")
+        counts = Counter(d["priority"] for d in rows)
         return {"tool": name, "status": "FAILED" if error else "PASS",
                 "returncode": max(codes or [127]), "reason": error,
-                "counts": {p: sum(d["priority"] == p for d in rows) for p in PRIORITIES},
+                "counts": {p: counts[p] for p in PRIORITIES},
                 "diagnostics": rows, "command": commands,
                 "log": str(log.relative_to(run)), "evidence": str(evidence.relative_to(run)),
                 "artifacts": [p.relative_to(run).as_posix() for p in (*logs, evidence) if p.is_file()]}
@@ -364,10 +374,15 @@ class LintRecords:
         settings = Workspace(run).metadata / "settings.json"
         if settings.is_symlink() or not settings.is_file():
             raise FileNotFoundError(f"run configuration missing: {settings}")
-        self.top = json.loads(settings.read_text(encoding="utf-8"))["name"]
-        selected = (tuple(bus for bus in RTL_INTERFACES if bus != "axi" or
-                          (run / "design/rtl/interfaces/axi" / f"{self.top}.sv").is_file())
-                    if req.interface == "all" else (req.interface,))
+        config = json.loads(settings.read_text(encoding="utf-8"))
+        self.top = config["name"]
+        if req.interface != "all":
+            selected = (req.interface,)
+        elif direct_target(config):
+            selected = ("direct",)
+        else:
+            selected = tuple(bus for bus in RTL_INTERFACES if bus != "direct" and
+                             (bus != "axi" or (run / "design/rtl/interfaces/axi" / f"{self.top}.sv").is_file()))
         selected_tools = TOOLS if req.tool == "all" else (req.tool,)
         closures = []
         for bus in selected:

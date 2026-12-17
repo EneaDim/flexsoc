@@ -21,10 +21,10 @@ def test_model_and_functional_unrun_readers(tmp_path, monkeypatch, capsys):
 
 def test_existing_explorers_use_shared_theme():
     """Both specialist templates retain their own explorers and common theme binding."""
-    model = templates.render("dv/model/report/index.html.j2", payload="{}")
-    rtl = templates.render("dv/rtl/functional/report/review.js.j2")
+    model = templates.render("reporting/model/index.html.j2", payload="{}")
+    rtl = templates.render("reporting/rtl/review.js.j2")
     assert "function bindReviewTheme" in model and "function signals" in model
-    assert "function bindReviewTheme" in rtl and "case-search" in rtl
+    assert "bindReviewTheme" in rtl and "case-search" in rtl
 
 
 def test_vector_matrix_requires_exact_execution_closure(tmp_path, monkeypatch):
@@ -33,7 +33,7 @@ def test_vector_matrix_requires_exact_execution_closure(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from flexsoc.reporting.verification import vector_review
     from flexsoc.tasks.core.evidence.store import EvidenceStore
-    from flexsoc.tasks.dv.vectors import load_verified_vectors
+    from flexsoc.tasks.dv.rtl.functional.scenario import load_verified_vectors
     from flexsoc.api.dv.rtl.functional.api import RTLTestsAPI
     from flexsoc.tasks.signoff.signoff import SignoffTask
     from tests.unit.dv.test_portable_vectors import producer

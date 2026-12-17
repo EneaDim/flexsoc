@@ -1,0 +1,84 @@
+'use strict';
+const d=JSON.parse(document.getElementById('data').textContent), $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const a=document.createElement(tag);if(text!==undefined)a.textContent=text;if(cls)a.className=cls;return a};
+const num=v=>typeof v==='number'&&Number.isFinite(v), fmt=(v,n=3)=>num(v)?v.toLocaleString('en-US',{maximumFractionDigits:n,minimumFractionDigits:n}):'—';
+const int=v=>num(v)?v.toLocaleString('en-US'):'—', mw=v=>num(v)?v*1000:null;
+const color=s=>s==='PASS'||s==='GENERATED'?'pass':s==='FAIL'?'fail':'review';
+const tag=s=>el('span',s,'tag '+color(s));
+const axes={area:['Cell area (Liberty units)',t=>t.area],slack:['Worst setup slack (ns)',t=>t.setup_ws_ns],power:['Total power (mW)',t=>mw(power(t).total_w)],cells:['Cell count',t=>t.cells],leakage:['Leakage (mW)',t=>mw(power(t).leakage_w)],switching:['Switching (mW)',t=>mw(power(t).switching_w)],internal:['Internal (mW)',t=>mw(power(t).internal_w)],hold:['Worst hold slack (ns)',t=>t.hold_ws_ns],runtime:['Runtime (s)',t=>t.elapsed_s]};
+const power=t=>{const p=t.power_scenarios[$('scenario').value];return p&&p.valid?p:{}};
+const frontier=()=>new Set((d.pareto_by_scenario||{})[$('scenario').value]||[]);
+let selected=d.trials.find(t=>t.profile==='area3')?.profile||d.trials[0]?.profile,sort='slack',descending=true;
+let fullBounds=null, zoomBounds=null;
+for(const t of d.trials){const opt=el('option',t.profile);opt.value=t.profile;$('candidateSelect').append(opt)}
+$('candidateSelect').value=selected||'';
+$('candidateSelect').onchange=()=>choose($('candidateSelect').value,false);
+if(d.report_note){$('reportNote').hidden=false;$('reportNote').textContent=d.report_note}
+$('export').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));const link=el('a');link.href=url;link.download='flexsoc-synthesis-exploration.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+$('context').textContent=`${d.pdk} · ${d.interface.toUpperCase()} · ${d.strategy} · ${d.timing_corners.join(', ')} · ${d.trials.length}/${d.profiles.length} trials recorded`;
+for(const s of d.power_scenarios){const opt=el('option',s.id+' · '+s.kind);opt.value=s.id;$('scenario').append(opt)}
+for(const [k,v] of Object.entries(axes)){for(const axis of ['x','y']){const opt=el('option',v[0]);opt.value=k;$(axis).append(opt)}}$('x').value='area';$('y').value='slack';
+function table(headers,rows){const tab=el('table'),head=el('thead'),tr=el('tr');for(const h of headers){const th=el('th');th.scope='col';th.append(h instanceof Node?h:document.createTextNode(h));tr.append(th)}head.append(tr);tab.append(head);const body=el('tbody');for(const row of rows){const r=el('tr');for(const c of row){const cell=el('td');cell.append(c instanceof Node?c:document.createTextNode(c??'—'));r.append(cell)}body.append(r)}tab.append(body);return tab}
+function choose(profile,scroll=true){selected=profile;$('candidateSelect').value=profile;details();matrix();scatter();if(scroll)$('candidate').scrollIntoView({block:'nearest',behavior:'smooth'})}
+function profileButton(t){const b=el('button',t.profile+(t.profile==='area3'?' · ref':''),'profile'+(t.profile==='area3'?' baseline':''));b.type='button';b.setAttribute('aria-pressed',String(t.profile===selected));b.onclick=()=>choose(t.profile);return b}
+function card(label,value,sub){const c=el('div',undefined,'card');c.append(el('div',label,'muted small'),el('div',value,'metric'),el('div',sub,'muted small'));return c}
+function totals(){const feasible=d.trials.filter(t=>t.feasible), pts=frontier();const best=feasible.filter(t=>num(t.setup_ws_ns)).sort((a,b)=>b.setup_ws_ns-a.setup_ws_ns)[0];const area=feasible.filter(t=>num(t.area)).sort((a,b)=>a.area-b.area)[0];$('metrics').replaceChildren(card('Recorded trials',`${d.trials.length} / ${d.profiles.length}`,'Independent candidate workspaces'),card('Setup feasible',String(feasible.length),`${pts.size} Pareto candidates with valid power`),card('Best feasible setup',best?fmt(best.setup_ws_ns)+' ns':'—',best?.profile||'No measured feasible candidate'),card('Smallest feasible area',area?fmt(area.area,1):'—',area?area.profile+' · Liberty units':'No measured feasible candidate'))}
+function visible(){const f=$('filter').value,q=$('search').value.toLowerCase(),pts=frontier();return d.trials.filter(t=>t.profile.toLowerCase().includes(q)&&(f==='all'||f==='feasible'&&t.feasible||f==='pareto'&&pts.has(t.profile)||f==='incomplete'&&(!t.feasible||!power(t).valid)))}
+function sortHead(label,key){const b=el('button',label+(sort===key?(descending?' ↓':' ↑'):''));b.type='button';b.onclick=()=>{if(sort===key)descending=!descending;else{sort=key;descending=false}matrix()};return b}
+function matrix(){const pts=frontier(),rows=visible().slice();const val=t=>sort==='profile'?t.profile:axes[sort][1](t);rows.sort((a,b)=>{const x=val(a),y=val(b);if(x==null)return y==null?0:1;if(y==null)return -1;return (typeof x==='string'?x.localeCompare(y):x-y)*(descending?-1:1)});const result=rows.map(t=>[profileButton(t),tag(t.setup_status),t.feasible&&pts.has(t.profile)?el('span','PARETO','tag pareto'):'—',fmt(t.setup_ws_ns),fmt(t.setup_tns_ns),int(t.setup_violations),fmt(t.hold_ws_ns),fmt(t.area,1),int(t.cells),fmt(mw(power(t).total_w),4),fmt(t.elapsed_s,1)]);$('matrix').replaceChildren(table([sortHead('Profile','profile'),'Setup','Trade-off',sortHead('WS ns','slack'),'TNS ns','Endpoints',sortHead('Hold WS ns','hold'),sortHead('Area','area'),sortHead('Cells','cells'),sortHead('Power mW','power'),sortHead('Seconds','runtime')],result));if(!result.length)$('matrix').append(el('p','No candidates match the current filter.','empty'))}
+const plotBox={L:96,R:910,T:18,B:308};
+function scatter(){
+  const svg=$('plot');svg.replaceChildren();
+  const x=$('x').value,y=$('y').value,all=visible(),points=all.filter(t=>num(axes[x][1](t))&&num(axes[y][1](t))),pts=frontier();
+  const ns='http://www.w3.org/2000/svg';
+  const make=(tag,attrs,text)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;svg.append(n);return n};
+  if(!points.length){fullBounds=null;zoomBounds=null;make('text',{x:470,y:180,'text-anchor':'middle'},'No measured values for these axes and filters');$('plotNote').textContent='Missing data is omitted, never set to zero.';$('zoomState').textContent='';return}
+  const bounds=vals=>{const min=Math.min(...vals),max=Math.max(...vals),pad=(max-min||Math.abs(min)||1)*.12;return [min-pad,max+pad]};
+  fullBounds=[...bounds(points.map(axes[x][1])),...bounds(points.map(axes[y][1]))];
+  const [xl,xh,yl,yh]=zoomBounds||fullBounds;
+  const {L,R,T,B}=plotBox,px=v=>L+(R-L)*(v-xl)/(xh-xl),py=v=>B-(B-T)*(v-yl)/(yh-yl);
+  for(let i=0;i<=5;i++){const xx=L+(R-L)*i/5,yy=B-(B-T)*i/5;make('line',{x1:xx,y1:T,x2:xx,y2:B,class:'gridline'});make('line',{x1:L,y1:yy,x2:R,y2:yy,class:'gridline'});make('text',{x:xx,y:B+18,'text-anchor':'middle'},(xl+(xh-xl)*i/5).toPrecision(4));make('text',{x:L-9,y:yy+4,'text-anchor':'end'},(yl+(yh-yl)*i/5).toPrecision(4))}
+  make('line',{x1:L,y1:B,x2:R,y2:B,class:'axis'});make('line',{x1:L,y1:T,x2:L,y2:B,class:'axis'});
+  if(y==='slack'&&yl<=0&&yh>=0)make('line',{x1:L,x2:R,y1:py(0),y2:py(0),stroke:'var(--green)','stroke-dasharray':'5 5'});
+  make('text',{x:(L+R)/2,y:350,'text-anchor':'middle'},axes[x][0]);make('text',{x:20,y:(T+B)/2,transform:`rotate(-90 20 ${(T+B)/2})`,'text-anchor':'middle'},axes[y][0]);
+  const shown=points.filter(t=>{const a=axes[x][1](t),b=axes[y][1](t);return a>=xl&&a<=xh&&b>=yl&&b<=yh});
+  for(const t of shown){const a=axes[x][1](t),b=axes[y][1](t),p=make('circle',{cx:px(a),cy:py(b),r:pts.has(t.profile)?7:5,fill:pts.has(t.profile)?'var(--blue)':!t.feasible?'var(--red)':power(t).valid?'var(--green)':'var(--yellow)',class:'dot'+(t.profile===selected?' selected-dot':''),tabindex:'0',role:'button','aria-label':t.profile+' '+axes[x][0]+' '+a+' '+axes[y][0]+' '+b});const tt=document.createElementNS(ns,'title');tt.textContent=`${t.profile}: ${fmt(a)} / ${fmt(b)}`;p.append(tt);p.onclick=()=>choose(t.profile);p.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(t.profile)}};make('text',{x:px(a)+8,y:py(b)-7,'pointer-events':'none'},t.profile)}
+  $('plotNote').textContent=`${shown.length} visible / ${points.length} measured / ${all.length} matching candidates. Missing measurements are omitted.`;
+  $('zoomState').textContent=`${((fullBounds[1]-fullBounds[0])/(xh-xl)).toFixed(2)}× zoom`;
+}
+function changeZoom(factor,ax=.5,ay=.5){
+  if(!fullBounds)return;
+  const [xl,xh,yl,yh]=zoomBounds||fullBounds;
+  const scale=(fullBounds[1]-fullBounds[0])/(xh-xl);
+  const target=Math.max(1,Math.min(100,scale/factor));
+  if(target===1){zoomBounds=null;scatter();return}
+  const f=scale/target, w=xh-xl,h=yh-yl;
+  zoomBounds=[xl+ax*w*(1-f),xh-(1-ax)*w*(1-f),yl+ay*h*(1-f),yh-(1-ay)*h*(1-f)];scatter();
+}
+function pan(x,y){if(!zoomBounds)return;const [xl,xh,yl,yh]=zoomBounds,dx=(xh-xl)*x,dy=(yh-yl)*y;zoomBounds=[xl+dx,xh+dx,yl+dy,yh+dy];scatter()}
+$('zoomIn').onclick=()=>changeZoom(.65);$('zoomOut').onclick=()=>changeZoom(1/.65);
+$('resetZoom').onclick=()=>{zoomBounds=null;scatter()};
+$('panLeft').onclick=()=>pan(-.25,0);$('panRight').onclick=()=>pan(.25,0);$('panUp').onclick=()=>pan(0,.25);$('panDown').onclick=()=>pan(0,-.25);
+$('plot').addEventListener('wheel',e=>{
+  const svg=$('plot'),ctm=svg.getScreenCTM();if(!ctm)return;
+  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(ctm.inverse()),{L,R,T,B}=plotBox;
+  if(p.x<L||p.x>R||p.y<T||p.y>B)return;
+  e.preventDefault();changeZoom(e.deltaY<0?.8:1.25,(p.x-L)/(R-L),(B-p.y)/(B-T));
+},{passive:false});
+function powerDetails(t){const p=t.power_scenarios[$('scenario').value],b=el('div');b.append(el('h3','Selected power scenario'));if(!p||!p.valid){b.append(el('p',p?.reason||'No valid power measurement for this scenario.','muted'));return b}b.append(el('p',`${p.kind} · ${p.corner} · ${p.workload||('activity '+p.activity+' / duty '+p.duty)}`,'muted small'));const bar=el('div',undefined,'stackbar'),parts=[['Internal',p.internal_w,'var(--blue)'],['Switching',p.switching_w,'var(--orange)'],['Leakage',p.leakage_w,'var(--muted)']];const sum=parts.reduce((s,v)=>s+v[1],0);for(const [,v,c] of parts){const part=el('span');part.style.width=(sum?100*v/sum:0)+'%';part.style.background=c;bar.append(part)}b.append(el('div',fmt(mw(p.total_w),4)+' mW','metric'),bar,table(['Component','mW'],parts.map(([k,v])=>[k,fmt(mw(v),5)])));if(p.annotated_percent!=null)b.append(el('p','Annotated activity: '+fmt(p.annotated_percent,2)+'%','muted'));return b}
+function details(){const t=d.trials.find(v=>v.profile===selected),root=$('detail');root.replaceChildren();if(!t){root.append(el('p','No trial recorded yet.','empty'));$('hierarchy').replaceChildren();return}const heading=el('h3',t.profile+(t.profile==='area3'?' · baseline':''));root.append(heading,tag(t.setup_status),el('p',`SYN: ${t.syn_status} · STA: ${t.sta_status} · ${fmt(t.elapsed_s,1)} s`,'muted small'));const ref=d.trials.find(v=>v.profile==='area3'),summary=el('div',undefined,'detail-summary');
+const delta=(value,base,unit)=>num(value)&&num(base)?`${value>=base?'+':''}${fmt(value-base)} ${unit} vs area3`:'No reference measurement';
+const percent=(value,base)=>num(value)&&num(base)&&base!==0?`${value>=base?'+':''}${fmt(100*(value/base-1),2)}% vs area3`:'No reference measurement';
+summary.append(card('Cell area',fmt(t.area,1),percent(t.area,ref?.area)),card('Cell count',int(t.cells),percent(t.cells,ref?.cells)),card('Setup worst slack',fmt(t.setup_ws_ns)+' ns',delta(t.setup_ws_ns,ref?.setup_ws_ns,'ns')),card('Total power',fmt(mw(power(t).total_w),4)+' mW',percent(power(t).total_w,ref?power(ref).total_w:null)));root.append(summary);
+if(/^(area[0-9]|delay[0-4]|nf[01]|power0)$/.test(t.profile)){
+  if(!d.report_note&&t.result_path===`trials/${t.profile}/trial.json`){const link=el('a','Raw stage results and provenance');link.href=`trials/${t.profile}/trial.json`;root.append(link)}
+  root.append(el('h3','Handoff to implementation'));
+  if(t.valid&&t.feasible&&t.power_scenarios?.vectorless?.valid){root.append(el('p','From the repository, set PPA to the original exploration directory. This command checks live Evidence before selecting the existing workspace; it does not execute tools.','muted small'),el('pre',`CANDIDATE=$(fx ppa --select ${t.profile} --output "$PPA")`))}
+  else root.append(el('p','This candidate is not eligible for selection.','muted'));
+}root.append(powerDetails(t));root.append(el('h3','Timing corners'));for(const [name,c] of Object.entries(t.corners)){const block=el('details',undefined,'corner');block.open=true;block.append(el('summary',name+' · '+c.status));if(!c.modes){block.append(el('p',c.reason||'Incomplete corner','fail'));root.append(block);continue}block.append(el('p',`Constraints: ${c.constraint_ok?'PASS':'FAIL'} · Slew ${int(c.max_slew_violations)} · Cap ${int(c.max_capacitance_violations)} · Fanout ${int(c.max_fanout_violations)}`,'muted small'),table(['Check','Status','WS ns','TNS ns','Endpoints'],Object.entries(c.modes).map(([m,r])=>[m,tag(r.status),fmt(r.worst_slack_ns),fmt(r.tns),int(r.violating_endpoints)])));for(const [m,r] of Object.entries(c.modes)){const paths=el('details');paths.append(el('summary',m+' · '+(r.paths||[]).length+' reported paths'));const wrap=el('div',undefined,'tablewrap');wrap.append(table(['Launch','Capture','Arrival ns','Required ns','Slack ns'],(r.paths||[]).map(p=>[p.startpoint,p.endpoint,fmt(p.arrival_ns),fmt(p.required_ns),fmt(p.slack_ns)])));paths.append(wrap);block.append(paths)}root.append(block)}const errors=Object.entries(t.diagnostics||{}).filter(([,v])=>v);if(errors.length){root.append(el('h3','Diagnostics'));for(const [k,v] of errors)root.append(el('p',k+': '+v,'muted'))}hierarchy(t)}
+function hierarchy(t){const root=$('hierarchy');root.replaceChildren();const h=t.hierarchy;if(!h?.root){root.append(el('p',h?.reason||'No mapped hierarchy available.','empty'));return}if(h.flat)root.append(el('div','This netlist is flat. RTL module attribution is unavailable; only exact top-level totals and cell types can be shown.','notice'));function node(n,level){const box=el('details',undefined,'tree');box.open=level===0;box.append(el('summary',`${n.path} · ${int(n.cells)} cells · area ${fmt(n.area,1)}`),el('p',`Module ${n.module} · area coverage ${n.coverage}`,'muted small'));const p=n.power_scenarios[$('scenario').value];if(p)box.append(el('p',`Leaf power sum: ${fmt(mw(p.total_w),4)} mW · ${int(p.matched_leaves)} / ${int(p.leaf_count)} leaves matched`,'muted small'));const timing=[];for(const [c,modes] of Object.entries(n.sampled_timing))for(const [m,v] of Object.entries(modes))timing.push([c+' / '+m,int(v.reported_capture_paths),fmt(v.sample_worst_slack_ns)]);if(timing.length)box.append(table(['Sample scope','Paths','Worst ns'],timing));const types=el('details');types.append(el('summary','Direct cell types'));const wrap=el('div',undefined,'tablewrap');wrap.append(table(['Cell type','Count'],Object.entries(n.direct_cell_types).sort((a,b)=>b[1]-a[1]).map(([k,v])=>[k,int(v)])));types.append(wrap);box.append(types);for(const child of n.children)box.append(node(child,level+1));return box}root.append(node(h.root,0))}
+const prov=$('provenance');if(d.report_note)prov.append(el('p',d.report_note,'notice'));prov.append(table(['Input','Value'],[['Workspace',d.source],['PDK',d.pdk],['Interface',d.interface],['Strategy',d.strategy],['Corners',d.timing_corners.join(', ')],['Power corner',d.setup_power_corner],['Clock domains',JSON.stringify(d.clock_domains||[])],['Parameters',JSON.stringify(d.parameters)],['Sealed source files',String(Object.keys(d.source_inventory).length)]]));const manifest=el('details');manifest.append(el('summary','Input fingerprints and external provenance'),el('pre',JSON.stringify({inputs:d.source_inventory,external:d.external_provenance||{}},null,2)));prov.append(manifest);
+function render(){totals();matrix();scatter();details()}
+function resetRender(){zoomBounds=null;render()}
+for(const id of ['scenario','x','y','filter'])$(id).onchange=resetRender;$('search').oninput=resetRender;
+bindReviewTheme($('theme'));render();

@@ -400,9 +400,9 @@ and a valid engineering result, see [Lifecycle and Evidence](reference/01_lifecy
 
 ## 🔗 Source contract
 
-The schema is implemented in `tasks/config/configuration.py`, workspace and
-preference storage in `tasks/config/context.py`, explicit operations in
-`tasks/config/config.py`, and option resolution in `interfaces/cli/settings.py`.
+The authored schema, workspace selection, runtime preference storage and
+explicit operations are grouped in `tasks/config/config.py`. CLI option
+resolution remains in `interfaces/cli/settings.py`.
 These paths are relative to `src/flexsoc/`; the schema is deliberately
 independent of the HDL parser and the native EDA tools.
 

@@ -109,6 +109,8 @@ class Design:
     toggle_registers: set[str] = field(default_factory=set)
     xor_outputs: dict[str, tuple[str, str]] = field(default_factory=dict)
     event_logic: dict[str, str] = field(default_factory=dict)
+    event_muxes: dict[str, tuple[str, int, str, str]] = field(default_factory=dict)
+    mode_event_wires: dict[str, str] = field(default_factory=dict)
     memory_signals: set[str] = field(default_factory=set)
     memory_write_indices: dict[tuple[str, str], set[BitRef]] = field(default_factory=dict)
     memory_read_indices: dict[tuple[str, str], set[BitRef]] = field(default_factory=dict)
@@ -169,7 +171,7 @@ class Design:
         return self.dependency_paths({source}, destination)[source]
 
     def event_root(self, signal: str) -> tuple[str, int | None, bool]:
-        """Follow a scalar event through exact wiring to a unique input or register lane."""
+        """Follow exact wiring and selected stable-mode event muxes to a unique root."""
         bit = None
         inverted = False
         seen: set[BitRef] = set()
@@ -188,6 +190,9 @@ class Design:
                     if regions is None or bit in regions.get(signal, ()) or None in regions.get(signal, ()):
                         return signal, None if len(indices) == 1 else bit, inverted
                 break
+            if bit is None and signal in self.mode_event_wires:
+                signal = self.mode_event_wires[signal]
+                continue
             sources = self.aliases.get(signal, set())
             if len(sources) == 1 and self.links.get(signal) == sources:
                 source = next(iter(sources))
@@ -302,15 +307,18 @@ class Design:
         reaches only its lane and whole-signal drivers. Mixed drivers remain
         conservative; their ambiguity is diagnosed during extraction.
         """
-        pending = list(reads)
-        seen: set[BitRef] = set()
+        # Schedule each lane only once. Dense muxes can have many identical
+        # incoming edges; do not materialize duplicate work in the queue.
+        pending = set(reads)
+        seen = set(pending)
+        expanded_whole = set()
+        expanded_common = set()
         found: dict[str, set[int | None]] = defaultdict(set)
         inputs = set()
         while pending:
             signal, bit = pending.pop()
-            if not signal or (signal, bit) in seen:
+            if not signal:
                 continue
-            seen.add((signal, bit))
             regions = self.register_regions.get(signal)
             if regions is not None:
                 for endpoint, written in regions.items():
@@ -323,16 +331,27 @@ class Design:
                 found[signal].add(bit)
             if signal in self.inputs:
                 inputs.add(signal)
+            # A whole-signal traversal already includes every incoming lane.
+            # Still record the exact launch lane above, even when its incoming
+            # edges have already been visited (unknown and exact are distinct).
+            if signal in expanded_whole:
+                continue
             lanes = self.bit_links.get(signal)
-            if lanes is not None:
-                if bit is None:
-                    for sources in lanes.values():
-                        pending.extend(sources)
-                else:
-                    pending.extend(lanes.get(None, ()))
-                    pending.extend(lanes.get(bit, ()))
+            if lanes is None:
+                expanded_whole.add(signal)
+                incoming = ({(source, None) for source in self.links.get(signal, ())},)
+            elif bit is None:
+                expanded_whole.add(signal)
+                incoming = lanes.values()
+            elif signal in expanded_common:
+                incoming = (lanes.get(bit, set()),)
             else:
-                pending.extend((source, None) for source in self.links.get(signal, ()))
+                expanded_common.add(signal)
+                incoming = (lanes.get(None, set()), lanes.get(bit, set()))
+            for sources in incoming:
+                unseen = sources - seen
+                pending.update(unseen)
+                seen.update(unseen)
         return dict(found), inputs
 
     def sources(self, reads: frozenset[str]) -> set[str]:
@@ -356,11 +375,17 @@ class Design:
         regions = self.register_lane_reads.get(endpoint)
         if not regions:
             return {frozenset(self.launch_bits(endpoint)): {None}}
-        result = defaultdict(set)
+        # Reachability distributes over a union of seeds. Resolve the common
+        # opaque writes once and group identical lane-specific seed sets.
         whole = regions.get(None, set())
+        common = set(self.frontier(whole)[0]) if whole else set()
+        groups: dict[frozenset[BitRef], set[int | None]] = defaultdict(set)
         for lane, reads in regions.items():
-            launches = frozenset(self.frontier(reads | whole)[0])
-            result[launches].add(lane)
+            groups[frozenset(reads - whole)].add(lane)
+        result: dict[frozenset[str], set[int | None]] = defaultdict(set)
+        for seeds, lanes in groups.items():
+            launches = common | set(self.frontier(seeds)[0]) if seeds else common
+            result[frozenset(launches)].update(lanes)
         return dict(result)
 
     def control_frontier(self, endpoint: str) -> tuple[dict[str, set[int | None]], set[str]]:

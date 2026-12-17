@@ -28,8 +28,17 @@
 > [!IMPORTANT]
 > Preserve the existing engineering contracts and stage ownership. See [AGENTS.md](../../AGENTS.md) for the permanent contributor rules.
 
-The FlexSoC visual identity uses the common orange and blue palette, with
-semantic colors for actual outcomes. Keep identity, selected scope, operation
+All HTML views extend `templates/reporting/base.html.j2`. The shared
+`palette.css.j2`, `base.css.j2` and `theme.js.j2` own neutral surfaces,
+spacing, typography, controls, semantic colors and theme switching. The
+`review/`, `model/`, `rtl/` and `synthesis/` subdirectories contain only
+view-specific markup and interactions. They do not duplicate the document
+shell or generate technical results. Keep numerical data and paths readable,
+use orange for identity, blue for selection and technical data, and reserve
+semantic colors for actual recorded states. Prefer quiet navigation, visible
+focus, compact tables and meaningful plots over decorative cards or effects.
+The visual direction is informed by [Unslop](https://github.com/heydamir/unslop)
+by Damir Sokolovsky (CC BY 4.0); no third-party code or runtime is imported. Keep identity, selected scope, operation
 status, technical result, freshness, integrity, acceptance and qualification
 separate. A verified hash never proves PASS.
 

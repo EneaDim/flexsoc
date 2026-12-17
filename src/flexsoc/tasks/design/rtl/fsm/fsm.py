@@ -9,7 +9,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 from flexsoc.tasks.core.evidence.store import EvidenceStore, EvidenceEntry
 from flexsoc.tasks.design.rtl.fsm.generator import Interface
 from flexsoc.templates.engine import templates

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <<% block security %>><<% endblock %>>
+  <title><<% block title %>><<% endblock %>></title>
+  <style>
+    <<% include "reporting/palette.css.j2" %>>
+    <<% include "reporting/base.css.j2" %>>
+    <<% block styles %>><<% endblock %>>
+  </style>
+</head>
+<body>
+  <header class="report-header">
+    <div class="report-identity">
+      <span class="brand">FlexSoC</span>
+      <span class="report-kind"><<% block identity %>><<% endblock %>></span>
+    </div>
+    <div class="report-actions">
+      <<% block actions %>><<% endblock %>>
+      <button id="theme" type="button">Light theme</button>
+    </div>
+  </header>
+  <<% block content %>><<% endblock %>>
+  <script>
+    <<% include "reporting/theme.js.j2" %>>
+  </script>
+  <<% block scripts %>><<% endblock %>>
+</body>
+</html>

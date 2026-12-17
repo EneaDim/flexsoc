@@ -1,6 +1,6 @@
 """Read recorded GLS attempt telemetry without executing or qualifying a workload."""
 from pathlib import Path
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 import json
 import math
 import re

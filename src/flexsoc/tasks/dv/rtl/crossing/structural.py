@@ -771,8 +771,14 @@ def _normalize_types(ast: dict, *, consume_ast: bool = False) -> dict:
     return tree
 
 
-def load_design(ast: dict, top: str, config: dict | None = None, *, consume_ast: bool = False) -> Design:
-    """Collect hierarchical assignments and edge-triggered register endpoints."""
+def load_design(ast: dict, top: str, config: dict | None = None, *,
+                consume_ast: bool = False, clockless_candidate: bool = False) -> Design:
+    """Collect hierarchical assignments and edge-triggered register endpoints.
+
+    A caller screening explicit clockless intent may omit the generic missing
+    register diagnostic after the AST gate. It must still check the extracted
+    structure with clockless_structure_issue before accepting that intent.
+    """
     aliases = {str(n["addr"]): n.get("target") for n in _nodes(ast)
                if n.get("kind") == "TypeAlias" and "addr" in n}
 
@@ -874,6 +880,15 @@ def load_design(ast: dict, top: str, config: dict | None = None, *, consume_ast:
             target = _direct_signal(left)
             if expr.get("kind") == "ConditionalOp":
                 design.event_logic[target] = "MUX"
+                # Record only exact scalar muxes; keep all observed data dependencies.
+                conditions = expr.get("conditions", ())
+                if (not controls and _scalar(left.get("type")) and len(conditions) == 1
+                        and not conditions[0].get("pattern")):
+                    guard = _guard_level(conditions[0].get("expr"), True)
+                    branches = (expr.get("left"), expr.get("right"))
+                    if guard and all(isinstance(branch, dict) and _scalar(branch.get("type"))
+                                     and _direct_signal(branch) for branch in branches):
+                        design.event_muxes[target] = (*guard, *map(_direct_signal, branches))
             elif expr.get("kind") == "BinaryOp" and expr.get("op") in {"BinaryAnd", "BinaryOr", "LogicalAnd", "LogicalOr"}:
                 design.event_logic[target] = "GATE"
         if transparent and len(targets) == 1 and _scalar(expr.get("type")) and expr.get("kind") == "BinaryOp" and expr.get("op") == "BinaryXor":
@@ -923,9 +938,26 @@ def load_design(ast: dict, top: str, config: dict | None = None, *, consume_ast:
                 design.locate(_symbol(member), member, "port_declaration")
         for member, path in members:
             kind = member.get("kind")
+            initializer = member.get("initializer")
+            net_type = member.get("netType")
+            if (kind == "Net" and isinstance(initializer, dict) and member.get("addr")
+                    and isinstance(net_type, dict) and net_type.get("name") in {"wire", "uwire"}
+                    and not any(key in member for key in ("delay", "driveStrength0", "driveStrength1", "chargeStrength"))):
+                # Slang stores a net declaration assignment on the Net symbol.
+                # It is continuous wiring, unlike a variable's initial value.
+                # Reuse the normal continuous-assignment path, including driver
+                # ambiguity, lane dependencies, event muxes and source tracing.
+                member = {**member, "kind": "ContinuousAssign", "assignment": {
+                    "kind": "Assignment",
+                    "left": {"kind": "NamedValue", "symbol": str(member["addr"]),
+                             "type": member.get("type")},
+                    "right": initializer,
+                    **{key: value for key, value in member.items() if key.startswith("source_")},
+                }}
+                kind = "ContinuousAssign"
             if kind in {"Variable", "Net"}:
                 ident = str(member.get("addr", ""))
-                if member.get("initializer"):
+                if initializer:
                     design.limitations.add(f"Declaration initializer: {design.names[ident]}")
             elif kind == "Instance":
                 child = member.get("body")
@@ -1279,31 +1311,41 @@ def load_design(ast: dict, top: str, config: dict | None = None, *, consume_ast:
                              if endpoint in design.gray_encodings and design.gray_encodings[endpoint] in design.registers
                              and len(design.register_regions.get(design.gray_encodings[endpoint], {})) == 1
                              and design.gray_encodings[endpoint] not in design.links}
+    # Resolve each receiving frontier once for all observed memory reads.
+    # Keep only candidate memory/reader pairs, not the full launch-bit maps.
+    memory_wires = defaultdict(dict)
     for (wire, memory), indices in design.combinational_memory_reads.items():
-        if wire in design.ambiguous_event_wires or wire in design.registers:
-            continue
-        for reader in design.consumers(memory):
-            pending = list(design.register_reads.get(reader, ()))
-            seen = set()
-            while pending:
+        if wire not in design.ambiguous_event_wires and wire not in design.registers:
+            memory_wires[memory][wire] = indices
+    if memory_wires:
+        for reader in design.registers:
+            candidates = memory_wires.keys() & design.launch_bits(reader).keys()
+            if not candidates:
+                continue
+            wires = defaultdict(list)
+            for memory in candidates:
+                for wire, indices in memory_wires[memory].items():
+                    wires[wire].append((memory, indices))
+            # The original wire search stops at sequential and input roots,
+            # unlike frontier(), so retain this separate reachability proof.
+            pending = set(design.register_reads.get(reader, ()))
+            seen = set(pending)
+            while pending and wires:
                 signal, lane = pending.pop()
-                if (signal, lane) in seen:
-                    continue
-                seen.add((signal, lane))
-                if signal == wire:
+                for memory, indices in wires.pop(signal, ()):
                     design.memory_read_indices.setdefault((reader, memory), set()).update(indices)
-                    break
                 if signal in design.registers or signal in design.inputs:
                     continue
                 lanes = design.bit_links.get(signal, {})
-                if lane is None:
-                    pending.extend(ref for refs in lanes.values() for ref in refs)
-                else:
-                    pending.extend(lanes.get(lane, ()))
-                    pending.extend(lanes.get(None, ()))
+                incoming = lanes.values() if lane is None else (lanes.get(lane, ()), lanes.get(None, ()))
+                for refs in incoming:
+                    unseen = set(refs) - seen
+                    seen.update(unseen)
+                    pending.update(unseen)
     for signal in design.ambiguous_event_wires | design.registers.keys():
         design.xor_outputs.pop(signal, None)
         design.event_logic.pop(signal, None)
-    if not design.registers:
+        design.event_muxes.pop(signal, None)
+    if not design.registers and not clockless_candidate:
         design.limitations.add("No sequential register endpoints observed; complete coverage not established")
     return design

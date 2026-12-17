@@ -10,13 +10,12 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace, direct_target, rtl_core_selection
 from flexsoc.executors.process import ExecutionContext
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.configuration import rtl_core_selection
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.core.evidence.sources import csr_files, rtl_core_files
-from flexsoc.tasks.design.rtl.flist.paths import read_source_seed, rtl_libraries
+from flexsoc.tasks.design.rtl.flist.flist import read_source_seed, rtl_libraries
 from flexsoc.tasks.design.rtl.graph.boundary import module_boundary
 from flexsoc.templates.engine import templates
 
@@ -81,6 +80,8 @@ class RTLTask(InternalTask[RTLResult]):
                 EvidenceStore(self.run_dir).publish("accept", "design/rtl", self.sources())
                 status, changed = "VALIDATED", True
         elif action == "top":
+            if direct_target(settings):
+                raise ValueError("direct authored top needs no wrapper; use fx flist --run --itf direct")
             if self.request.interface not in ("reg_iface", "tlul", "axi_lite"):
                 raise ValueError("unsupported CSR interface")
             try:

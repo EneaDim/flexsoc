@@ -8,7 +8,7 @@ import math
 from pathlib import Path
 
 from flexsoc.reporting.core import embedded_json
-from flexsoc.tasks.signoff.power import instance_power
+from flexsoc.tasks.signoff.power import read_instance_power
 from flexsoc.tasks.syn.qor import mapped_qor
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.core.pdk.liberty import liberty_groups, liberty_attr
@@ -178,7 +178,7 @@ def hierarchy_for_trial(workspace: Path, results: dict, liberty: Path, row: dict
         name = result.get("details", {}).get("instance_report")
         if current(result) and result["status"] == "GENERATED" and name:
             path = sealed_artifact(result, Path(name).relative_to(workspace).as_posix())
-            power[key] = instance_power(path.read_text(encoding="utf-8"))
+            power[key] = read_instance_power(path)
     return mapped_hierarchy(store.read_json(mapped), syn["details"]["qor_metrics"]["top"],
                             liberty, power, row["corners"])
 
@@ -200,4 +200,4 @@ def render_snapshot(root: Path, report: dict | None = None) -> None:
     if report.get("schema") != 1 or not isinstance(report.get("trials"), list):
         raise ValueError("unsupported PPA snapshot")
     store.write(store.checked_file("index.html"), templates.render(
-        "reporting/synthesis_exploration.html.j2", report_json=embedded_json(report)).encode())
+        "reporting/synthesis/index.html.j2", report_json=embedded_json(report)).encode())

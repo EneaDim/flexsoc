@@ -1,7 +1,7 @@
 """Observe real CPU execution through GPIO pins and an independent UART master."""
 import logging
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 from ._uart_peer import CLK, GPIO, TIMER, read as uart_read, write as uart_write
 from ._uart_timing import BAUD, BIT_CYCLES
 

@@ -70,7 +70,12 @@ def test_csr_access_workflow(profile, interface, scope, tmp_path, capsys, monkey
             assert {t["target"] for t in ip_targets} == {"ip_frontend", "ip_gearbox", "ip_unpacker", "ip_timing"}
             assert all("PROVE_OR_COVER_MISSING" in t["issues"] for t in ip_targets)
             assert cli(["formal", "--summary", "--scope", "csr", "--itf", interface, "--plain"]) == 0
-            assert "Elapsed (s)" in capsys.readouterr().out
+            summary = capsys.readouterr().out
+            assert "Details: fx formal --show" in summary
+            assert "PROOF JOBS" not in summary and "Elapsed (s)" not in summary
+            assert cli(["formal", "--show", "--scope", "csr", "--itf", interface, "--plain"]) == 0
+            details = capsys.readouterr().out
+            assert "PROOF JOBS" in details and "Elapsed (s)" in details
         if interface == "reg_iface" and profile in ("single", "ethernet", "rv_timer", "uart"):
             # Negative controls run on separate mutant copies of the actual generated
             # RTL. No mutation of the accepted workspace or replacement of results.

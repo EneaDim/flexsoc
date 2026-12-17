@@ -97,7 +97,7 @@ def test_uart_soc(tmp_path, buffered, interface):
     for scope in ("cdc", "rdc"):
         result = execute(scope, "--run", "--json", screening=True)
         execute(scope, "--validate")
-        assert result["interface"] == interface and len(result["checks"]) == 18
+        assert result["interface"] == interface and len(result["checks"]) == (17 if scope == "cdc" else 18)
     execute("tb", "--setup", "--period-ns", 10)
     execute("tb", "--validate")
     relative = "dv/rtl/functional/scenarios"

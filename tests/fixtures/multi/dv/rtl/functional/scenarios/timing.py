@@ -1,5 +1,5 @@
 """Program local CSR banks and predict accepted complex sample transactions."""
-from flexsoc.tasks.dv.rtl.functional.tests import Register, Testbench
+from support import Register, Testbench
 
 from demo_model import FixedTiming, TimingConfig
 import demo_regmap

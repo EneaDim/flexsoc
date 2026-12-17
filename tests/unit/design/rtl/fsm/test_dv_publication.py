@@ -1,4 +1,5 @@
 """Verify native scenario publication without pretending to execute RTL."""
+from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support
 import ast
 import json
 from pathlib import Path
@@ -34,6 +35,7 @@ def test_publish_direct_scenario(tmp_path):
     assert result.generation.freshness == "CLEAN"
     assert (root / "controller_patterns.json").read_bytes() == (
         tmp_path / "design/rtl/fsm/controller/controller_patterns.json").read_bytes()
+    prepare_support(root.parent)
     scenario = load_scenario(root, "fsm_controller_transitions", seed=7)
     assert scenario.name == "fsm_controller_transitions" and scenario.seed == 7
     scenario.validate(clocks={"clk_i"}, interfaces={})

@@ -415,10 +415,11 @@ fx sdc --show
 fx sdc --validate
 fx lint --run --tool slang
 fx lint --validate
-fx cdc --run
-fx cdc --validate
-fx rdc --run
-fx rdc --validate
+SDC="design/rtl/interfaces/$itf/sdc/ethernet.sdc"
+fx cdc --run --itf "$itf" --sdc "$SDC"
+fx cdc --validate --itf "$itf"
+fx rdc --run --itf "$itf" --sdc "$SDC"
+fx rdc --validate --itf "$itf"
 ```
 
 Inspect actual Slang source closure and hierarchy. Verify configured clocks
@@ -437,6 +438,34 @@ fx lint --show --tool slang --itf "$itf"
 fx cdc --show --itf "$itf"
 fx rdc --show --itf "$itf"
 ```
+
+### Inspect pre-scan DFT independently
+
+CDC, RDC and DFT consume the same persisted Slang Graph (`graph.json` and
+`ast.json.gz`). The selected SDC is a separate, explicit intent input; none
+of these stages regenerates Graph or executes another analysis. Review the
+clock/reset roots, crossing endpoints, rule findings, timing-exception audit
+and residual obligations before drawing conclusions. A timing exception is
+not a CDC/RDC waiver.
+
+```bash
+fx dft --run --itf "$itf" --sdc "$SDC"
+fx dft --validate --itf "$itf"
+fx dft --show --itf "$itf"
+fx dft --summary --itf "$itf"
+```
+
+This first screening deliberately uses the accepted functional SDC. The lab
+has not established a scan-shift mode; a REVIEW for unresolved shift controls,
+reset inactivity or multiple partitions is a valid engineering observation.
+A technical FAIL must be diagnosed, not waived. If the run reports a nonzero
+exit, inspect `--show` separately. Do not copy illustrative mode assumptions
+into the functional SDC to make DFT pass. A genuine shift experiment requires
+its own workspace-local `<top>.sdc` with justified stable controls. DFT PASS
+covers only the implemented pre-scan structural checks, not scan insertion,
+ATPG or fault coverage. DFT is optional for L2 unless explicitly allocated by
+the Testplan; an allocated gate also needs current, verified, review-closed
+Evidence. See [DFT screening and review](../reference/05_structural_verification.md#independent-rtl-dft-screening).
 
 For an aggregate release, repeat section 6 for every physical interface in
 `INTERFACES`, selecting each via `fx config --itf` before the commands.
@@ -464,6 +493,31 @@ fx rtest --show --interfaces
 fx rtest --list
 ```
 
+### Inspect the autonomous verification workspace
+
+```bash
+FUNCTIONAL="$PWD/dv/rtl/functional"
+ls "$FUNCTIONAL/support"
+find "$FUNCTIONAL/scenarios" -name '*.py' -print
+ls "$FUNCTIONAL/interfaces/$itf/tb/cocotb"
+```
+
+The generated wrapper, Python testbench and Makefile bind the actual Graph
+ports. Authored `scenarios/` define configuration, stimulus, independent
+expectations and checks. The local `support/` owns drivers, runtime,
+scenario loading, scoreboard and vector export. See the
+[TB and scenario contract](../reference/06_functional_verification.md#scenario-api)
+for the six generated Python modules. Use local imports (`from support import
+Scenario`), not backend imports. Setup preserves authored edits; never replace
+an older workspace's support without an explicit migration.
+
+Use [direct Make/Cocotb execution](../reference/06_functional_verification.md#execute-a-generated-testbench-independently)
+if you want to run the generated testbench without FlexSoC installed. Supply
+its resolved RTL filelist, any scenario-specific parameters, the local CSR
+map and the Model data/code actually consumed by the case. Direct Make does
+not produce framework Evidence or qualification; the commands in this lab use
+`rtest --run` to record those results.
+
 For an aggregate release, repeat TB setup and validation for each physical
 interface before running the catalogue.
 
@@ -487,7 +541,7 @@ receives `Testbench` directly. Its register map is the module produced by
 `fx csr --py`, loaded by the runner before simulation:
 
 ```python
-from flexsoc.tasks.dv.rtl.functional.tests import Testbench
+from support import Testbench
 
 
 async def sequence(tb: Testbench) -> None:
@@ -534,10 +588,30 @@ fx trace --run --level L1
 fx qualify --run --level L1 --itf tlul
 ```
 
-Inspect `dv/model/results/python/vectors/gmii_pad_1000-1.json`, then run
-`fx rtest --validate` and `fx rtest --run --test gmii_pad_1000 --seed 1 --itf tlul`.
-The consumer rejects missing, stale or altered Model Evidence. It never runs
-Model Tests implicitly or regenerates the expected packet.
+Inspect the exported packet and the actual RTL consumer:
+
+```bash
+python -m json.tool dv/model/results/python/vectors/gmii_pad_1000-1.json
+cat dv/rtl/functional/scenarios/gmii_pad_1000.py
+fx rtest --validate
+itf="${INTERFACES[0]}"
+fx rtest --run --test gmii_pad_1000 --seed 1 --coverage --itf "$itf"
+fx rtest --show --test gmii_pad_1000 --itf "$itf"
+RESULT="dv/rtl/functional/interfaces/$itf/results/gmii_pad_1000"
+python -m json.tool "$RESULT/run.json"
+python -m json.tool "$RESULT/config.json"
+cat "$RESULT/control.jsonl"
+find "$RESULT" -maxdepth 2 -type f | sort
+```
+
+The scenario imports `read_vectors` and `wire_records` from `support.export`.
+The local reader validates the JSON data and the seed; the backend independently
+checks the Model seal and freshness. No extra import command or generated
+oracle is needed. The consumer rejects missing, stale or altered Model
+Evidence. It never runs Model Tests implicitly or regenerates the expected
+packet. Compare planned, requested and accepted input data against observed
+outputs and the independently expected packet; inspect the control changes
+and final checks separately.
 
 ### 💻 Reuse the CSR configuration in embedded C
 

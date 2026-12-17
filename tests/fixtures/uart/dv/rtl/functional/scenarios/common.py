@@ -1,6 +1,6 @@
 """Pin-level UART framing and named CSR checkpoints, independent of bus timing."""
 import random
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 from uart_model import BIT_CYCLES, NCO, HostRequest, HostResponse, uart_frame
 
 CLK = "clk_i"

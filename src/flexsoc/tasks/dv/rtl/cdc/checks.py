@@ -1,7 +1,6 @@
 """Explicit CDC structural rules over elaborated register and packed data paths."""
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-import re
 
 from flexsoc.tasks.design.rtl.graph.clock_reset import reconcile_domains
 from flexsoc.tasks.dv.rtl.crossing.design import Design
@@ -42,8 +41,6 @@ RULES = {
         "purpose": 'PASS for recognized unit-step updates and qualified receiving chain; otherwise review. Initial alignment, reset transitions and physical skew remain obligations.'},
     'CDC-016': {"name": 'Gray pointer chains and dual-clock storage candidates',
         "purpose": 'Inspect reciprocal pointer chains and dual-clock storage associations; review FIFO ordering, full/empty and data validity.'},
-    'CDC-017': {"name": 'Static signal intent',
-        "purpose": 'Compare authored static intent against observed inputs; missing intent is NOT_RUN, empty intent is not applicable; invalid declarations fail.'},
     'CDC-018': {"name": 'IP boundary clock/stream intent consistency',
         "purpose": 'Compare boundary clock and stream declarations against saved Graph port facts; review unresolved or mismatched intent, not inferred external launch clocks.'},
 }
@@ -70,18 +67,28 @@ class ClockCrossing:
 def find_crossings(design: Design, config: dict) -> list[ClockCrossing]:
     """Find inter-domain launch paths without guessing absent clock relations."""
     relations = {frozenset(r["clocks"]): r["relation"] for r in config.get("clock_relationships", [])}
+    # Normalize each register's event once, not once per launch/receive pair.
+    domains = {endpoint: design.domain(reg.clock, reg.edge) if reg.events_complete else ("", "")
+               for endpoint, reg in design.registers.items()}
+    # Only a proven common nonempty domain excludes every possible crossing.
+    # Unknown or opposite-edge domains still require the full dependency search.
+    if len(set(domains.values())) == 1 and next(iter(domains.values()))[0]:
+        return []
     crossings = []
     for destination, dst in design.registers.items():
+        b = domains[destination]
         for source, bits in sorted(design.launch_bits(destination).items()):
+            if source == destination:
+                continue
             src = design.registers[source]
-            a = design.domain(src.clock, src.edge)
-            b = design.domain(dst.clock, dst.edge)
+            a = domains[source]
             if a[0] and a == b:
                 continue
             if not a[0] or not b[0]:
                 # Identical observed event expressions do not create an
                 # independent clock crossing, even if the origin is opaque.
-                if src.clock and (src.clock, src.edge) == (dst.clock, dst.edge):
+                if (src.events_complete and dst.events_complete and src.clock
+                        and (src.clock, src.edge) == (dst.clock, dst.edge)):
                     continue
                 relation = "unresolved"
             elif a[0] == b[0]:
@@ -174,6 +181,8 @@ def check_synchronizer_candidates(design: Design, crossings: list[ClockCrossing]
         if any(source in design.frontier({(read, bit)})[0] and design.has_combination(read, bit)
                for read, bit in reads):
             prelogic.append(finding("CDC-012", "REVIEW", "Combinational dependency before receiving register", src, dst))
+        if not (src.events_complete and dst.events_complete):
+            continue  # An incomplete event cannot establish a synchronization candidate.
         width = design.crossing_width(source, set(crossing.bits))
         scalar = width == 1 and dst.scalar
         gray = (source in design.gray_encodings and width is not None and width > 1
@@ -240,7 +249,7 @@ def check_synchronizer_candidates(design: Design, crossings: list[ClockCrossing]
     # Propagate a recognized scalar chain through further direct stages in
     # the same clock/reset domain. The second stage is not necessarily the
     # actual control output (e.g. a three-stage synchronizer).
-    changed = True
+    changed = bool(synchronized_outputs)
     while changed:
         changed = False
         for endpoint, dst in design.registers.items():
@@ -257,7 +266,9 @@ def check_synchronizer_candidates(design: Design, crossings: list[ClockCrossing]
                 synchronized_outputs[endpoint].update(sources)
                 changed = True
     groups = defaultdict(list)
-    for endpoint, dst in design.registers.items():
+    # Without two recognized synchronized paths, reconvergence is impossible.
+    receivers = design.registers.items() if len(synchronized_outputs) >= 2 else ()
+    for endpoint, dst in receivers:
         all_paths = set(design.launch_bits(endpoint)) & synchronized_outputs.keys()
         if len(all_paths) < 2:
             continue
@@ -590,61 +601,6 @@ def check_fifo_candidates(design: Design, crossings: list[ClockCrossing]) -> lis
     return findings
 
 
-def parse_static_intent(text: str, top: str) -> dict[str, tuple[str, ...]]:
-    """Read the literal, top-only Accellera 1.0 static-port subset without Tcl evaluation.
-
-    Reject unsupported commands/options instead of silently ignoring intent.
-    Only simple identifiers, literal clock lists and line continuations are accepted.
-    """
-    name = r"[A-Za-z_][A-Za-z0-9_]*"
-    module = re.compile(rf"accellera_cdc::set_module\s+-name\s+({name})")
-    port = re.compile(rf"accellera_cdc::set_port\s+-name\s+({name})\s+-direction\s+input\s+(?:-type\s+data\s+)?-cdc_static\s+({name}|\{{(?:{name})(?:\s+{name})*\}})")
-    declared = False
-    result = {}
-    for line in re.sub(r"\\\r?\n", " ", text).splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        match = module.fullmatch(line)
-        if match and not declared and match[1] == top:
-            declared = True
-            continue
-        match = port.fullmatch(line)
-        if not declared or not match or match[1] in result:
-            raise ValueError(f"Unsupported, duplicate or wrong-module static intent: {line}")
-        clocks = tuple(match[2].strip("{}").split())
-        if len(set(clocks)) != len(clocks):
-            raise ValueError(f"Duplicate static intent clock for {match[1]}")
-        result[match[1]] = clocks
-    if not declared:
-        raise ValueError(f"Static intent must declare the elaborated module {top}")
-    return result
-
-
-# CDC-017 — static intent
-def check_static_intent(design: Design, config: dict, intent: dict[str, tuple[str, ...]] | None) -> list[dict] | None:
-    """Check literal port/clock references and retain unproven static obligations."""
-    if intent is None:
-        return None
-    inputs = {name: signal for signal, name in design.inputs.items()}
-    domains = {d["clock"] for d in config.get("clock_domains", [])}
-    resets = {d.get("reset") for d in config.get("clock_domains", [])}
-    findings = []
-    for port, clocks in sorted(intent.items()):
-        invalid = sorted(set(clocks) - (domains & inputs.keys()))
-        if port not in inputs or port in domains or port in resets or invalid:
-            item = finding("CDC-017", "FAIL", "Static intent does not reference a data input and declared boundary clocks")
-            item.update(port=port, clocks=list(clocks), invalid_clocks=invalid)
-        else:
-            receivers = [reg.name for endpoint, reg in design.registers.items()
-                         if inputs[port] in design.frontier(design.register_reads.get(endpoint,
-                             {(signal, None) for signal in reg.reads}))[1]]
-            item = finding("CDC-017", "REVIEW", "Declared pseudo-static input intent is not proven; crossings are not suppressed")
-            item.update(port=port, clocks=list(clocks), receivers=sorted(receivers),
-                        obligation="Prove that every declared receiving clock is safely gated whenever the input can change, including reset and mode transitions.")
-        findings.append(item)
-    return findings
-
 # CDC-013 — combinational clock drivers
 def check_clock_glitch(design: Design, config: dict) -> list[dict]:
     """Group observed combinational clock paths and expose their drivers (Annex A.6)."""
@@ -667,6 +623,13 @@ def check_boundary(config: dict, ports: tuple[dict, ...] | None) -> list[dict] |
     associated = dict(config.get("input_clock_domains", {}))
     covered = set(associated)
     for name, binding in sorted(config.get("verification_interfaces", {}).items()):
+        if "valid" not in binding:
+            # Pin sampling timing is not evidence of an external launch clock.
+            # Preserve the ordinary input-boundary obligations below.
+            for pin in binding["fields"].values():
+                if boundary.get(pin, {}).get("direction") != binding["direction"]:
+                    findings.append(dict(finding("CDC-018", "REVIEW", f"{name}: {pin} missing or wrong direction"), port=pin))
+            continue
         clock = binding["clock"]
         clock_port = boundary.get(clock, {})
         expected = clock if clock_port.get("direction") == "input" else clock_port.get("io_clock_output_source", "")
@@ -707,7 +670,7 @@ def check_boundary(config: dict, ports: tuple[dict, ...] | None) -> list[dict] |
 
 
 def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = None,
-               static_intent: dict[str, tuple[str, ...]] | None = None) -> dict:
+               *, clockless: bool = False) -> dict:
     """Execute supported checks explicitly and expose remaining coverage gaps."""
     crossings = find_crossings(design, config)
     synchronizer_checks, synchronized, protections = check_synchronizer_candidates(design, crossings)
@@ -743,6 +706,7 @@ def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = No
     clock_identification = check_clock_identification(design)
     unknown_clocks = check_domains(design, config)
     observed_clock_scope = "OBSERVED_REGISTER_CLOCK_EVENTS" if design.registers else ""
+    boundary_checks = check_boundary(config, ports)
     checks = {
         "CDC-001": (RULES["CDC-001"]["name"], clock_identification, "PARTIAL", observed_clock_scope),
         "CDC-002": (RULES["CDC-002"]["name"], check_relationships(crossings), "PARTIAL",
@@ -761,13 +725,10 @@ def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = No
         "CDC-014": (RULES["CDC-014"]["name"], handshakes + check_pulse_candidates(design, synchronized)),
         "CDC-015": (RULES["CDC-015"]["name"], check_gray_candidates(design, crossings)),
         "CDC-016": (RULES["CDC-016"]["name"], fifo),
-        "CDC-017": (RULES["CDC-017"]["name"], check_static_intent(design, config, static_intent),
-                    "NOT_RUN" if static_intent is None else "NOT_APPLICABLE" if not static_intent else "PARTIAL",
-                    "EMPTY_STATIC_INTENT" if static_intent == {} else ""),
-        "CDC-018": (RULES["CDC-018"]["name"], check_boundary(config, ports)),
+        "CDC-018": (RULES["CDC-018"]["name"], boundary_checks),
     }
     # CDC-004 — crossing assessment. A crossing assessment is local, independent of global coverage and
-    # protocol/physical obligations. The check inventory is retained unchanged.
+    # protocol/physical obligations. The active check inventory retains stable identifiers.
     violations = {(f["source"]["name"], f["destination"]["name"])
                   for items in synchronizer_checks.values() for f in items
                   if f["status"] == "FAIL" and "source" in f and "destination" in f}
@@ -778,7 +739,10 @@ def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = No
         protection = item["protection"]
         status, reason, scope = "REVIEW", item["message"], "OBSERVED_CROSSING"
         obligation = "Resolve the remaining structural or protocol obligation"
-        if pair in violations and len(by_name[src.name]) == len(by_name[dst.name]) == 1:
+        if not (src.events_complete and dst.events_complete):
+            reason = "Source or destination sequential event classification is incomplete"
+            obligation = "Resolve the sequential events before qualifying synchronization"
+        elif pair in violations and len(by_name[src.name]) == len(by_name[dst.name]) == 1:
             status, reason = "FAIL", "A structural synchronizer violation was established by CDC-005/006"
             obligation = "Correct the structural violation"
         elif protection == "MAILBOX_TOPOLOGY":
@@ -841,6 +805,14 @@ def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = No
             item.update(status="PASS", message="Observed registered unit-step Gray updates and qualified receiving chain",
                         obligation="Verify initial Gray/binary alignment, reset transitions, physical skew and sampling constraints.")
     # Build the rule result only after the actual local decisions.
+    if clockless:
+        # The direct scope established the absence of sequential structure from
+        # the Graph. Keep boundary diagnostics; other empty checks are inapplicable.
+        checks = {key: (check[0], check[1], "NOT_APPLICABLE")
+                  if key != "CDC-018" and check[1] == [] else check
+                  for key, check in checks.items()}
+        if boundary_checks == []:
+            checks["CDC-018"] = (RULES["CDC-018"]["name"], [], "COMPLETE")
     result = analyze_result(checks, design.limitations)
     result["clock_domains"] = sorted({design.domain(r.clock, r.edge) for r in design.registers.values()
                                       if design.domain(r.clock, r.edge)[0]})

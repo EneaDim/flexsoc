@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.core.evidence.sources import customer_files
 from flexsoc.tasks.core.trace.trace import TraceRequest, Trace

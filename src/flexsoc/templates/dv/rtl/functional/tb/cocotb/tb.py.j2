@@ -1,35 +1,60 @@
-"""Authored structural assembly for the shared FlexSoC Cocotb runtime."""
+"""Bind the DUT boundary to a standalone Cocotb verification environment."""
+
 import cocotb
-from flexsoc.tasks.dv.rtl.functional.tests import Testbench, ScenarioRunner
-<<% if csr_bindings %>>from flexsoc.tasks.dv.rtl.functional.tests import <<: driver_class :>>
+
+from support import Testbench, ScenarioRunner, Scoreboard
+<<% if csr_bindings %>>from support import <<: driver_class :>>
 <<% endif %>>
 
 def build_tb(dut, scenario) -> Testbench:
-    """Assemble the actual DUT capabilities; do not start simulation tasks here."""
-    # 1. Bind the real DUT and its signal inventories to the selected scenario.
-    tb = Testbench(dut, scenario, inputs=<<: inputs :>>, outputs=<<: outputs :>>)
+    """Compose the DUT interfaces without starting simulation tasks."""
+    # 1. Testbench and scoreboard: one scoreboard for all observed outputs.
+    scoreboard = Scoreboard()
+    tb = Testbench(
+        dut, scenario,
+        inputs=<<: inputs :>>,
+        outputs=<<: outputs :>>,
+        scoreboard=scoreboard,
+    )
 
-    # 2. Clocks: drive inputs, observe DUT-generated outputs (periods in ps).
+    # 2. Clock and reset: periods in ps, driven inputs and observed outputs.
 <<% for signal, period, driven in clocks %>>    tb.add_clock(<<: signal :>>, <<: period :>>, <<: driven :>>)
+<<% endfor %>><<% for name, clock, signal, low in resets %>>    tb.add_reset(<<: name :>>, <<: clock :>>, <<: signal :>>, <<: low :>>)
 <<% endfor %>>
-    # 3. Resets: associate each physical pin with its clock and active level.
-<<% for name, clock, signal, low in resets %>>    tb.add_reset(<<: name :>>, <<: clock :>>, <<: signal :>>, <<: low :>>)
+<<% if csr_bindings %>>    # 3. CSR control: one protocol master per physical bus window.
+    # The scenario owns register values; the driver owns bus timing.
+<<% for binding in csr_bindings %>>    tb.add_csr(
+        <<: binding.name :>>,
+        <<: driver_class :>>(
+            dut, <<: binding.name :>>, getattr(dut, <<: binding.clock :>>),
+            tb.clocks[<<: binding.clock :>>][0],<<% if driver_class == "AXILiteDriver" %>>
+            reset=<<% if binding.reset %>>getattr(dut, <<: binding.reset :>>)<<% else %>>None<<% endif %>>, active_low=<<: binding.active_low :>>,<<% endif %>>
+        ),
+        <<: binding.clock :>>,
+    )
 <<% endfor %>>
-    # 4. CSR masters: one native protocol driver per physical window.
-    # The scenario uses logical register paths; the driver owns the bus timing.
-<<% for binding in csr_bindings %>>    tb.add_csr(<<: binding.name :>>, <<: driver_class :>>(
-        dut, <<: binding.name :>>, getattr(dut, <<: binding.clock :>>), tb.clocks[<<: binding.clock :>>][0]<<% if driver_class == "AXILiteDriver" %>>,
-        reset=<<% if binding.reset %>>getattr(dut, <<: binding.reset :>>)<<% else %>>None<<% endif %>>, active_low=<<: binding.active_low :>><<% endif %>>), <<: binding.clock :>>)
+<<% endif %>><<% if input_bindings %>>    # 4. Input driving and passive monitoring of accepted input transfers.
+<<% for binding in input_bindings %>>    tb.add_stream(
+        <<: binding.name :>>, direction='input',
+        clock=<<: binding.clock :>>, valid=<<: binding.valid :>>,
+        ready=<<: binding.ready :>>, fields=<<: binding.fields :>>,
+    )
 <<% endfor %>>
-    # 5. Functional streams: bind direction, handshake and payload fields.
-    # Drive or sink traffic with a separate passive monitor for accepted transfers.
-<<% for binding in bindings %>>    tb.add_stream(<<: binding.name :>>, direction=<<: binding.direction :>>,
-                  clock=<<: binding.clock :>>, valid=<<: binding.valid :>>,
-                  ready=<<: binding.ready :>>, fields=<<: binding.fields :>>)
-<<% endfor %>>    return tb
+<<% endif %>><<% if output_bindings %>>    # 5. Output monitoring: passive observation feeds the scoreboard.
+    # A separate sink owns ready/backpressure where the protocol has ready.
+<<% for binding in output_bindings %>>    tb.add_stream(
+        <<: binding.name :>>, direction='output',
+        clock=<<: binding.clock :>>, valid=<<: binding.valid :>>,
+        ready=<<: binding.ready :>>, fields=<<: binding.fields :>>,
+    )
+<<% endfor %>>
+<<% endif %>><<% if pin_bindings | default([]) %>>    # Direct pin groups: explicit drive/sample operations, no handshake.
+<<% for binding in pin_bindings %>>    tb.add_pins(<<: binding.name :>>, direction=<<: binding.direction :>>,
+                clock=<<: binding.clock :>>, fields=<<: binding.fields :>>, formats=<<: binding.formats :>>)
+<<% endfor %>><<% endif %>>    return tb
 
 
-# 6. Native entry point: the runner manages reset, CONFIG, FUNCTIONAL and cleanup.
+# 6. Simulation entry point: runner owns reset, CONFIG, sequence and drain.
 @cocotb.test()
 async def scenario_test(dut):
     """Run the selected authored scenario using the common lifecycle."""

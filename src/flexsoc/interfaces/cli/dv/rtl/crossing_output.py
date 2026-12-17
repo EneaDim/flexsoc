@@ -1,4 +1,4 @@
-"""Compact human views for the independent CDC and RDC results."""
+"""Compact human views for independent structural screening results."""
 from collections import Counter, defaultdict
 from pathlib import Path
 from textwrap import fill
@@ -161,9 +161,10 @@ def render_screening(data: dict, action: str, selector: str | None = None) -> No
               ("Technical status", data["technical_status"]), ("Freshness", data["freshness"]),
               ("Integrity", data["integrity"]), ("Graph", data["upstream"])]
     if details:
-        status += [("Sequential elements", details.get("sequential_elements")),
-                   ("Observed crossings", details.get("crossing_count")),
-                   ("Findings (not unique violations)", sum(c["finding_count"] for c in checks)),
+        status.append(("Sequential elements", details.get("sequential_elements")))
+        if "crossing_count" in details:
+            status.append(("Observed crossings", details["crossing_count"]))
+        status += [("Findings (not unique violations)", sum(c["finding_count"] for c in checks)),
                    ("Coverage diagnostics", len(details.get("limitations", ())))]
     if data.get("review"):
         status.append(("Review closure", data["review"]["status"]))

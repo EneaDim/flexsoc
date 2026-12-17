@@ -188,3 +188,16 @@ def test_default_async_and_configurable_uncertainty(tmp_path, monkeypatch):
     assert checks["top_ports"] == 5
     assert checks["unresolved_ports"] == 1
     assert [issue["code"] for issue in issues] == ["UNKNOWN_CLOCK_RELATIONSHIP", "UNRESOLVED_IO"]
+
+
+def test_canonical_name_and_optional_mode_section(tmp_path, monkeypatch):
+    """Use the top filename and leave user-specific mode assumptions commented."""
+    task = make_task(tmp_path, monkeypatch)
+    content, _, _, _ = task.generate({"name": "demo"}, make_graph(
+        {"name": "clk", "direction": "input", "role": "clock-candidate"}))
+    assert task.sdc.constraints.name == "demo.sdc"
+    assert "# File      : demo.sdc" in content
+    assert "OPERATING MODE (OPTIONAL)" in content
+    assert "# set_case_analysis 1 [get_ports {test_mode_i}]" in content
+    assert not any(line.startswith("set_case_analysis") for line in content.splitlines())
+    assert "Timing exceptions never waive structural CDC/RDC findings" in content

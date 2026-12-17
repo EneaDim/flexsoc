@@ -13,7 +13,21 @@ from flexsoc.tasks.core.asic import (StageRequest, StageResult, ASICStage, exter
     native, number, require_files, write_json)
 from flexsoc.tasks.core.pdk.views import accepted_technology
 from flexsoc.tasks.syn.qor import mapped_qor
+from flexsoc.tasks.design.rtl.graph.graph import Graph
+from flexsoc.tasks.design.rtl.graph.clock_reset import require_clockless_graph
 from flexsoc.templates.engine import templates
+
+
+def mapping_period(config: dict) -> float:
+    """Use physical clock periods or the explicit combinational I/O budget."""
+    defaults = config.get("sdc_defaults", {})
+    if config.get("clock_domains") == []:
+        period = number(defaults.get("clock_period_ns"), "virtual clock period", 1e-12)
+        launch = number(defaults.get("input_delay_ns"), "input delay", 0)
+        capture = number(defaults.get("output_delay_ns"), "output delay", 0)
+        return number(period - launch - capture, "combinational mapping budget", 1e-12)
+    return min(number(d.get("period_ns", defaults.get("clock_period_ns", 10.0)),
+                      "clock period", 1e-12) for d in config["clock_domains"])
 
 
 @dataclass(frozen=True)
@@ -55,6 +69,11 @@ class SynTask(ASICStage[SynResult]):
         if type(data["repair_jobs"]) is not int:
             raise ValueError("repair_jobs must be an integer")
         number(data["repair_jobs"], "repair_jobs", 1, 128)
+        if self.request.interface == "direct":
+            if data["strategy"] != "logical":
+                raise ValueError("direct synthesis supports logical mapping only")
+            if data["parameters"]:
+                raise ValueError("direct specialization requires matching authored parameter defaults and Graph")
         return data
 
     def produce(self) -> SynResult:
@@ -64,6 +83,15 @@ class SynTask(ASICStage[SynResult]):
         flist, sdc, inputs, rtl_external = self.rtl_inputs()
         inputs.update(self.evidence_inputs(self.stage, "ACCEPTED"))
         inputs.update(self.evidence_inputs("pdk", "ACCEPTED"))
+        config = self.config.read()
+        if self.request.interface == "direct" and config.get("clock_domains") == []:
+            graph = Graph(self.root, "direct", self.project)
+            result = graph.inspect()
+            if result.status != "CLEAN":
+                raise ValueError("clockless synthesis requires a current Graph")
+            require_clockless_graph(result, config)
+            inputs.update(self.evidence_inputs(graph.stage, "RECORDED"))
+        period = mapping_period(config)
         yosys, = self.tools("yosys")
         repair_tools = self.tools("openroad", "make") if cfg["strategy"] == "electrical" else ()
         external = external_hashes((*tech.files(), *rtl_external, yosys, *repair_tools,
@@ -83,7 +111,9 @@ class SynTask(ASICStage[SynResult]):
         scripts_dir, logs_dir, scratch = (work / name for name in ("scripts", "logs", "work"))
         for folder in (scripts_dir, logs_dir, scratch):
             folder.mkdir()
-        pre, preserved = work / f"{self.top}_gold.json", scratch / f"{self.top}_preserved.json"
+        pre = work / f"{self.top}_gold.json"
+        selection = scripts_dir / "reset_selection.txt"
+        selected = scratch / "reset_selected.txt"
         mapped, mapped_json = work / f"{self.top}.v", work / f"{self.top}.json"
         raw, raw_json = (scratch / f"{self.top}_raw.v", scratch / f"{self.top}_raw.json") if cfg["strategy"] == "electrical" else (mapped, mapped_json)
         status, reason = "GENERATED", ""
@@ -107,16 +137,17 @@ class SynTask(ASICStage[SynResult]):
             script.write_text(text, encoding="utf-8")
             native([yosys, "-s", script], work, logs_dir / "pre.log", phase="RTL elaboration")
             require_files(pre)
-            cells = SynthesisAlgorithms.apply_reset_distribution_preservation(pre, preserved, self.top)
+            design = self.store.read_json(pre)
+            cells = SynthesisAlgorithms.reset_distribution_cells(design, self.top)
             classification = "structural_reset_distribution"
             if not cells:
-                cells = SynthesisAlgorithms.apply_async_sequential_preservation(pre, preserved, self.top)
+                cells = SynthesisAlgorithms.async_sequential_cells(design, self.top)
                 classification = "async_sequential_fallback"
+            del design
+            expected_selection = SynthesisAlgorithms.preservation_selection(self.top, cells)
+            selection.write_text(expected_selection, encoding="utf-8")
             write_json(scratch / "reset_preservation.json", {"classification": classification, "cells": list(cells)})
-            # Derive the ABC clock target from the fastest authored clock; constraints remain in SDC.
-            config = self.config.read()
-            period = min(number(d.get("period_ns", config.get("sdc_defaults", {}).get("clock_period_ns", 10.0)),
-                                "clock period", 1e-12) for d in config["clock_domains"])
+            # Map against the physical clock or explicit combinational budget; constraints remain in SDC.
             abc_script, constraints = scripts_dir / "profile.abc", scripts_dir / "abc.constr"
             abc_script.write_text(SynthesisAlgorithms.abc_script(cfg["profile"], period), encoding="utf-8")
             load = config.get("sdc_defaults", {}).get("output_load", 0.1)
@@ -124,10 +155,13 @@ class SynTask(ASICStage[SynResult]):
                 SynthesisAlgorithms._abc_load_ff(tech.liberty, load)), encoding="utf-8")
             script = scripts_dir / "synth.ys"
             script.write_text(templates.render("syn/yosys/synth_asic.ys.j2", top=self.top,
-                liberty=tech.liberty, preserved_json=preserved, plot="",
+                liberty=tech.liberty, gold_json=pre, plot="",
+                selection=selection, selected=selected, selection_count=len(cells),
                 abc_script=abc_script, constraints=constraints,
                 tie_hi=tech.spec.tie_hi, tie_lo=tech.spec.tie_lo, min_buffer=tech.spec.min_buffer, raw_v=raw, raw_json=raw_json), encoding="utf-8")
             native([yosys, "-s", script], work, logs_dir / "synth.log", phase="Technology mapping")
+            if cells:
+                SynthesisAlgorithms.verify_preservation_selection(expected_selection, selected)
             require_files(raw, raw_json)
             if cfg["strategy"] == "electrical":
                 openroad, _ = repair_tools
@@ -157,6 +191,8 @@ class SynTask(ASICStage[SynResult]):
                    "profile": cfg["profile"], "strategy": cfg["strategy"], "stage": "post_syn"}
             write_json(work / "qor.json", qor)
             outputs = (mapped, mapped_json, pre, scratch / "reset_preservation.json", work / "qor.json")
+            if cells:
+                outputs += (selected,)
         except (OSError, ValueError, RuntimeError) as exc:
             status, reason = "FAIL", str(exc)
         logs = tuple(logs_dir.glob("*.log"))

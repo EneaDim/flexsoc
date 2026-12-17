@@ -39,6 +39,7 @@ def test_instrumented_cocotb_verilator_coverage_uses_real_files(tmp_path, monkey
         ("rtl", "--top", "--itf", "reg_iface"),
         ("flist", "--run", "--itf", "reg_iface"),
         ("graph", "--run", "--itf", "reg_iface"),
+        ("rtest", "--setup"),
         ("rtest", "--validate"),
 
         ("tb", "--setup", "--itf", "reg_iface", "--period-ns", "10"),

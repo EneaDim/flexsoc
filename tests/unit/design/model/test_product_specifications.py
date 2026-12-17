@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from flexsoc.tasks.spec.documents import SpecDocuments
+from flexsoc.tasks.spec.spec import SpecDocuments
 from flexsoc.tasks.dv.model.scenarios import ModelScenarios
 from flexsoc.tasks.dv.rtl.functional.tests import scenario_sources
 

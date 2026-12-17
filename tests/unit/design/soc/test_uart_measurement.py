@@ -2,18 +2,42 @@
 from tests.support.paths import REPOSITORY as TEST_REPOSITORY
 import asyncio
 from collections import deque
+import shutil
+import sys
+from pathlib import Path
 from runpy import run_path
 
 import pytest
+
+from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support
 
 ROOT = TEST_REPOSITORY
 PEER = ROOT / "tests/fixtures/soc/uart_tlul/dv/rtl/functional/scenarios/host_system.py"
 
 
 @pytest.mark.parametrize("expected", (None, 0x1234ABCD))
-def test_read_known_and_measured_words(expected):
+def test_read_known_and_measured_words(expected, tmp_path, monkeypatch):
     """Use deterministic pin samples to exercise the actual peer's byte order and framing."""
-    peer = run_path(str(PEER))
+    # Load the authored peer beside the same generated support used by the
+    # simulator. Never modify the read-only fixture or add backend imports.
+    functional = tmp_path / "dv/rtl/functional"
+    scenarios = functional / "scenarios"
+    scenarios.mkdir(parents=True)
+    source = scenarios / PEER.name
+    shutil.copyfile(PEER, source)
+    prepare_support(functional)
+    with monkeypatch.context() as imports:
+        imports.syspath_prepend(str(functional))
+        for name in tuple(sys.modules):
+            if name == "support" or name.startswith("support."):
+                imports.delitem(sys.modules, name)
+        try:
+            peer = run_path(str(source))
+            assert Path(sys.modules["support"].__file__).parent == functional / "support"
+        finally:
+            for name in tuple(sys.modules):
+                if name == "support" or name.startswith("support."):
+                    sys.modules.pop(name)
     word = 0x1234ABCD
     response = [0x5A, 1, 0, 0, *word.to_bytes(4, "big")]
     bits = deque(bit for byte in response for bit in peer["frame"](byte))

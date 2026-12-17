@@ -1,7 +1,7 @@
 """Measure nominal ADC-to-DSP service and observe the timing-core input handshake."""
 from dataclasses import asdict
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 from ..timing import FixedTiming, TimingConfig, configuration, check_snapshot, encode
 
 

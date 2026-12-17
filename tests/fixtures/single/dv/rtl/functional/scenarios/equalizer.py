@@ -1,5 +1,5 @@
 """Equalizer-specific CSR encoders, reference predictions and snapshot checks."""
-from flexsoc.tasks.dv.rtl.functional.tests import Register, Testbench
+from support import Register, Testbench
 
 from demo_model import EqualizerConfig, FixedAdaptiveEqualizer
 import demo_regmap

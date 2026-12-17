@@ -11,7 +11,7 @@ from flexsoc.api.dv.rtl.lint.api import LintAPI
 from flexsoc.interfaces.cli.review import ReviewCommand
 from flexsoc.interfaces.cli.help import workflow_help
 from flexsoc.interfaces.cli.dv.rtl.lint.rendering import render_lint
-from flexsoc.tasks.config.context import Workspace, repository_root
+from flexsoc.tasks.config.config import Workspace, repository_root
 from flexsoc.tasks.dv.rtl.lint.lint import LintRequest, TOOLS
 from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 

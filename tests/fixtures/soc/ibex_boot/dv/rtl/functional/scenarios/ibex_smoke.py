@@ -1,5 +1,5 @@
 """Fast pin-level boot diagnostic; the full regression remains ibex_boot."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 from .ibex_boot import RAM, boot, read
 
 

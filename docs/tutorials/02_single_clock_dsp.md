@@ -379,10 +379,11 @@ fx sdc --show
 fx sdc --validate
 fx lint --run --tool slang
 fx lint --validate
-fx cdc --run
-fx cdc --validate
-fx rdc --run
-fx rdc --validate
+SDC="design/rtl/interfaces/$itf/sdc/demo.sdc"
+fx cdc --run --itf "$itf" --sdc "$SDC"
+fx cdc --validate --itf "$itf"
+fx rdc --run --itf "$itf" --sdc "$SDC"
+fx rdc --validate --itf "$itf"
 ```
 
 Inspect actual Slang source closure and hierarchy. Verify configured clocks
@@ -401,6 +402,62 @@ fx lint --show --tool slang --itf "$itf"
 fx cdc --show --itf "$itf"
 fx rdc --show --itf "$itf"
 ```
+
+### Inspect pre-scan DFT independently
+
+CDC, RDC and DFT consume the same persisted Slang Graph (`graph.json` and
+`ast.json.gz`). The selected SDC is a separate, explicit intent input; none
+of these stages regenerates Graph or executes another analysis. Review the
+clock/reset roots, crossing endpoints, rule findings, timing-exception audit
+and residual obligations before drawing conclusions. A timing exception is
+not a CDC/RDC waiver.
+
+```bash
+fx dft --run --itf "$itf" --sdc "$SDC"
+fx dft --validate --itf "$itf"
+fx dft --show --itf "$itf"
+fx dft --summary --itf "$itf"
+```
+
+This first screening deliberately uses the accepted functional SDC. The lab
+has not established a scan-shift mode; a REVIEW for unresolved shift controls,
+reset inactivity or multiple partitions is a valid engineering observation.
+A technical FAIL must be diagnosed, not waived. If the run reports a nonzero
+exit, inspect `--show` separately. Do not copy illustrative mode assumptions
+into the functional SDC to make DFT pass. A genuine shift experiment requires
+its own workspace-local `<top>.sdc` with justified stable controls. DFT PASS
+covers only the implemented pre-scan structural checks, not scan insertion,
+ATPG or fault coverage. DFT is optional for L2 unless explicitly allocated by
+the Testplan; an allocated gate also needs current, verified, review-closed
+Evidence. See [DFT screening and review](../reference/05_structural_verification.md#independent-rtl-dft-screening).
+
+For a separate **illustrative shift-mode screen**, assume the Single fixture's
+primary `clk_i` can be externally driven at 20 ns and its active-low `rst_ni`
+can be held inactive. These are explicit experimental assumptions, not an
+existing scan architecture. Keep the accepted functional constraints intact:
+
+```bash
+(
+    set -euo pipefail
+    SHIFT_DIR="design/rtl/interfaces/$itf/sdc/shift"
+    mkdir -p "$SHIFT_DIR"
+    test ! -e "$SHIFT_DIR/demo.sdc"
+    cat > "$SHIFT_DIR/demo.sdc" <<'SDC'
+# Illustrative pre-scan shift-mode assumptions for the Single fixture.
+create_clock -name clk_i -period 20 [get_ports clk_i]
+set_case_analysis 1 [get_ports rst_ni]
+SDC
+    fx dft --run --itf "$itf" --sdc "$SHIFT_DIR/demo.sdc"
+)
+fx dft --show --itf "$itf"
+fx dft --summary --itf "$itf"
+```
+
+The second DFT run records this mode instead of the previous screening for the
+selected interface. Inspect the observed partitions and reset/gate findings;
+this is not a proof of scan readiness. The functional CDC/RDC results are
+unchanged. Keep the shift file only as a documented experiment; do not allocate
+it as a qualification gate without engineering approval.
 
 For an aggregate release, repeat section 6 for every physical interface in
 `INTERFACES`, selecting each via `fx config --itf` before the commands.
@@ -427,6 +484,33 @@ fx rtest --validate
 fx rtest --show --interfaces
 fx rtest --list
 ```
+
+### Inspect the autonomous verification workspace
+
+```bash
+FUNCTIONAL="$PWD/dv/rtl/functional"
+ls "$FUNCTIONAL/support"
+find "$FUNCTIONAL/scenarios" -name '*.py' -print
+ls "$FUNCTIONAL/interfaces/$itf/tb/cocotb"
+```
+
+The generated SystemVerilog wrapper, Python testbench and Makefile bind the
+actual DUT ports from Graph. The authored `scenarios/` contain configuration,
+stimulus, independent expected results, the functional sequence and final
+checks. The sibling `support/` contains `drivers.py` (CSR, streams and monitors),
+`runtime.py` (clock/reset and execution), `scenario.py` (the data contract and
+loader), `scoreboard.py` (exact or numerical checking), `export.py` (portable
+vectors and observed results), and `__init__.py`. These files come from the
+canonical templates, not a second backend. Do not import `flexsoc.tasks` in
+an authored scenario. Setup preserves existing edits; use the current support
+in this fresh lab and never overwrite an older authored workspace implicitly.
+
+Use [direct Make/Cocotb execution](../reference/06_functional_verification.md#execute-a-generated-testbench-independently)
+if you want to run the generated testbench without FlexSoC installed. Supply
+its resolved RTL filelist, any scenario-specific parameters, the local CSR
+map and the Model data/code actually consumed by the case. Direct Make does
+not produce framework Evidence or qualification; the commands in this lab use
+`rtest --run` to record those results.
 
 For an aggregate release, repeat TB setup and validation for each physical
 interface before running the catalogue.
@@ -479,13 +563,108 @@ then the full accepted catalogue. Inspect the actual waveform and scoreboard.
 
 ```bash
 itf="${INTERFACES[0]}"
-fx rtest --run --itf "$itf" --test impulse_response --coverage
+# Read the exact Model export from section 3 and the authored RTL importer.
+python -m json.tool dv/model/results/python/vectors/impulse_response-1.json
+cat dv/rtl/functional/scenarios/filtering/impulse_response.py
+fx rtest --run --itf "$itf" --test impulse_response --seed 1 --coverage
 fx rtest --show --itf "$itf" --test impulse_response
+RESULT="dv/rtl/functional/interfaces/$itf/results/impulse_response"
+python -m json.tool "$RESULT/run.json"
+python -m json.tool "$RESULT/config.json"
+cat "$RESULT/control.jsonl"
+find "$RESULT" -maxdepth 2 -type f | sort
 fx rtest --run --itf "$itf" --test latency --coverage
 fx rtest --show --itf "$itf" --test latency
 ```
 
+### Follow the exported Model vector into the RTL scoreboard
 
+The Python Model Test in `dv/model/scenarios/components/impulse_response.py`
+checks the hand-computed FIR impulse before writing
+`dv/model/results/python/vectors/impulse_response-1.json`. The JSON contains
+configuration, seed, field widths and signedness, ten samples and ten expected
+results. It is not a waveform or an RTL response. The expected signed Q15 codes
+are `8192, -4096, 2048` followed by seven zeros.
+
+The RTL scenario reads this exact file:
+
+```python
+from support.export import read_vectors, wire_records
+
+vector = read_vectors(run, "impulse_response", seed)
+inputs = wire_records(vector.data["inputs"]["samples_in"])
+expected = wire_records(vector.data["expected"]["samples_out"])
+```
+
+Here `run` is the IP workspace and `seed` is the scenario seed. The full
+fixture also converts the mathematical configuration to CSR writes, declares
+the input and expected stream records, waits for checked transfers and verifies
+the final snapshot. `wire_records` maps the negative value `-4096` to the
+unsigned 16-bit HDL pattern `0xf000`; the numerical oracle is not recalculated
+from DUT observations. The same vector can be used by RTL and GLS. FlexSoC
+verifies Model provenance before accepting or executing the scenario. The
+standalone reader deliberately has no Evidence dependency.
+
+Check `inputs/`, `requested/`, `accepted/`, `expected/` and `actual/` in
+`RESULT`, together with the native JUnit result. Compare all ten ordered
+transfers, not just the first nonzero values. Read and execute `reconfig`,
+which checks the old epoch before programming a new CSR configuration, and
+`backpressure`, which exercises output stalls. Those scenarios retain their
+own independent expectations rather than importing a different Model case.
+
+```bash
+fx rtest --run --itf "$itf" --test reconfig --seed 1 --coverage
+fx rtest --show --itf "$itf" --test reconfig
+fx rtest --run --itf "$itf" --test backpressure --seed 1 --coverage
+fx rtest --show --itf "$itf" --test backpressure
+```
+
+Use `control.jsonl` for the order of control operations and accepted bus
+transactions. Bus completion does not prove when a new configuration becomes
+effective in the datapath; that boundary belongs to the authored test. For a
+non-bit-exact reference, see the numerical `StreamExpectation` contract in
+[Functional verification](../reference/06_functional_verification.md#scenario-api):
+compare decoded fixed-point data using explicit tolerances while preserving
+exact protocol and ordering checks.
+
+### Optional: run the same impulse case directly with Make
+
+The regular RTL run above records FlexSoC Evidence. To exercise the autonomous
+workspace separately, first prepare a resolved native filelist in the
+FlexSoC environment, then launch the generated Makefile directly. The impulse
+case uses the default eight taps, so no parameter override is needed.
+
+```bash
+(
+    set -euo pipefail
+    DIRECT=$(mktemp -d "$PWD/dv/rtl/functional/direct-impulse.XXXXXX")
+    python - "$itf" "$DIRECT" <<'PY'
+from pathlib import Path
+import shutil
+import sys
+from flexsoc.tasks.design.rtl.flist.flist import Filelist
+
+# Preparation only: preserve the verified source/include ordering.
+with Filelist(Path.cwd(), sys.argv[1]).native_filelist() as native:
+    shutil.copyfile(native, Path(sys.argv[2]) / "rtl.f")
+PY
+    env -u PYTHONPATH make -C "dv/rtl/functional/interfaces/$itf/tb/cocotb" \
+        SIM=verilator TEST_NAME=impulse_response SEED=1 WAVES=0 \
+        FLEXSOC_FILELIST="$DIRECT/rtl.f" SIM_BUILD="$DIRECT/build" \
+        FLEXSOC_ARTIFACTS="$DIRECT" COCOTB_RESULTS_FILE="$DIRECT/results.xml"
+    cat "$DIRECT/results.xml"
+    cat "$DIRECT/control.jsonl"
+    find "$DIRECT" -maxdepth 2 -type f | sort
+)
+```
+
+This preparation uses the backend only to resolve the existing filelist.
+Make runs the generated local Python support and the real RTL. To move it to
+a separate environment, carry the local scenario, support, Model vectors and
+model code, CSR map, wrapper and actual RTL/include files; resolve the native
+paths at their destination. The simulator needs Cocotb and its BFM dependencies,
+not the FlexSoC package. The direct output is intentionally separate from
+RTest results; no framework seal or `run.json` is created by Make.
 
 ```bash
 (

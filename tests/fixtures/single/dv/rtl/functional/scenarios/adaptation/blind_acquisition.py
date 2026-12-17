@@ -1,7 +1,7 @@
 """Apply the same independent channel class used in L1."""
 from dataclasses import asdict
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 from ..equalizer import EqualizerConfig, check_snapshot, configuration, predict
 
 

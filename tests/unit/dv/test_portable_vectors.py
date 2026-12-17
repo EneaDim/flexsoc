@@ -5,7 +5,9 @@ import json
 import pytest
 
 from flexsoc.tasks.core.evidence.store import EvidenceStore
-from flexsoc.tasks.dv.vectors import load_verified_vectors, validate_vectors, wire_records, write_vectors
+from flexsoc.tasks.dv.rtl.functional.scenario import load_verified_vectors
+from flexsoc.templates.dv.rtl.functional.support.export import validate_vectors, wire_records
+from flexsoc.tasks.dv.model.tests import write_vectors
 
 
 def payload():
@@ -155,7 +157,8 @@ def test_opt_in_replay_acceptance_tracks_model_closure(tmp_path):
     folder.mkdir(parents=True)
     (folder / "__init__.py").write_text("")
     (folder / "impulse.py").write_text('''from pathlib import Path
-from flexsoc.tasks.dv.vectors import load_verified_vectors, wire_records
+from flexsoc.tasks.dv.rtl.functional.scenario import load_verified_vectors
+from flexsoc.templates.dv.rtl.functional.support.export import wire_records
 from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation
 
 async def sequence(ctx):
@@ -192,7 +195,8 @@ def build(seed=1):
     inputs, external = {}, {}
     gls.prepare({"test": "impulse", "seed": 1}, None, {}, {"parameters": {}}, inputs, external)
     assert key in inputs
-    assert any(path.endswith("/dv/vectors.py") for path in external)
+    assert any(path.endswith("/dv/rtl/functional/scenario.py") for path in external)
+    assert any(path.endswith("/support/export.py") for path in external)
     # New Model Test files invalidate only the replay, not an unrelated legacy case.
     authored_test = tmp_path / "dv/model/another_test.py"
     authored_test.write_text("# newly authored Model Test\n")
@@ -200,3 +204,51 @@ def build(seed=1):
     assert store.inspect_one("dv/rtl/functional/scenario/legacy").freshness == "CLEAN"
     with pytest.raises(ValueError, match="current verified"):
         load_verified_vectors(tmp_path, "impulse", 1)
+
+
+
+def test_local_replay_requires_no_backend_but_framework_checks_seal(tmp_path):
+    """Use the generated local reader and keep provenance enforcement in the backend."""
+    import subprocess
+    import sys
+    from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support
+    from flexsoc.tasks.dv.rtl.functional.scenario import load_scenario
+
+    source, _, vector_path = producer(tmp_path)
+    folder = tmp_path / "dv/rtl/functional/scenarios"
+    folder.mkdir(parents=True)
+    (folder / "__init__.py").touch()
+    prepare_support(folder.parent)
+    (folder / "impulse.py").write_text('''from pathlib import Path
+from support import Scenario, StreamExpectation
+from support.export import read_vectors, wire_records
+
+async def sequence(ctx):
+    await ctx.send("samples")
+    await ctx.wait_checked("results")
+
+def build(seed=1):
+    vector = read_vectors(Path(__file__).resolve().parents[4], "impulse", seed)
+    return Scenario("impulse", sequence, seed=seed, model_config={"adapt": False},
+        model_vector=vector, inputs={"samples": wire_records(vector.data["inputs"]["samples"])},
+        expected={"results": (StreamExpectation.from_vector(vector.data["expected"]["results"]),)})
+''')
+    script = '''import importlib.util
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+assert importlib.util.find_spec("flexsoc") is None
+from support.scenario import load_scenario
+case = load_scenario(Path(sys.argv[1]) / "scenarios", "impulse")
+assert case.inputs["samples"] == ({"sample": 32768, "valid": 1},)
+assert case.expected["results"][0].records == ({"result": 65535}, {"result": 32767})
+assert len(case.vector_dependencies) == 1
+assert not any(key == "flexsoc" or key.startswith("flexsoc.") for key in sys.modules)
+'''
+    subprocess.run([sys.executable, "-I", "-S", "-c", script, str(folder.parent)], check=True)
+    scenario = load_scenario(folder, "impulse")
+    assert {source, vector_path} <= set(scenario.vector_dependencies)
+    source.write_text(source.read_text() + "\n# Change after Model execution\n")
+    subprocess.run([sys.executable, "-I", "-S", "-c", script, str(folder.parent)], check=True)
+    with pytest.raises(ValueError, match="current verified"):
+        load_scenario(folder, "impulse")

@@ -38,6 +38,8 @@ class AnalysisTask(ASICStage[AnalysisResultT]):
             raise ValueError("invalid signoff stage")
         if not re.fullmatch(r"[A-Za-z_]\w*", request.test):
             raise ValueError("select an authored Scenario name")
+        if request.interface == "direct" and self.analysis not in ("sta", "power_estimate", "gls", "power_analysis"):
+            raise ValueError("analysis not supported for direct modules")
         self.base_stage = f"signoff/{request.stage}/{request.interface}"
         super().__init__(request, f"signoff/{request.stage}")
         self.stage = f"{self.base_stage}/{self.analysis}"

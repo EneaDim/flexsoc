@@ -46,7 +46,7 @@ def vars_issue(issue) -> dict:
 def graph_review(workspace: Path, project: Path, interface: str) -> dict:
     """Read the Graph through its public API and current Config clock intent."""
     from flexsoc.api.design.rtl.graph.api import GraphAPI, GraphRequest
-    from flexsoc.tasks.config.configuration import Configuration
+    from flexsoc.tasks.config.config import Configuration
 
     result = GraphAPI().execute(GraphRequest(action="show", run_dir=workspace,
                                              project_root=project, interface=interface))

@@ -2,7 +2,8 @@
 from scripts.run_ip_flow import seed_fixture
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.dv.model.tests import ModelTestsRequest, ModelTestsTask
-from flexsoc.tasks.dv.vectors import load_verified_vectors, wire_records
+from flexsoc.tasks.dv.rtl.functional.scenario import load_verified_vectors
+from flexsoc.templates.dv.rtl.functional.support.export import wire_records
 
 import pytest
 
@@ -11,7 +12,7 @@ def test_single_model_exports_verified_impulse(tmp_path):
     """Use native pytest, not a fabricated report or expected DUT response."""
     seed_fixture(tmp_path, "single", "design/model", "dv/model", languages=("python",))
     # ModelTestsTask consumes a Config name through the normal scaffold path.
-    from flexsoc.tasks.config.context import Workspace
+    from flexsoc.tasks.config.config import Workspace
     from tests.support.cli import CLIClient
 
     CLIClient().execute("config", "--init", "--ws", tmp_path, "--name", "demo").require(0)
@@ -34,3 +35,28 @@ def test_single_model_exports_verified_impulse(tmp_path):
     path.write_text(path.read_text() + "\n")
     with pytest.raises(ValueError, match="current verified"):
         load_verified_vectors(tmp_path, "impulse_response", 1)
+
+
+
+def test_invalid_portable_export_cannot_publish_passing_model(tmp_path):
+    """A genuine passing pytest case must not attest malformed vector data."""
+    from tests.support.cli import CLIClient
+
+    CLIClient().execute("config", "--init", "--ws", tmp_path, "--name", "demo").require()
+    seed_fixture(tmp_path, "single", "design/model", "dv/model", languages=("python",))
+    source = tmp_path / "dv/model/demo_model_tests.py"
+    with source.open("a", encoding="utf-8") as handle:
+        handle.write('''
+
+def test_invalid_export():
+    import os
+    from pathlib import Path
+    folder = Path(os.environ["FLEXSOC_MODEL_ARTIFACTS"]) / "vectors"
+    folder.mkdir(exist_ok=True)
+    (folder / "invalid_export-1.json").write_text("{}")
+''')
+    result = ModelTestsTask(ModelTestsRequest(action="run", run_dir=tmp_path)).run()
+    assert result.cases["test_invalid_export"] == "PASS"
+    assert result.status == "FAILED"
+    assert "Invalid portable vector invalid_export-1.json" in (
+        tmp_path / "dv/model/results/python/stderr.log").read_text()

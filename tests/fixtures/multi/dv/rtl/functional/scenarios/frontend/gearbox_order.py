@@ -1,7 +1,7 @@
 """Unique sample codes and factor four packing."""
 from dataclasses import asdict
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 from ..timing import TimingConfig, check_snapshot, configuration, predict
 
 

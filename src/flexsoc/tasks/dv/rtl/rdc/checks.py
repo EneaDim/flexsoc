@@ -27,7 +27,7 @@ RULES = {
     'RDC-008': {"name": 'Candidate reset synchronizer intermediate fanout',
         "purpose": 'Inspect intermediate reset-chain fanout; flag unsafe or unestablished consumers.'},
     'RDC-009': {"name": 'Independent reset-domain crossing',
-        "purpose": 'Inventory independent reset-domain dependencies; distinguish recognized reset distribution from data transfer; review isolation or sequencing.'},
+        "purpose": 'Inventory independent or unresolved reset-domain dependencies; distinguish recognized reset distribution from data transfer; review isolation or sequencing.'},
     'RDC-010': {"name": 'Async-reset to resetless crossing',
         "purpose": 'Inventory async-reset to resetless dependencies; review resetless capture safety.'},
     'RDC-011': {"name": 'Multiple reset-domain data reconvergence',
@@ -52,13 +52,14 @@ RULES = {
 
 @dataclass(frozen=True)
 class ResetCrossing:
-    """One observed asynchronous-reset launch with a distinct receiving domain."""
+    """One possible asynchronous-reset launch with a distinct or unresolved domain."""
 
     source: str
     destination: str
     source_domain: tuple[str, str]
     destination_domain: tuple[str, str]
     resetless: bool
+    source_reset_unresolved: bool = False
 
 
 def generated_reset_origin(design: Design, signal: str) -> tuple[str, bool]:
@@ -135,20 +136,38 @@ def reset_domain(design: Design, signal: str, edge: str) -> tuple[str, str]:
 
 def find_crossings(design: Design) -> list[ResetCrossing]:
     """Find async-reset launch paths without treating unresolved events as resetless."""
+    # Reset identities are properties of the extracted events, not of pairs.
+    events = {(reg.reset or reg.synchronous_reset, reg.reset_edge or reg.synchronous_reset_edge)
+              for reg in design.registers.values()}
+    events.update((reg.reset, reg.reset_edge) for reg in design.registers.values() if reg.reset)
+    domains = {event: reset_domain(design, *event) for event in events}
+    # Incomplete event extraction does not establish that a launch is resetless.
+    # Keep it as a possible asynchronous source with an unresolved domain.
+    source_domains = {endpoint: domains[reg.reset, reg.reset_edge] if reg.events_complete and reg.clock else ("", "")
+                      for endpoint, reg in design.registers.items()
+                      if reg.reset or not reg.events_complete or not reg.clock}
+    if not source_domains:
+        return []
+    possible_domains = set(source_domains.values())
     crossings = []
     for destination, dst in design.registers.items():
+        complete = dst.events_complete and bool(dst.clock)
+        b = domains[dst.reset or dst.synchronous_reset, dst.reset_edge or dst.synchronous_reset_edge] if complete else ("", "")
+        resetless = not dst.reset and not dst.synchronous_reset and complete
+        # All possible asynchronous launches must share a proven reset.
+        if complete and not dst.synchronous_reset and not resetless and b[0] and possible_domains == {b}:
+            continue
         for source in sorted(design.launch_bits(destination)):
-            src = design.registers[source]
-            if not src.reset or source == destination:
+            if source not in source_domains or source == destination:
                 continue
-            if (src.events_complete and dst.events_complete and
+            src = design.registers[source]
+            source_unresolved = not src.events_complete or not src.clock
+            if (not source_unresolved and complete and
                     (src.reset, src.reset_edge) == (dst.reset, dst.reset_edge)):
                 continue
-            a = reset_domain(design, src.reset, src.reset_edge)
-            b = reset_domain(design, dst.reset or dst.synchronous_reset, dst.reset_edge or dst.synchronous_reset_edge)
-            resetless = not dst.reset and not dst.synchronous_reset and bool(dst.clock) and dst.events_complete
-            if not dst.events_complete or dst.synchronous_reset or resetless or not a[0] or not b[0] or a != b:
-                crossings.append(ResetCrossing(source, destination, a, b, resetless))
+            a = source_domains[source]
+            if not complete or dst.synchronous_reset or resetless or not a[0] or not b[0] or a != b:
+                crossings.append(ResetCrossing(source, destination, a, b, resetless, source_unresolved))
     return crossings
 
 
@@ -210,15 +229,19 @@ def check_crossings(design: Design, crossings: list[ResetCrossing]) -> tuple[lis
     independent, resetless = [], []
     for crossing in crossings:
         src, dst = design.registers[crossing.source], design.registers[crossing.destination]
-        if crossing.resetless:
+        if crossing.resetless and not crossing.source_reset_unresolved:
             target = resetless
             item = finding("RDC-010", "REVIEW", "Async-reset source to destination without observed async reset", src, dst)
         else:
             target = independent
-            item = finding("RDC-009", "REVIEW", "Independent or unresolved reset domains", src, dst)
+            message = ("Source reset event classification incomplete; asynchronous reset presence is unknown"
+                       if crossing.source_reset_unresolved else "Independent or unresolved reset domains")
+            item = finding("RDC-009", "REVIEW", message, src, dst)
         item.update(source_domain=list(crossing.source_domain), destination_domain=list(crossing.destination_domain),
+                    source_reset_unresolved=crossing.source_reset_unresolved,
                     destination_resetless=crossing.resetless,
-                    destination_reset_type=("asynchronous" if dst.reset else "synchronous" if dst.synchronous_reset else
+                    destination_reset_type=("unresolved" if not dst.events_complete or not dst.clock else
+                                            "asynchronous" if dst.reset else "synchronous" if dst.synchronous_reset else
                                             "no_observed_reset" if crossing.resetless else "unresolved"))
         target.append(item)
     return independent, resetless
@@ -285,8 +308,13 @@ def check_reset_glitch(design: Design, config: dict) -> list[dict]:
 def check_reset_reconvergence(design: Design) -> list[dict]:
     """Identify observed data paths arriving from multiple asynchronous reset domains."""
     findings = []
+    events = {(reg.reset, reg.reset_edge) for reg in design.registers.values() if reg.reset}
+    normalized = {event: reset_domain(design, *event) for event in events}
+    # The existing rule requires two distinct resolved asynchronous domains.
+    if len({domain for domain in normalized.values() if domain[0]}) < 2:
+        return findings
     for endpoint, dst in design.registers.items():
-        domains = {s: reset_domain(design, design.registers[s].reset, design.registers[s].reset_edge)
+        domains = {s: normalized[design.registers[s].reset, design.registers[s].reset_edge]
                    for s in design.launch_bits(endpoint) if design.registers[s].reset}
         if len({domain for domain in domains.values() if domain[0]}) < 2:
             continue
@@ -450,17 +478,19 @@ def check_reset_propagation(design: Design, config: dict, synchronizers: list[di
 # RDC-014 — reset sequencing
 def check_reset_sequencing(design: Design, crossings: list[ResetCrossing]) -> list[dict]:
     """Generate ordering obligations for observed independent reset-domain pairs."""
-    groups: dict[tuple[tuple[str, str], tuple[str, str], bool], list[ResetCrossing]] = defaultdict(list)
+    groups: dict[tuple[tuple[str, str], tuple[str, str], bool, bool], list[ResetCrossing]] = defaultdict(list)
     for crossing in crossings:
-        groups[(crossing.source_domain, crossing.destination_domain, crossing.resetless)].append(crossing)
+        groups[(crossing.source_domain, crossing.destination_domain, crossing.resetless,
+                crossing.source_reset_unresolved)].append(crossing)
     findings = []
-    for (a, b, resetless), group in groups.items():
+    for (a, b, resetless, unresolved), group in groups.items():
         item = finding("RDC-014", "REVIEW", "Reset assertion/release ordering requires behavioral verification")
         item.update(source_domain=list(a), destination_domain=list(b), destination_resetless=resetless,
-                    crossing_count=len(group),
+                    source_reset_unresolved=unresolved, crossing_count=len(group),
                     example_source=design.registers[group[0].source].name,
                     example_destination=design.registers[group[0].destination].name,
-                    obligation="Prove destination reset or isolation protects every permitted asynchronous source reset assertion and release sequence.")
+                    obligation=("Resolve source reset event classification before assessing reset assertion/release ordering."
+                                if unresolved else "Prove destination reset or isolation protects every permitted asynchronous source reset assertion and release sequence."))
         findings.append(item)
     return findings
 
@@ -506,7 +536,8 @@ def check_isolation_controls(design: Design, crossings: list[ResetCrossing]) -> 
         ctrl_regs, ctrl_inputs = control_frontiers[reads]
         # Only a guard attached to a write consuming the actual source is
         # eligible for the simple polarity screen.
-        reset_root, reset_lane, reset_inverted = design.event_root(src.reset)
+        reset_root, reset_lane, reset_inverted = (design.event_root(src.reset) if not crossing.source_reset_unresolved
+                                                   else ("", None, False))
         active = (0 if src.reset_edge == "negedge" else 1) ^ int(reset_inverted)
         write_levels = []
         for write, data_sources, _ in write_sources:
@@ -521,6 +552,7 @@ def check_isolation_controls(design: Design, crossings: list[ResetCrossing]) -> 
         direct_guard = any(write_levels)
         all_blocked = direct_guard and all(levels == {1 - active} for levels in write_levels)
         item = finding("RDC-015", "REVIEW",
+                       "Source reset event classification incomplete; isolation safety is unproven" if crossing.source_reset_unresolved else
                        "Direct source-reset blocking candidate observed; isolation safety is unproven" if all_blocked else
                        "Receiving control candidates observed; isolation safety is unproven" if ctrl_regs or ctrl_inputs else
                        "No receiving write guard/select control observed; isolation may be absent or outside this analysis", src, dst)
@@ -579,7 +611,8 @@ def check_boundary(design: Design, config: dict, ports: tuple[dict, ...] | None)
     return findings
 
 
-def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = None) -> dict:
+def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = None,
+               *, clockless: bool = False) -> dict:
     """Execute independent RDC checks and expose all unproven obligations."""
     crossings = find_crossings(design)
     independent, resetless = check_crossings(design, crossings)
@@ -595,7 +628,8 @@ def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = No
         src, dst = design.registers[crossing.source], design.registers[crossing.destination]
         root, lane, _ = design.event_root(dst.synchronous_reset)
         writes = design.register_writes.get(crossing.destination, ())
-        if (dst.synchronous_reset and not dst.reset and root == crossing.source and writes
+        if (not crossing.source_reset_unresolved and dst.events_complete and dst.clock
+                and dst.synchronous_reset and not dst.reset and root == crossing.source and writes
                 and (src.name, dst.name) in qualified_receivers
                 and all(crossing.source not in design.frontier(set(write.reads))[0] for write in writes)
                 and design.launch_bits(crossing.destination).get(crossing.source) == {lane}
@@ -615,6 +649,7 @@ def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = No
                       and all(expected.get(reset_domain(design, r.reset or r.synchronous_reset, r.reset_edge or r.synchronous_reset_edge)[0])
                               in {"active_low", "active_high"} for r in resets))
     observed_reset_scope = "OBSERVED_REGISTER_RESET_EVENTS" if design.registers else ""
+    boundary_checks = check_boundary(design, config, ports)
     checks = {
         "RDC-001": (RULES["RDC-001"]["name"], check_reset_identification(design), "PARTIAL", observed_reset_scope),
         "RDC-002": (RULES["RDC-002"]["name"], check_polarity(design, config), "PARTIAL",
@@ -634,8 +669,16 @@ def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = No
         "RDC-015": (RULES["RDC-015"]["name"], isolation),
         "RDC-016": (RULES["RDC-016"]["name"], consistency),
         "RDC-017": (RULES["RDC-017"]["name"], polarity),
-        "RDC-018": (RULES["RDC-018"]["name"], check_boundary(design, config, ports)),
+        "RDC-018": (RULES["RDC-018"]["name"], boundary_checks),
     }
+    if clockless:
+        # The direct scope established the absence of sequential structure from
+        # the Graph. Keep boundary diagnostics; other empty checks are inapplicable.
+        checks = {key: (check[0], check[1], "NOT_APPLICABLE")
+                  if key != "RDC-018" and check[1] == [] else check
+                  for key, check in checks.items()}
+        if boundary_checks == []:
+            checks["RDC-018"] = (RULES["RDC-018"]["name"], [], "COMPLETE")
     result = analyze_result(checks, design.limitations)
     result["reset_domains"] = sorted({reset_domain(design, r.reset, r.reset_edge) for r in design.registers.values()
                                       if r.reset and reset_domain(design, r.reset, r.reset_edge)[0]})
@@ -656,7 +699,7 @@ def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = No
     groups = [set(group) for group in config.get("reset_groups", ())]
     distribution_groups = defaultdict(list)
     for crossing in crossings:
-        item = next(resetless_items if crossing.resetless else independent_items)
+        item = next(resetless_items if crossing.resetless and not crossing.source_reset_unresolved else independent_items)
         traced.append((item, crossing.source, crossing.destination))
         if crossing in distributions:
             item.update(protection="RESET_DISTRIBUTION", crossing_kind="RESET_DISTRIBUTION", assessment="PASS",
@@ -676,7 +719,8 @@ def run_checks(design: Design, config: dict, ports: tuple[dict, ...] | None = No
                     reset_relationship="COORDINATED_EPOCH" if coordinated else "UNSPECIFIED",
                     assessment_scope="OBSERVED_CROSSING",
                     assessment_obligation=("Verify the authored coordinated reset epoch: quiesce consumers before assertion, keep traffic blocked until all local releases; no independent reset operation"
-                                           if coordinated else "Establish reset isolation or safe sequencing"))
+                                           if coordinated else "Resolve source reset event classification before assessing isolation"
+                                           if crossing.source_reset_unresolved else "Establish reset isolation or safe sequencing"))
     result["crossing_count"] = len(crossings)
     result["assessment_counts"] = {status: sum(item["assessment"] == status for item, _, _ in traced)
                                    for status in ("PASS", "FAIL", "REVIEW")}

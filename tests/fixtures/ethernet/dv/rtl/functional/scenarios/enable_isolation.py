@@ -1,5 +1,5 @@
 """Check independent TX/RX enables at the packet boundaries, not only CSR readback."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 from .common import check_events, configure_link, link_clocks, packet_vectors
 
 

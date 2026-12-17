@@ -7,7 +7,9 @@
 # Source    : Elaborated Slang / FlexSoC Graph
 # Timing    : Config with provisional defaults; review external timing intent.
 # Editable  : After editing, accept with fx sdc --validate.
-# Scope     : Structural SDC, NOT STA signoff or CDC/RDC verification.
+# File      : <<: top :>>.sdc
+# Scope     : Structural SDC, NOT STA, CDC, RDC or DFT signoff.
+# Units     : Time values in ns; loads use the target timing-library units.
 # =============================================================================
 
 
@@ -20,9 +22,12 @@
 # Period : <<: clock.period_text :>> ns (<<: clock.period_origin :>>)
 create_clock -name {<<: clock.port :>>} -period <<: clock.period_text :>> [get_ports {<<: clock.port :>>}]
 
+<<% else %>><<% if virtual %>># No physical clock. The authored virtual clock constrains input-to-output timing.
+create_clock -name {<<: virtual.name :>>} -period <<: virtual.period_text :>>
+
 <<% else %>># No primary clocks established. Review the Graph and Config.
 
-<<% endfor %>>
+<<% endif %>><<% endfor %>>
 # =============================================================================
 # 2. GENERATED CLOCKS
 # =============================================================================
@@ -74,7 +79,20 @@ set_clock_uncertainty <<: clock.uncertainty_text :>> [get_clocks {<<: clock.port
 
 
 # =============================================================================
-# 6. INPUT CONSTRAINTS
+# 6. OPERATING MODE (OPTIONAL)
+# =============================================================================
+
+# Author one stable mode per constraint file. No mode is assumed automatically.
+# Functional example (adapt names and values to the actual design):
+# set_case_analysis 0 [get_ports {test_mode_i}]
+# Scan-shift example (use a separate mode-specific constraint set):
+# set_case_analysis 1 [get_ports {test_mode_i}]
+# set_case_analysis 1 [get_ports {rst_ni}]
+# Stable mode intent is not evidence of glitch-free mode transitions.
+
+
+# =============================================================================
+# 7. INPUT CONSTRAINTS
 # =============================================================================
 
 # Values are provisional external timing assumptions, not inferred from RTL.
@@ -84,7 +102,7 @@ set_clock_uncertainty <<: clock.uncertainty_text :>> [get_clocks {<<: clock.port
 # Graph sources: <<: port.sources :>>
 # TODO: assign a justified input delay reference and transition
 <<% else %>># Status: TIMED
-# Clock : <<: port.clock :>> (Graph register frontier)
+# Clock : <<: port.clock :>> (<<% if virtual %>>authored virtual timing reference<<% else %>>Graph register frontier<<% endif %>>)
 set_input_delay -clock {<<: port.clock :>>} -min 0 [get_ports {<<: port.name :>>}]
 set_input_delay -clock {<<: port.clock :>>} -max <<: port.delay :>> [get_ports {<<: port.name :>>}]
 set_input_transition <<: port.electrical :>> [get_ports {<<: port.name :>>}]
@@ -93,7 +111,7 @@ set_input_transition <<: port.electrical :>> [get_ports {<<: port.name :>>}]
 <<% endfor %>>
 
 # =============================================================================
-# 7. OUTPUT CONSTRAINTS
+# 8. OUTPUT CONSTRAINTS
 # =============================================================================
 
 # Load units depend on the downstream Liberty/STA timing environment.
@@ -103,7 +121,7 @@ set_input_transition <<: port.electrical :>> [get_ports {<<: port.name :>>}]
 # Graph sources: <<: port.sources :>>
 # TODO: assign a justified output delay reference and load
 <<% else %>># Status: TIMED
-# Clock : <<: port.clock :>> (Graph register frontier)
+# Clock : <<: port.clock :>> (<<% if virtual %>>authored virtual timing reference<<% else %>>Graph register frontier<<% endif %>>)
 set_output_delay -clock {<<: port.clock :>>} -min 0 [get_ports {<<: port.name :>>}]
 set_output_delay -clock {<<: port.clock :>>} -max <<: port.delay :>> [get_ports {<<: port.name :>>}]
 set_load <<: port.electrical :>> [get_ports {<<: port.name :>>}]
@@ -112,18 +130,22 @@ set_load <<: port.electrical :>> [get_ports {<<: port.name :>>}]
 <<% endfor %>>
 
 # =============================================================================
-# 8. TIMING EXCEPTIONS
+# 9. TIMING EXCEPTIONS
 # =============================================================================
 
 # Add your timing exceptions here when justified by the design specification.
 # Do not derive false paths or multicycle paths from names or CDC assumptions.
-# Example: set_false_path -from [get_pins {u_src/Q}] -to [get_pins {u_dst/D}]
+# Clock-pair example (supported by the structural audit):
+# set_false_path -from [get_clocks {clk_a}] -to [get_clocks {clk_b}]
+# Pin-specific example (native STA only, outside the structural subset):
+# set_false_path -from [get_pins {u_src/Q}] -to [get_pins {u_dst/D}]
+# Timing exceptions never waive structural CDC/RDC findings.
 # Example: set_multicycle_path 2 -setup -from ... -to ...
 #          set_multicycle_path 1 -hold  -from ... -to ...
 
 
 # =============================================================================
-# 9. UNRESOLVED CONSTRAINTS
+# 10. UNRESOLVED CONSTRAINTS
 # =============================================================================
 
 <<% for name in inouts %>># INOUT UNTIMED: <<: name :>> - external bidirectional timing policy required

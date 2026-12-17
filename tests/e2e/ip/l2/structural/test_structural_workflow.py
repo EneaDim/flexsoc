@@ -49,7 +49,7 @@ def test_structural_workflow(tmp_path, profile):
             # A real violation is not an infrastructure failure.
             assert observed["technical_status"] in {"PASS", "REVIEW", "FAIL"}
             assert result.returncode == (1 if observed["technical_status"] == "FAIL" else 0)
-            assert len(observed["details"]["checks"]) == 18
+            assert len(observed["details"]["checks"]) == (17 if scope == "cdc" else 18)
             assert observed["freshness"] == "CLEAN" and observed["integrity"] == "VERIFIED"
             assert observed["details"]["sequential_elements"] > 0
             assessments = observed["details"]["assessment_counts"]

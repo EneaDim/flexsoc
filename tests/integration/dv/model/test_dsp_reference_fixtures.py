@@ -105,6 +105,7 @@ def test_dsp_reference_real_reggen_scenario_factories(tmp_path, monkeypatch, pro
     subprocess.run(['fx', 'csr', '--py', '--ws', str(run), '--isolated'], check=True)
     runner.author_fixture(run, profile, 'dv/model', 'mtest')
     subprocess.run(['fx', 'mtest', '--run', '--ws', str(run), '--isolated'], check=True)
+    subprocess.run(['fx', 'rtest', '--setup', '--ws', str(run), '--isolated'], check=True)
     subprocess.run(['fx', 'rtest', '--validate', '--ws', str(run), '--isolated'], check=True)
     names = {path.stem for path in scenario_sources(run / 'dv/rtl/functional/scenarios')}
     assert {'smoke', 'backpressure'} <= names

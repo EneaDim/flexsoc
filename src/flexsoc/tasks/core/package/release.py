@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from contextlib import nullcontext
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace, METADATA_DIR
+from flexsoc.tasks.config.config import Workspace, METADATA_DIR
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.design.rtl.interfaces import IP_INTERFACES
 

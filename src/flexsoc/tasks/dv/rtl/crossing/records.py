@@ -1,6 +1,7 @@
 """Read and publish the selected crossing report and its sealed Evidence."""
 import hashlib
 import json
+from pathlib import Path
 from flexsoc.tasks.design.rtl.graph.graph import Graph
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from .encoding import unpack_document, write_document
@@ -26,26 +27,50 @@ def decode_summary(raw: bytes) -> dict:
 
 
 class CrossingRecord:
-    """Bind one CDC/RDC record to its actual structural inputs."""
+    """Bind one CDC/RDC/DFT record to its actual structural inputs."""
 
     def __init__(self, request, scope: str):
         """Select an existing Graph without elaborating any RTL."""
         self.request, self.scope = request, scope
         self.graph = Graph(request.run_dir, request.interface, request.project_root)
 
-    def inputs(self) -> dict:
-        """Return Graph inputs plus the optional CDC-only authored static intent."""
-        graph, scope = self.graph, self.scope
+    def sdc_path(self, selected: Path | str) -> Path:
+        """Resolve an explicit run-local SDC path without copying or accepting files."""
+        path = Path(selected)
+        if path.is_absolute():
+            try:
+                path = path.relative_to(self.graph.run_dir)
+            except ValueError as exc:
+                raise ValueError("SDC must be inside the selected workspace; copy it explicitly") from exc
+        if path.suffix != ".sdc":
+            raise ValueError("SDC input must be a .sdc file")
+        path = EvidenceStore(self.graph.run_dir).checked_file(path.as_posix())
+        if not path.is_file():
+            raise ValueError(f"missing SDC input: {path}")
+        return path
+
+    def inputs(self, selected_sdc: Path | str | None = None) -> dict:
+        """Return the Graph input closure and explicitly selected SDC, if any."""
+        graph = self.graph
         paths = [graph.ast, graph.index, graph.flist.settings, graph.flist.path, graph.flist.manifest]
-        if scope == "cdc":
-            intent = graph.run_dir / "dv/rtl/cdc" / graph.interface / "intent.tcl"
-            if any(p.is_symlink() for p in (intent, *intent.parents)
-                   if p == graph.run_dir or graph.run_dir in p.parents):
-                raise ValueError(f"unsafe CDC intent path: {intent}")
-            if intent.exists():
-                if not intent.is_file():
-                    raise ValueError(f"CDC intent is not a regular file: {intent}")
-                paths.append(intent)
+        if selected_sdc is not None:
+            from flexsoc.tasks.design.rtl.sdc.sdc import Sdc, SdcRequest
+
+            path = self.sdc_path(selected_sdc)
+            generated = Sdc(SdcRequest("summary", graph.run_dir, graph.interface,
+                                       project_root=self.request.project_root))
+            if path == generated.constraints:
+                # Explicitly selected generated constraints must have been accepted
+                # by the SDC stage. Never accept or generate them during CDC/RDC.
+                store = EvidenceStore(graph.run_dir)
+                accepted = store.inspect_one(generated.authored_stage)
+                if ((accepted.state, accepted.freshness, accepted.integrity)
+                        != ("ACCEPTED", "CLEAN", "VERIFIED")
+                        or set(accepted.inputs) != {generated.relative(path)}):
+                    raise ValueError(f"SDC is not current and accepted; run fx sdc --validate "
+                                     f"--itf {graph.interface}")
+                paths.extend((accepted.record, accepted.record.with_suffix(".sha256")))
+            paths.append(path)
         return {path.relative_to(graph.run_dir).as_posix(): path for path in paths}
 
     def inspect(self) -> dict:
@@ -72,11 +97,13 @@ class CrossingRecord:
             upstream = graph.inspect().status
         except (OSError, ValueError, KeyError) as exc:
             upstream = f"UNAVAILABLE: {exc}"
-        schema_version = "v11" if scope == "cdc" else "v10"
+        schema_version = {"cdc": "v13", "rdc": "v12", "dft": "v3"}[scope]
         old_schema = bool(data) and data.get("schema") != f"flexsoc.{scope}.slang.{schema_version}"
         try:
-            changed_inputs = entry.state == "RECORDED" and set(self.inputs()) != set(entry.inputs)
-        except (OSError, ValueError):
+            selected_sdc = data.get("sdc", {}).get("path")
+            changed_inputs = (entry.state == "RECORDED"
+                              and set(self.inputs(selected_sdc)) != set(entry.inputs))
+        except (OSError, ValueError, TypeError, AttributeError):
             changed_inputs = True
         freshness = ("STALE" if old_schema or changed_inputs else entry.freshness if upstream == "CLEAN"
                      else "STALE" if entry.state == "RECORDED" else entry.freshness)
@@ -104,9 +131,9 @@ class CrossingRecord:
             raise ValueError("Graph changed during analysis; rerun explicitly")
         stage = f"dv/rtl/{scope}/{request.interface}"
         evidence = EvidenceStore(run)
-        inputs = self.inputs()
+        inputs = self.inputs(data.get("sdc", {}).get("path"))
         if evidence.fingerprint(inputs) != snapshot:
-            raise ValueError("Graph inputs changed during analysis; rerun explicitly")
+            raise ValueError("Analysis inputs changed during analysis; rerun explicitly")
         folder.mkdir(parents=True, exist_ok=True)
         write_document(summary, data)
         lines = [f"FlexSoC {scope.upper()} structural screening",
@@ -114,6 +141,9 @@ class CrossingRecord:
                  f"Technical status: {data['technical_status']}",
                  "Scope: observed structural subset, not behavioral or physical signoff.",
                  "Engineering review: inspect the current recorded closure with --show."]
+        if "sdc" in data:
+            lines.append(f"SDC input: {data['sdc']['path']} ({data['sdc']['scope']})")
+            lines.append("SDC bindings and relationship decisions: summary.json")
         lines.append("Crossing assessment (structural subset): " + json.dumps(data.get("assessment_counts", {}), sort_keys=True))
         lines.append("Verification obligations (crossings): " + json.dumps(data.get("obligation_counts", {}), sort_keys=True))
         lines.append("Analysis coverage diagnostics: " + str(len(data.get("limitations", ()))))

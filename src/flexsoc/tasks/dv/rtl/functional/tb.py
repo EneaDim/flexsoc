@@ -2,19 +2,21 @@
 from __future__ import annotations
 
 import ast
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Configuration, Workspace, direct_target
 from flexsoc.executors.process import ExecutionContext
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.configuration import Configuration
 from flexsoc.tasks.core.evidence.store import EvidenceStore, evidence_state
 from flexsoc.tasks.design.rtl.graph.graph import Graph
-from flexsoc.tasks.design.rtl.graph.clock_reset import require_consistent_domains
+from flexsoc.tasks.design.rtl.graph.clock_reset import require_consistent_domains, require_clockless_graph
 from flexsoc.tasks.design.rtl.flist.flist import Filelist
+from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES, rtl_top_path
 from flexsoc.templates.engine import templates
 from flexsoc.tasks.core.evidence.sources import rtl_tb_files
+from .support_files import prepare_support, require_support
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +101,8 @@ class TBTask(InternalTask[TBResult]):
         self.top = self.values["name"]
         self.functional = self.run_root / "dv/rtl/functional"
         self.target = self.functional / "interfaces" / request.interface / "tb/cocotb"
-        self.rtl = self.run_root / "design/rtl/interfaces" / request.interface / f"{self.top}.sv"
+        self.rtl = (rtl_top_path(self.run_root, self.values, request.interface)
+                    if request.interface != "all" else None)
         self.stage = f"dv/rtl/tb/{request.interface}/cocotb"
 
     def setup(self) -> TBResult:
@@ -114,13 +117,16 @@ class TBTask(InternalTask[TBResult]):
         if any((self.target / name).exists() for name in ("tb.py", f"{top}_regmap.py")):
             raise ValueError("old TB scaffold found; preserve authored edits and prepare a new workspace")
         if all(path.is_file() for path in sources):
+            created = False
+            if "from support import" in sources[1].read_text(encoding="utf-8"):
+                created = prepare_support(self.functional)
             return TBResult(top, "setup", req.interface, self.target, sources,
-                            "PRESERVED", self.evidence(self.stage))
+                            "CREATED" if created else "PRESERVED", self.evidence(self.stage))
         period = req.period_ns
         if period is not None and not (0 < period < float("inf")):
             raise ValueError("TB setup requires a positive finite --period-ns")
         domains = values.get("clock_domains")
-        if not isinstance(domains, list) or not domains:
+        if not isinstance(domains, list) or (not domains and req.interface != "direct"):
             raise ValueError("TB setup requires Config clock_domains")
         for domain in domains:
             value = domain.get("period_ns", period)
@@ -135,13 +141,15 @@ class TBTask(InternalTask[TBResult]):
                 raise ValueError(f"cannot generate TB from this boundary: {graph.boundary_error}; author the wrapper explicitly")
             raise ValueError(f"Graph lacks symbolic boundary metadata; run fx graph --run --force --itf {req.interface}")
         require_consistent_domains(domains, graph.ports, graph.events)
+        if not domains:
+            require_clockless_graph(graph, values)
         clocks = tuple(TBClock(
             domain["name"], domain["clock"], domain.get("reset"),
             ("low" if domain["reset_polarity"] == "active_low" else "high")
             if domain.get("reset") else None,
             float(domain.get("period_ns", period))) for domain in domains)
         files = self.render(top, clocks, req.interface, graph.ports, graph.boundary, self.target)
-        created = False
+        created = prepare_support(self.functional)
         for path, body in files.items():
             if not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -160,6 +168,10 @@ class TBTask(InternalTask[TBResult]):
         for source in sources:
             if source.suffix == ".py":
                 tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+                if ((self.functional / "support").exists() or any(
+                        isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "support"
+                        for node in ast.walk(tree))):
+                    require_support(self.functional)
                 if not any(isinstance(node, ast.FunctionDef) and node.name == "build_tb"
                            for node in tree.body):
                     raise ValueError("TB scaffold must define build_tb(dut, scenario); migrate authored edits explicitly")
@@ -169,10 +181,19 @@ class TBTask(InternalTask[TBResult]):
         closure = filelist.inspect()
         if closure.status != "CLEAN":
             raise ValueError("TB validation requires a current RTL filelist; run fx flist --run")
-        dependencies = (*rtl_tb_files(self.target), self.rtl, Workspace(self.run_root).metadata / "settings.json",
+        tb_files = rtl_tb_files(self.target)
+        dependencies = (*tb_files, self.rtl, Workspace(self.run_root).metadata / "settings.json",
                         filelist.path, filelist.manifest,
                         *(p for p in (*closure.sources, *closure.includes)
                           if p.is_file() and p.is_relative_to(self.run_root)))
+        if self.request.interface == "direct":
+            graph = Graph(self.run_root, "direct", self.request.project_root).inspect()
+            if graph.status != "CLEAN" or graph.integrity != "VERIFIED":
+                raise ValueError("direct TB validation requires a current Graph; run fx graph --run --itf direct")
+            require_consistent_domains(self.values["clock_domains"], graph.ports, graph.events)
+            if not self.values["clock_domains"]:
+                require_clockless_graph(graph, self.values)
+            dependencies += (graph.index, graph.ast)
         inputs = {p.relative_to(self.run_root).as_posix(): p for p in dependencies}
         evidence = EvidenceStore(self.run_root)
         before = evidence.fingerprint(inputs)
@@ -185,7 +206,7 @@ class TBTask(InternalTask[TBResult]):
         if completed.returncode:
             raise ValueError(f"Slang TB structural validation failed: {completed.stderr or completed.stdout}")
         if (filelist.inspect().status != "CLEAN" or evidence.fingerprint(inputs) != before or
-                set(rtl_tb_files(self.target)) != {p for p in dependencies if p.is_relative_to(self.target)}):
+                rtl_tb_files(self.target) != tb_files):
             raise ValueError("TB inputs changed during validation; rerun explicitly")
         EvidenceStore(self.run_root).publish("accept", self.stage, inputs)
         return TBResult(self.top, "validate", self.request.interface, self.target,
@@ -196,7 +217,7 @@ class TBTask(InternalTask[TBResult]):
         req = self.request
         if req.action not in {"setup", "validate", "summary", "show"}:
             raise ValueError(f"unsupported TB operation: {req.action}; use fx rtest for simulation")
-        allowed = {"reg_iface", "tlul", "axi_lite", "axi"}
+        allowed = set(RTL_INTERFACES)
         if req.action in {"summary", "show"}:
             allowed.add("all")
         if req.interface not in allowed:
@@ -206,9 +227,14 @@ class TBTask(InternalTask[TBResult]):
 
     def summary(self) -> TBResult:
         """Read the acceptance state for the selected interfaces."""
-        buses = tuple(bus for bus in ("reg_iface", "tlul", "axi_lite", "axi")
-                      if (self.values.get("kind") != "soc" and bus != "axi") or
-                      (self.run_root / "design/rtl/interfaces" / bus / f"{self.top}.sv").is_file()) if self.request.interface == "all" else (self.request.interface,)
+        if self.request.interface != "all":
+            buses = (self.request.interface,)
+        elif direct_target(self.values):
+            buses = ("direct",)
+        else:
+            buses = tuple(bus for bus in RTL_INTERFACES if bus != "direct" and
+                          ((self.values.get("kind") != "soc" and bus != "axi") or
+                           (self.run_root / "design/rtl/interfaces" / bus / f"{self.top}.sv").is_file()))
         states = tuple((bus, self.evidence(f"dv/rtl/tb/{bus}/cocotb")) for bus in buses)
         state = states[0][1] if len({s for _, s in states}) == 1 else "INCOMPLETE" if states else "MISSING"
         return TBResult(self.top, self.request.action, self.request.interface, self.functional,
@@ -244,7 +270,8 @@ class TBTask(InternalTask[TBResult]):
         clock_names = {item.signal for item in clocks}
         reset_names = {item.reset for item in clocks if item.reset}
         suffixes = {"reg_iface": ("reg_req_i", "reg_rsp_o"), "tlul": ("tl_i", "tl_o"),
-                    "axi_lite": ("axi_lite_i", "axi_lite_o"), "axi": ("axi_req_i", "axi_rsp_o")}
+                    "axi_lite": ("axi_lite_i", "axi_lite_o"), "axi": ("axi_req_i", "axi_rsp_o"),
+                    "direct": ("", "")}
         request_suffix, response_suffix = suffixes[interface]
         declarations = {port["name"]: port for port in ports}
         windows = []
@@ -295,7 +322,7 @@ class TBTask(InternalTask[TBResult]):
                 for name in names:
                     remaining -= 1
                     pin_lines.append(f"        .{name.ljust(width)}({name})" + ("," if remaining else ""))
-        pins = "\n".join(pin_lines)
+        dut_connections = "\n".join(pin_lines)
         def local_declarations(selected):
             """Render native symbolic types and unpacked dimensions as local signals."""
             align = max((len(port["datatype"]) for port in selected), default=0)
@@ -311,9 +338,32 @@ class TBTask(InternalTask[TBResult]):
         input_names = tuple(p["name"] for p in signals if p["direction"] == "input")
         output_names = tuple(p["name"] for p in signals if p["direction"] == "output")
         bindings = []
+        pin_bindings = []
         claimed = set()
         for name, item in sorted(self.values.get("verification_interfaces", {}).items()):
-            clock = item["clock"]
+            clock = item.get("clock")
+            if "valid" not in item:
+                fields = item["fields"]
+                data_ports = input_names if item["direction"] == "input" else output_names
+                bound_pins = set(fields.values())
+                if (interface != "direct" or not bound_pins <= set(data_ports)
+                        or (clock is not None and clock not in clock_map)
+                        or (item["direction"] == "input" and bound_pins & claimed)):
+                    raise ValueError(f"{name}: invalid direct-pin binding")
+                formats = {}
+                for field, pin in fields.items():
+                    port = declarations[pin]
+                    match = re.fullmatch(r"(?:logic|bit|reg)( signed| unsigned)?(?:\[(-?\d+):(-?\d+)\])?",
+                                         port.get("resolved_type", ""))
+                    if port.get("dimensions") or not match:
+                        raise ValueError(f"{name}: direct groups require packed integral pins: {pin}")
+                    width = 1 if match[2] is None else abs(int(match[2]) - int(match[3])) + 1
+                    formats[field] = {"width": width, "signed": match[1] == " signed"}
+                if item["direction"] == "input":
+                    claimed.update(bound_pins)
+                pin_bindings.append({"name": repr(name), "direction": repr(item["direction"]),
+                                     "clock": repr(clock), "fields": repr(fields), "formats": repr(formats)})
+                continue
             if clock not in clock_map:
                 if declarations.get(clock, {}).get("direction") != "output" or "period_ns" not in item:
                     raise ValueError(f"{name}: clock needs a configured domain or observed output with period_ns")
@@ -332,10 +382,10 @@ class TBTask(InternalTask[TBResult]):
             claimed.update(owned)
             bindings.append({"name": repr(name), "clock": repr(clock), "valid": repr(valid),
                              "ready": repr(ready), "fields": repr(fields),
-                             "direction": repr(item["direction"])})
+                             "direction": item["direction"]})
         if any(period < 4 or period % 2 for period, _ in clock_map.values()):
             raise ValueError("TB clocks require even integer picosecond periods >= 4")
-        driver_class = {"reg_iface": "RegIfaceDriver", "tlul": "TLULDriver", "axi_lite": "AXILiteDriver", "axi": None}[interface]
+        driver_class = {"reg_iface": "RegIfaceDriver", "tlul": "TLULDriver", "axi_lite": "AXILiteDriver", "axi": None, "direct": None}[interface]
         csr_bindings = []
         for window in windows:
             clock = next(d.signal for d in clocks if d.name == window.domain)
@@ -347,14 +397,16 @@ class TBTask(InternalTask[TBResult]):
         return {
             target / f"{top}_tb.sv": templates.render(f"{root}/tb.sv.j2", top=top,
                 clock_decls=clocks_decl, input_decls=signal_decls["input"],
-                output_decls=signal_decls["output"], other_decls=signal_decls["inout"], dut_pins=pins,
+                output_decls=signal_decls["output"], other_decls=signal_decls["inout"], dut_pins=dut_connections,
                 interface=interface, windows=windows, default_package=f"{top}_reg_pkg",
                 parameters=parameter_text, parameter_names=parameter_names, imports=imports),
             target / f"{top}_tb.py": templates.render(f"{root}/tb.py.j2",
                 clocks=[(repr(signal), period, repr(driven)) for signal, (period, driven) in clock_map.items()],
                 resets=[(repr(name), repr(clock), repr(signal), repr(low))
                         for name, (clock, signal, low) in reset_map.items()],
-                csr_bindings=csr_bindings, driver_class=driver_class, bindings=bindings,
+                csr_bindings=csr_bindings, driver_class=driver_class, pin_bindings=pin_bindings,
+                input_bindings=[binding for binding in bindings if binding["direction"] == "input"],
+                output_bindings=[binding for binding in bindings if binding["direction"] == "output"],
                 inputs=repr(input_names), outputs=repr(output_names)),
             target / "Makefile": templates.render(f"{root}/Makefile.j2", top=top),
         }

@@ -47,7 +47,7 @@ def test_report_unrun_is_not_pass_and_readers_do_not_write(tmp_path, capsys, mon
     report = functional / "reports/axi_lite/scenario-smoke.html"
     text = report.read_text()
     assert "No recorded execution" in text and "NOT_RUN" in text
-    assert "--orange:#ff9b3d" in text and "--blue:#64c9ff" in text
+    assert "--orange: #ff9b3d" in text and "--blue: #64c9ff" in text
     assert 'class="PASS"' not in text
     assert not (functional / "interfaces/axi_lite/results").exists()
     assert "JUnit test cases" not in capsys.readouterr().out

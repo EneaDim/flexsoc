@@ -218,3 +218,21 @@ def test_discovery_preserves_damaged_records_and_explicit_missing(tmp_path, remo
             assert observed.reason
     assert {p: (p.read_bytes(), p.stat().st_mtime_ns)
             for p in tmp_path.rglob("*") if p.is_file()} == before
+
+
+def test_repeated_inspection_detects_same_size_timestamp_edit(tmp_path):
+    """Performance work must not replace content verification with metadata caching."""
+    import os
+
+    source = tmp_path / "input.txt"
+    source.write_bytes(b"first")
+    store = EvidenceStore(tmp_path)
+    store.publish("accept", "probe", {source.name: source})
+    assert store.inspect_one("probe").freshness == "CLEAN"
+    stat = source.stat()
+    source.write_bytes(b"other")
+    os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    assert source.stat().st_size == stat.st_size
+    assert source.stat().st_mtime_ns == stat.st_mtime_ns
+    changed = store.inspect_one("probe")
+    assert changed.freshness == "STALE" and source.name in changed.changes

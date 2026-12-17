@@ -324,6 +324,12 @@ entry is `<name>_core.sv` / `<name>_core`. Select a different file and module
 independently with Config (`--core-file`, `--core-module`). The public top
 still uses Config `name`. Add all authored supporting files before acceptance.
 For a CSR-free core the selected variant exposes functional ports directly.
+For independent module development, set `rtl_core.module` equal to Config
+`name`, declare `csr_banks: {}` and explicit `clock_domains` (empty only for
+a clockless module), and select `--itf direct` on downstream stages. The
+original authored file is the elaboration entry: do not run `rtl --top`.
+The direct scope does not extend the qualification bus set. See the
+[bottom-up module tutorial](../tutorials/06_bottom_up_module.md).
 For a banked core, the Config `csr_banks` binding selects its block, domain,
 core `reg2hw`/`hw2reg` ports and bus prefix. Shared resets and active-high reset
 conversion at the register boundary are supported; no CDC logic is inserted.

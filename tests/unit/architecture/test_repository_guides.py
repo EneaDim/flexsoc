@@ -1,4 +1,5 @@
 """Keep the domain guides and agent skill inventory navigable and scalable."""
+from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support
 import re
 import subprocess
 
@@ -67,6 +68,7 @@ def test_numbered_primary_tutorials():
         "03_multi_clock_dsp.md",
         "04_processorless_soc.md",
         "05_processor_soc.md",
+        "06_bottom_up_module.md",
     ]
     assert sorted(p.name for p in root.glob("[0-9][0-9]_*.md")) == expected
     text = (root / "readme.md").read_text()
@@ -129,7 +131,7 @@ def test_fundamental_documented_contracts(capsys):
         "reference/02_specification.md": ("spec",),
         "reference/03_model_and_model_tests.md": ("model", "mtest"),
         "reference/04_rtl_design.md": ("csr", "fsm", "rtl", "flist", "graph", "sdc"),
-        "reference/05_structural_verification.md": ("lint", "cdc", "rdc"),
+        "reference/05_structural_verification.md": ("lint", "cdc", "rdc", "dft"),
         "reference/06_functional_verification.md": ("tb", "rtest", "coverage"),
         "reference/07_formal_verification.md": ("formal",),
         "reference/08_technology_and_synthesis.md": ("pdk", "syn", "ppa"),
@@ -161,7 +163,7 @@ def test_fundamental_documented_contracts(capsys):
 def test_documented_config_schema(tmp_path):
     """Validate the authored JSON examples using the real Config schema."""
     import json
-    from flexsoc.tasks.config.configuration import Configuration
+    from flexsoc.tasks.config.config import Configuration
 
     text = (REPOSITORY / "docs/03_workspace.md").read_text()
     for block in re.findall(r"```json\n(.*?)\n```", text, re.DOTALL):
@@ -253,16 +255,17 @@ def test_documented_fsm_workflow(tmp_path, monkeypatch):
 
 
 def test_documented_crossing_catalog_and_intent():
-    """Keep every documented rule tied to its owning implementation and parse the example."""
-    from flexsoc.tasks.dv.rtl.cdc.checks import RULES as cdc_rules, parse_static_intent
+    """Keep documented rules tied to their implementation and retired IDs out of the catalog."""
+    from flexsoc.tasks.dv.rtl.cdc.checks import RULES as cdc_rules
     from flexsoc.tasks.dv.rtl.rdc.checks import RULES as rdc_rules
 
     text = (REPOSITORY / "docs/reference/05_structural_verification.md").read_text()
     for key, rule in {**cdc_rules, **rdc_rules}.items():
         assert f"| {key} | {rule['name']} | {rule['purpose']} |" in text
     assert set(re.findall(r"(?m)^\| ((?:CDC|RDC)-[0-9]+) \|", text)) == set(cdc_rules) | set(rdc_rules)
-    intent, = re.findall(r"```tcl\n(.*?)\n```", text, re.DOTALL)
-    assert parse_static_intent(intent, "demo") == {"sample_i": ("clk_i",)}
+    assert "CDC-017" not in cdc_rules
+    assert "Accellera is an engineering reference only" in text
+    assert "accellera_cdc::" not in text
 
 
 
@@ -282,6 +285,7 @@ def test_documented_functional_scenario(tmp_path):
     root.mkdir(parents=True)
     (root / "__init__.py").touch()
     (root / "adder.py").write_text(example)
+    prepare_support(root.parent)
     scenario = load_scenario(root, "adder", seed=7)
     scenario.validate(clocks={"clk_i"}, interfaces=bindings["verification_interfaces"])
     assert scenario.seed == 7
@@ -328,6 +332,7 @@ def test_ethernet_tutorial_scenario_inventory(tmp_path):
     from tests.support.rtl import author_ethernet_replay
 
     folder = author_ethernet_replay(tmp_path / "ethernet")
+    prepare_support(folder.parent)
     for name in names:
         assert f"`{name}`" in text, name
         scenario = load_scenario(folder, name, seed=1)

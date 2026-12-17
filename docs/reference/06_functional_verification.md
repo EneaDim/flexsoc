@@ -145,8 +145,12 @@ The SV wrapper exposes the physical DUT ports to Cocotb, retaining symbolic
 widths, signedness and unpacked dimensions from Slang boundary metadata.
 Unsupported declarations are rejected rather than silently omitted. The Python entry
 point assembles `Testbench`, including clocks, reset controls, bus drivers,
-stream drivers, sinks and monitors, then invokes `ScenarioRunner`. The shared
-runtime is imported, not copied into every IP. For an AXI-Lite bus the installed
+stream drivers, sinks and monitors, then invokes `ScenarioRunner`. The canonical static Python templates live under
+`src/flexsoc/templates/dv/rtl/functional/support/`. Setup renders them once to
+`dv/rtl/functional/support/`,
+shared by all interfaces. Generated entry points import `support`, not the
+framework. Existing authored import paths remain usable for legacy pairs of
+TB and scenario files; migrate both together without overwriting user edits. For an AXI-Lite bus the installed
 `cocotbext-axi` master performs real bus accesses; reg_iface and TL-UL use the
 corresponding native runtime drivers. SoC AXI uses the configured system
 boundary. A custom testbench must retain the runtime contract and actual DUT
@@ -253,9 +257,80 @@ time. Use measured resource limits rather than increasing both indiscriminately.
 ### Scenario API
 
 The public authored imports are available from
-`flexsoc.tasks.dv.rtl.functional.tests`. The owning contracts are defined in
-`scenario.py`, execution in `tests.py` and `simulator.py`, and the shared
-Cocotb implementation in `runtime.py` within the functional task package.
+`support` for new authored code in a generated workspace. Existing imports from
+`flexsoc.tasks.dv.rtl.functional.tests` remain available during migration.
+The standalone package owns scenario data, native drivers, monitors, scoreboard
+and simulation runtime; framework execution and Evidence remain in
+`tests.py` and `simulator.py`. Local support is included in the existing TB and
+scenario Evidence inventories. Setup preserves it; incomplete support requires
+explicit restoration or migration. To run without FlexSoC, invoke the generated
+Makefile with `FLEXSOC_FILELIST` pointing to an appropriate native RTL filelist,
+`TEST_NAME` selecting the authored case, and the required simulator/Cocotb/BFM
+dependencies installed. CSR maps, Model sources and data remain workspace inputs.
+
+#### Direct-pin groups
+
+In an authored `direct` workspace, a `verification_interfaces` entry with
+`direction` and `fields` but no `valid` or `ready` binds sampled packed
+integral pins. Use `await tb.drive_pins(name, record)` for each planned input
+and `await tb.sample_pins(name, settle_ps=1000)` for a clockless observation.
+For clocked groups declare `clock` and omit `settle_ps`; sampling is on the
+active rising edge. Model vector formats must match the Graph width and
+signedness. The same scoreboard compares exact or numerical expectations;
+`applied/` records actual driven pins, not handshake acceptances. The supported
+clockless subset requires a current, acyclic, continuous-assignment Graph.
+Author parameter defaults in the module and elaborate them again rather than
+running a different direct specialization against that Graph. See the
+[complete bottom-up example](../tutorials/06_bottom_up_module.md).
+
+#### Execute a generated testbench independently
+
+Prepare and accept the RTL filelist, Graph, TB and authored scenario explicitly
+in the FlexSoC environment. For a direct simulator invocation, provide a native
+filelist with the actual resolved source and include paths (not unresolved
+workspace-relative aliases). The existing `Filelist.native_filelist()` context
+can provide that list while preparing the external execution. If moving the
+workspace, copy the required RTL libraries and resolve their new paths before
+compiling. The native filelist is a compilation input, not a second design
+representation.
+
+From the generated `interfaces/<itf>/tb/cocotb` directory, with `NATIVE_FILELIST`
+set to the resolved filelist, `SCENARIO` set to the authored test name and
+`RESULTS` set to a new absolute output directory:
+
+```bash
+mkdir -p "$RESULTS"
+make SIM=verilator TEST_NAME="$SCENARIO" SEED=1 WAVES=0 \
+    FLEXSOC_FILELIST="$NATIVE_FILELIST" \
+    SIM_BUILD="$RESULTS/build" \
+    FLEXSOC_ARTIFACTS="$RESULTS" \
+    COCOTB_RESULTS_FILE="$RESULTS/results.xml"
+```
+
+Install only the selected simulator and the required Cocotb/BFM dependencies
+in the simulation environment. The local support and scenario package must
+travel together; no FlexSoC Python backend is needed by these sources.
+Supply `PARAMETERS` explicitly for a non-default RTL specialization. The native
+JUnit result, `config.json`, `control.jsonl` and transfer files document that
+simulation. A direct Make invocation does not create FlexSoC execution Evidence,
+`run.json` or a qualification decision. Use the existing `rtest --run` operation
+when those framework results are required.
+
+The local `support/export.py` owns both the portable Model vector format and
+RTL run export; it does not verify Evidence. `read_vectors` reads schema-checked
+local JSON. The backend independently verifies the selected Model seal before
+accepting or running RTL and GLS, and records the full provenance closure. `support/scenario.py` defines the
+small authored data contract and discovers/loads the selected test. The actual
+functional sequence stays in the authored scenario, not in the support package.
+Completed CSR accesses in `control.jsonl` include the bus domain, clock and
+request time in ps as well as the completion timestamp. Writes also retain the
+requested value before any masked read-modify-write. Neither timestamp proves
+when the configuration becomes effective in the datapath; the authored test
+must check the specified boundary.
+
+For workspaces generated with separate `artifacts.py` and `vectors.py` modules,
+back up and explicitly migrate the local support to the current templates before
+validation. Setup must not overwrite those older authored copies.
 
 | `Scenario` field | Type / default | Contract |
 | --- | --- | --- |
@@ -287,6 +362,36 @@ nonempty ordered frame, optionally requiring an idle interval before the frame
 or uninterrupted accepted transfers within it. These are cycle-level checks,
 not tolerance around numerical data.
 
+Exact comparison remains the default. For a non-bit-exact reference, specify
+an output field's fixed-point representation and acceptance bound explicitly:
+
+```python
+StreamExpectation(({"data": -0.9375, "last": 1},), numeric={
+    "data": {"width": 8, "signed": True, "fractional_bits": 4,
+             "atol": 0.0625, "rtol": 0.0},
+})
+```
+
+The scoreboard decodes the observed bits as signed or unsigned fixed point
+and checks `abs(actual - reference) <= atol + rtol * abs(reference)` in
+reference units. Other fields, transfer order, missing/extra outputs and
+frame checks stay exact. The same `numeric` argument is accepted by dynamic
+`ctx.expect`. Each registered frame retains its original policy and reference.
+The exporter preserves raw actual codes and writes numerical expectations to
+`expected/<stream>.numeric.jsonl` with zero-based transaction ordinals and
+comparison policy. For mixed exact/numerical streams, the report does not
+align the compact exact-only expected file against all actual transfers.
+Acceptance tolerances must come from the IP requirements.
+
+The generated Python TB has distinct sections for scoreboard construction,
+clock/reset, CSR masters, input driving and passive output monitoring. Sections
+for absent capabilities are omitted. The generated scenario names the declared
+stream interfaces and payload fields; its configuration, stimulus, independent
+expectations, control changes and functional checks are deliberately visible in
+one file. Missing stimulus or oracle data is rejected instead of inventing a
+functional test from port names. The commented sequence is an authoring guide,
+not a passing scenario.
+
 ### Complete authored scenario example
 
 Consider a small hypothetical streaming adder with an input stream `operands`
@@ -317,7 +422,7 @@ hardware connectivity. `period_ns` may be required for an observed DUT clock.
 
 
 ```python
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 
 
 def build(seed=1):
@@ -361,6 +466,20 @@ assume that stimulus was accepted. The runner starts clocks, reset, monitors
 and the authored sequence. Existing authored `add_driver`, `add_sink` and
 `add_monitor` compositions remain supported; `fx tb --setup` preserves them.
 
+### Protocol BFM boundaries
+
+RegIface, TL-UL and AXI-Lite CSR drivers perform aligned full-word accesses.
+They validate address range, data width and byte lanes against the flattened
+wrapper handles before issuing a request; they do not silently truncate or
+split a CSR transaction. AXI-Lite uses the native pinned `cocotbext-axi`
+master. For system workloads requiring AXI bursts, byte accesses, multiple
+IDs or memory responders, instantiate the native library directly in the
+authored scenario (see the AXI Memory fixture). Keep clock/reset binding,
+channel ownership, timeout, response checks and worker cleanup explicit.
+Do not add a generic wrapper or duplicate the library's channel workers.
+Other physical protocols require authored bindings and independent tests;
+no unsupported BFM is generated from a port name.
+
 ### Runtime sequence and timing
 
 ```mermaid
@@ -389,9 +508,14 @@ Workers supervise monitor errors concurrently with the authored sequence. At
 completion the runtime waits for expected boundaries, observes a bounded
 final drain window and rejects pending or unexpected transfers. A scenario
 must apply functional stimulus and execute functional checks beyond CONFIG.
-Reset suppresses transfer checking during its active interval. The public
-`tb.reset` requires quiescence, with no pending checks or active transfer;
-arbitrary reset-in-flight semantics are not implemented. An observed transfer is compared in FIFO order. Out-of-order or
+Startup reset suppresses transfer checking. Runtime reset suppresses only
+monitors of the selected reset domains, including all clocks sharing a reset
+pin. Other domains remain observed. The public `tb.reset` requires a globally
+quiescent managed testbench: no pending comparisons, unaccepted input, active
+CSR/source/sink operation or signal drive. New managed operations are rejected
+during reset. External authored BFMs must also be quiescent; arbitrary
+reset-in-flight semantics are not implemented. The control trace records
+reset assertion and completion separately. An observed transfer is compared in FIFO order. Out-of-order or
 tagged protocols require an appropriate authored checking policy.
 
 <a name="testcontext-reference"></a>
@@ -456,7 +580,7 @@ Otherwise a source waiting for acceptance can deadlock against the stalled sink.
 The following sequence is a reusable fragment within such a scenario:
 
 ```python
-from flexsoc.tasks.dv.rtl.functional.tests import Testbench
+from support import Testbench
 
 
 async def release_b(tb: Testbench) -> None:
@@ -495,7 +619,7 @@ For the Single equalizer fixture, the following is part of an authored
 factory (not a standalone executable):
 
 ```python
-from flexsoc.tasks.dv.rtl.functional.tests import Register
+from support import Register
 import demo_regmap
 
 CSR = demo_regmap.PRIMARY
@@ -539,10 +663,12 @@ legal for the register's access semantics; it may require a read-modify-write.
 ## 📘 Portable vector replay
 
 The [Model chapter](03_model_and_model_tests.md) owns the vector file format
-and verification policy. An explicitly vector-bound scenario loads the current
-verified Model case and sets `model_vector`. Its name, seed, scalar model
+and verification policy. An explicitly vector-bound scenario reads portable data with the local
+`read_vectors` function and sets `model_vector`. FlexSoC independently verifies
+the complete Model seal when accepting the scenario or preparing RTL/GLS. A
+direct standalone simulation checks data and transactions, not framework Evidence. Its name, seed, scalar model
 configuration, planned inputs and flattened expected output frames must agree
-exactly with that artifact. `wire_records` converts signed Model codes into
+exactly with that artifact, including numerical comparison policies. `wire_records` converts signed Model codes into
 width-correct unsigned HDL payloads.
 
 Array-valued configuration remains an
@@ -552,10 +678,10 @@ inside a factory that already defines `run_dir`, `seed`, the authored sequence
 and the CSR configuration:
 
 ```python
-from flexsoc.tasks.dv.vectors import load_verified_vectors, wire_records
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation
+from support.export import read_vectors, wire_records
+from support import Scenario, StreamExpectation
 
-vector = load_verified_vectors(run_dir, "impulse_response", seed)
+vector = read_vectors(run_dir, "impulse_response", seed)
 data = vector.data
 scenario = Scenario(
     "impulse_response", sequence, seed=seed, model_vector=vector,
@@ -563,7 +689,7 @@ scenario = Scenario(
     model_config={key: value for key, value in data["configuration"].items()
                   if not isinstance(value, list)},
     inputs={name: wire_records(stream) for name, stream in data["inputs"].items()},
-    expected={name: (StreamExpectation(wire_records(stream)),)
+    expected={name: (StreamExpectation.from_vector(stream),)
               for name, stream in data["expected"].items()},
 )
 ```
@@ -575,7 +701,8 @@ encode the Model's configuration using the actual IP register map. See the
 Single `impulse_response`, Multi `interpolation` and Ethernet
 `gmii_pad_1000` are authored vector replay examples at seed 1. Ethernet
 exports checked packet and wire records; the RTL scenario maps the logical
-link configuration to hardware parameters and ordered CSR accesses. Run the required Model Tests before `rtest --validate`,
+link configuration to hardware parameters and ordered CSR accesses. Run `rtest --setup` to generate local support and run the required Model Tests
+before `rtest --validate`,
 which builds all scenario factories. Other designs need not consume Model
 vectors. A missing, altered or stale artifact cannot be silently replaced by
 a freshly calculated expected result.

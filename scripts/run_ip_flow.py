@@ -115,9 +115,12 @@ def seed_fixture(run: Path, profile: str, *sections: str, name: str | None = Non
         if path not in replaced:
             if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
                 raise ValueError(f"scaffold changed before fixture edit: {path}")
-            # Keep FORMAL setup defaults unless the fixture authors a replacement.
-            if path != run / "dv/rtl/formal/formal.json":
-                path.unlink()
+            # Keep shared testbench support and FORMAL setup defaults. These
+            # are required alongside authored fixture sources, not placeholders.
+            if (path.is_relative_to(run / "dv/rtl/functional/support")
+                    or path == run / "dv/rtl/formal/formal.json"):
+                continue
+            path.unlink()
 
 
 class IPFlowRunner:

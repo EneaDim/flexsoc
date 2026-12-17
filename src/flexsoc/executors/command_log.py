@@ -12,7 +12,7 @@ import uuid
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 
 _ACTIVE_LOG: contextvars.ContextVar[Path | None] = contextvars.ContextVar("fx_command_log", default=None)
 

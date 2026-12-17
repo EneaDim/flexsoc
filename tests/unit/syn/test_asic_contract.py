@@ -19,16 +19,55 @@ def test_abc_profiles(profile):
 
 
 def test_reset_preservation(tmp_path):
-    """Preserve real Yosys JSON async FF structure without editing RTL."""
-    source, output = tmp_path / "pre.json", tmp_path / "preserved.json"
+    """Select reset FF identities without rewriting the native design."""
     design = {"modules": {"demo": {"cells": {"reset_ff": {"type": "$adff", "attributes": {}},
                                                    "data_ff": {"type": "$dff", "attributes": {}}}}}}
-    source.write_text(json.dumps(design))
-    assert SynthesisAlgorithms.apply_async_sequential_preservation(source, output, "demo") == ("reset_ff",)
-    assert json.loads(source.read_text()) == design
-    cells = json.loads(output.read_text())["modules"]["demo"]["cells"]
-    assert cells["reset_ff"]["attributes"]["keep"] == "00000000000000000000000000000001"
-    assert cells["data_ff"]["attributes"] == {}
+    original = json.dumps(design)
+    cells = SynthesisAlgorithms.async_sequential_cells(design, "demo")
+    assert cells == ("reset_ff",) and json.dumps(design) == original
+    expected = SynthesisAlgorithms.preservation_selection("demo", cells)
+    assert expected == "demo/reset_ff\n"
+    observed = tmp_path / "selection.txt"
+    observed.write_text(expected)
+    SynthesisAlgorithms.verify_preservation_selection(expected, observed)
+    observed.write_text("demo/data_ff\n")
+    with pytest.raises(ValueError, match="differs"):
+        SynthesisAlgorithms.verify_preservation_selection(expected, observed)
+    with pytest.raises(ValueError, match="identity"):
+        SynthesisAlgorithms.preservation_selection("demo", ("x\nselect *",))
+
+
+def test_native_reset_selection_roundtrip(tmp_path):
+    """Native Yosys owns selection, attribute mutation and the resulting JSON."""
+    import shutil
+    import subprocess
+    yosys = shutil.which("yosys")
+    if yosys is None:
+        pytest.skip("Yosys unavailable")
+    rtl = tmp_path / "demo.v"
+    rtl.write_text("module demo(input clk, rst, d, output reg q, r); "
+                   "always @(posedge clk or negedge rst) if(!rst) q<=0; else q<=d; "
+                   "always @(posedge clk) r<=d; endmodule\n")
+    gold, result = tmp_path / "gold.json", tmp_path / "result.json"
+    subprocess.run([yosys, "-Q", "-p", f"read_verilog {rtl}; proc; write_json {gold}"], check=True,
+                   capture_output=True, text=True)
+    original = gold.read_bytes()
+    design = json.loads(original)
+    cells = SynthesisAlgorithms.async_sequential_cells(design, "demo")
+    assert len(cells) == 1
+    expected = SynthesisAlgorithms.preservation_selection("demo", cells)
+    selection, observed = tmp_path / "select.txt", tmp_path / "selected.txt"
+    selection.write_text(expected)
+    subprocess.run([yosys, "-Q", "-p", f"read_json {gold}; select -read {selection}; "
+                    "select % t:$adff t:$adffe t:$aldff t:$aldffe %u %u %u %i; "
+                    f"select -assert-count 1 %; select -write {observed}; "
+                    f"setattr -set keep 1; select -clear; write_json {result}"],
+                   check=True, capture_output=True, text=True)
+    SynthesisAlgorithms.verify_preservation_selection(expected, observed)
+    assert gold.read_bytes() == original
+    expected_design = design["modules"]
+    expected_design["demo"]["cells"][cells[0]]["attributes"]["keep"] = "0" * 31 + "1"
+    assert json.loads(result.read_text())["modules"] == expected_design
 
 
 def test_external_freshness(tmp_path):
@@ -128,3 +167,23 @@ def test_syn_strategy_settings(tmp_path):
     task.settings.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="strategy must be logical or electrical"):
         task.configuration()
+
+
+def test_qor_repeated_diamond_and_recursive_hierarchy(tmp_path):
+    """Share leaf totals by module, while rejecting reachable hierarchy cycles."""
+    from flexsoc.tasks.syn.qor import mapped_qor
+    liberty = tmp_path / "cells.lib"
+    liberty.write_text('library (test) { cell (BUF) { area : 1.5; } }')
+    modules = {"leaf": {"cells": {"b": {"type": "BUF"}}}}
+    children = ("leaf",)
+    for i in range(10):
+        names = (f"left{i}", f"right{i}")
+        for name in names:
+            modules[name] = {"cells": {f"u{j}": {"type": child} for j, child in enumerate(children)}}
+        children = names
+    modules["top"] = {"cells": {f"u{j}": {"type": child} for j, child in enumerate(children)}}
+    result = mapped_qor({"modules": modules}, "top", liberty)
+    assert result["cell_count"] == 1024 and result["cell_area"] == 1536
+    modules["leaf"]["cells"]["recursive"] = {"type": "top"}
+    with pytest.raises(ValueError, match="recursive mapped hierarchy"):
+        mapped_qor({"modules": modules}, "top", liberty)

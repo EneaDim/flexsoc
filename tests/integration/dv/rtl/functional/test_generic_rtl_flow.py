@@ -95,7 +95,7 @@ def test_generic_bank_and_clock_binding(tmp_path, monkeypatch, capsys, interface
                  ("tb", "--validate", "--itf", interface), ("rtest", "--setup")):
         execute(*args)
     scenario = run / "dv/rtl/functional/scenarios/functional.py"
-    scenario.write_text('from flexsoc.tasks.dv.rtl.functional.tests import Register, Scenario, StreamExpectation\n'
+    scenario.write_text('from support import Register, Scenario, StreamExpectation\n'
                         'async def sequence(tb):\n'
                         f'    banks = {tuple(banks)!r}\n'
                         '    for index, bank in enumerate(banks):\n'
@@ -121,11 +121,22 @@ def test_generic_bank_and_clock_binding(tmp_path, monkeypatch, capsys, interface
     assert record["inputs_applied"] >= 2 and record["checks_failed"] == 0
     assert (result / "results.xml").is_file()
     assert (result / "actual/result.vec").is_file() or (result / "actual/result.jsonl").is_file()
+    events = [json.loads(line) for line in (result / "control.jsonl").read_text().splitlines()]
+    accesses = [event for event in events if event["op"] in {"csr_read", "csr_write"}]
+    assert all(event["requested_at_ps"] <= event["time_ps"] for event in accesses)
+    writes = [event for event in accesses if event["op"] == "csr_write"]
+    assert len(writes) == 2 * len(banks)
+    for index, (bank, binding) in enumerate(banks.items()):
+        clock = "fast_i" if binding["domain"] == "compute" else "slow_i"
+        changes = [event for event in writes if event["domain"] == bank]
+        assert [(event["phase"], event["requested_value"], event["value"], event["clock"])
+                for event in changes] == [("CONFIG", index + 3, index + 3, clock),
+                                          ("FUNCTIONAL", index + 10, index + 10, clock)]
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("depth", (1, 5))
-def test_two_streams_ignore_pipeline_depth(tmp_path, depth, capsys, monkeypatch):
+@pytest.mark.parametrize("depth,numeric", ((1, False), (5, False), (1, True)))
+def test_two_streams_ignore_pipeline_depth(tmp_path, depth, numeric, capsys, monkeypatch):
     """Run identical authored data on two independent clocks and real RTL depths."""
     tools = ("slang", "make", "verilator", "cocotb-config")
     missing = [name for name in tools if not shutil.which(name)]
@@ -218,7 +229,7 @@ endmodule
         execute(*args)
     # The following scenario is identical for both elaborated pipeline depths.
     source = run / "dv/rtl/functional/scenarios/functional.py"
-    source.write_text('''from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation
+    source.write_text('''from support import Scenario, StreamExpectation
 
 INPUTS = {
     "input_a": ({"data": 1}, {"data": 2}, {"data": 3}),
@@ -244,9 +255,14 @@ def build(seed=1):
         "output_a": (StreamExpectation(tuple({"data": item["data"] + 1} for item in INPUTS["input_a"])),),
         "output_b": (StreamExpectation(tuple({"data": item["data"] + 2} for item in INPUTS["input_b"])),),
     }
+    if NUMERIC_REFERENCE:
+        expected["output_b"] = (StreamExpectation(
+            tuple({"data": (item["data"] + 2.125) / 16} for item in INPUTS["input_b"]),
+            numeric={"data": {"width": 8, "signed": False, "fractional_bits": 4,
+                              "atol": 0.0625, "rtol": 0.0}}),)
     return Scenario("functional", sequence, seed=seed, model_config={"offset_a": 1, "offset_b": 2},
                     inputs=INPUTS, expected=expected)
-''')
+'''.replace("NUMERIC_REFERENCE", repr(numeric)))
     execute("rtest", "--validate")
     execute("rtest", "--run", "--itf", "reg_iface", "--test", "functional")
     result = run / "dv/rtl/functional/interfaces/reg_iface/results/functional"
@@ -257,7 +273,14 @@ def build(seed=1):
     for name in ("input_a", "input_b"):
         assert (result / "accepted" / f"{name}.vec").read_bytes() == (result / "inputs" / f"{name}.vec").read_bytes()
     for name in ("output_a", "output_b"):
-        assert (result / "actual" / f"{name}.vec").read_bytes() == (result / "expected" / f"{name}.vec").read_bytes()
+        actual = result / "actual" / f"{name}.vec"
+        if numeric and name == "output_b":
+            assert actual.read_text().splitlines() == ["0c", "16", "20"]
+            rows = [json.loads(line) for line in (result / "expected/output_b.numeric.jsonl").read_text().splitlines()]
+            assert [row["ordinal"] for row in rows] == [0, 1, 2]
+            assert [row["reference"]["data"] for row in rows] == [12.125/16, 22.125/16, 32.125/16]
+        else:
+            assert actual.read_bytes() == (result / "expected" / f"{name}.vec").read_bytes()
     # Prove the first observation follows the real physical pipeline latency;
     # this assertion belongs to the test of the framework, not the authored oracle.
     events = [json.loads(line) for line in (result / "control.jsonl").read_text().splitlines()]

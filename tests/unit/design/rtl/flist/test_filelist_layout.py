@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from flexsoc.tasks.design.rtl.flist.paths import read_source_seed
+from flexsoc.tasks.design.rtl.flist.flist import read_source_seed
 from flexsoc.tasks.design.rtl.flist.flist import Filelist
 from tests.support.cli import CLIClient
 

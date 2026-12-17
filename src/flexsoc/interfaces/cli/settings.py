@@ -7,7 +7,7 @@ from pathlib import Path
 import click
 from click.core import ParameterSource
 
-from flexsoc.tasks.config.context import Workspace, RuntimeSettings
+from flexsoc.tasks.config.config import Workspace, RuntimeSettings
 
 # Shared options have identical semantics wherever accepted. All other value
 # options are stage-local. Actions, destructive flags and authored metadata

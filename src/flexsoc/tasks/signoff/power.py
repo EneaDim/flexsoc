@@ -1,5 +1,6 @@
 """Shared native power report parsers, used by both power analyses and Fusion."""
 import math
+from collections.abc import Iterable
 import re
 from pathlib import Path
 
@@ -38,10 +39,10 @@ def power_values(text: str, *, activity: bool = False) -> dict:
     return result
 
 
-def instance_power(text: str) -> dict:
+def instance_power(text: str | Iterable[str]) -> dict:
     """Parse signed internal power without clipping; reject nonfinite or invalid rows."""
     instances = {}
-    for line in text.splitlines():
+    for line in text.splitlines() if isinstance(text, str) else text:
         columns = line.split(maxsplit=4)
         if len(columns) != 5:
             continue
@@ -49,7 +50,7 @@ def instance_power(text: str) -> dict:
             powers = tuple(map(float, columns[:4]))
         except ValueError:
             continue  # Native report headers are not data rows.
-        name = columns[4]
+        name = columns[4].rstrip("\r\n")
         # Liberty internal energy can include a signed switching-energy correction.
         # Preserve its sign, including a negative instance total, for model review.
         if not all(math.isfinite(value) for value in powers) or powers[1] < 0 or powers[2] < 0:
@@ -63,6 +64,12 @@ def instance_power(text: str) -> dict:
     if not instances:
         raise ValueError("missing native instance-power rows")
     return instances
+
+
+def read_instance_power(path: Path) -> dict:
+    """Stream a native instance report without holding its complete text in RAM."""
+    with path.open(encoding="utf-8") as stream:
+        return instance_power(stream)
 
 
 def power_report(work: Path, values: dict, *, activity: bool) -> dict:

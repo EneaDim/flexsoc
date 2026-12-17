@@ -1,16 +1,16 @@
 """Replay the checked short GMII packet from the independent Model Test."""
 from pathlib import Path
 
-from flexsoc.tasks.dv.rtl.functional.tests import Register, Scenario, StreamExpectation, Testbench
-from flexsoc.tasks.dv.vectors import load_verified_vectors, wire_records
+from support import Register, Scenario, StreamExpectation, Testbench
+from support.export import read_vectors, wire_records
 from .common import link_clocks
 
 
 def build(seed: int = 1) -> Scenario:
     """Map verified functional intent to the GMII hardware configuration."""
-    # 1. Load the verified Model workload and check the hardware data format.
+    # 1. Load the portable Model workload and check the hardware data format.
     run = Path(__file__).resolve().parents[4]
-    vector = load_verified_vectors(run, "gmii_pad_1000", seed)
+    vector = read_vectors(run, "gmii_pad_1000", seed)
     data = vector.data
     config = data["configuration"]
     speed, padding, ifg = config["speed"], config["padding"], config["ifg"]

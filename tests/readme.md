@@ -15,7 +15,7 @@ Validate real behavior, not a mocked implementation. See [test architecture](../
 
 The Unit and Integration trees follow `config`, `spec`, `core`, `design` and `dv`.
 E2E follows `ip/l1`, `ip/l2`, `ip/lifecycle`, `soc/processorless`,
-`soc/processor` and `workflows`. Component tests are not claims of native success.
+`soc/processor` and `workflows`, with full ASIC workflows isolated in `ip/asic`. Component tests are not claims of native success.
 
 <a name="run-the-regression"></a>
 
@@ -27,10 +27,35 @@ From the repository root in the pinned environment:
 source .venv/bin/activate
 make doctor
 python -m pytest --collect-only -q
-python -m pytest -v -rs --require-eda tests/unit
-python -m pytest -v -rs --require-eda tests/integration
-python -m pytest -v -rs -s --require-eda tests/e2e
+make test PYTEST_ARGS="-rs --durations=20"
+# Run the full physical implementation campaign separately, only when ready.
+make e2e-asic PYTEST_ARGS="-rs --require-eda --durations=20"
 ```
+
+`make test` runs Unit, Integration and non-ASIC E2E in that order, stopping
+at the first failing suite. `make test-all` runs the same strict regression
+and then the ASIC E2E suite last. `make e2e` excludes `tests/e2e/ip/asic` by
+default; `make e2e-asic` runs those full workflows, including synthesis,
+post-synthesis verification and physical implementation. No test is removed
+from the repository. This split does not skip native tool checks in Unit or
+Integration.
+
+For targeted debugging, use `make unit`, `make integration`, `make e2e` or
+`make e2e-asic` with `TEST=path`, `K=expression` or `PYTEST_ARGS="-x"`.
+An explicit `TEST` overrides the target's default selection. Both aggregate
+targets reject `TEST` and `K` and always enable `--require-eda`.
+
+All Make regression targets use pytest's captured output by default: test
+progress, compact failure tracebacks, captured output for failed tests, a short
+result summary and the 20 slowest tests. Use `PYTEST_ARGS="-s"` for live tool
+output when debugging one test. The standard pytest cache remains enabled:
+`make e2e PYTEST_ARGS="--lf --lfnf=none --require-eda"` reruns recorded failures
+in that selection, without rerunning the whole suite if no failures are cached.
+A focused rerun does not replace full regression acceptance.
+
+Historical release portability is checked independently in Integration. The
+UART software-only republication E2E starts from a newly qualified L2 release
+covering all three interfaces, not the historical UART library entry.
 
 Without `--require-eda`, missing native prerequisites cause explicit skips.
 With it, **any skip fails the acceptance run**. Use `-k`, a directory or a

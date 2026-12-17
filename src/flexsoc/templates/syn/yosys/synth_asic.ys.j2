@@ -1,7 +1,15 @@
 # read target standard cells as library modules for mapped-cell pin directions
 read_liberty -overwrite -setattr liberty_cell -lib <<: liberty :>>
-# read process-lowered design with backend-only reset preservation attributes
-read_json <<: preserved_json :>>
+# read the unmodified native process-lowered design
+read_json <<: gold_json :>>
+# apply backend-only reset preservation in Yosys, never in Python
+<<% if selection_count %>>select -read <<: selection :>>
+select % t:$adff t:$adffe t:$aldff t:$aldffe %u %u %u %i
+select -assert-count <<: selection_count :>> %
+select -write <<: selected :>>
+setattr -set keep 1
+select -clear
+<<% endif %>>
 # basic synth
 synth -top <<: top :>> -noabc
 <<% if plot %>>show -width -format dot -prefix <<: plot :>>

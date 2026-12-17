@@ -1,4 +1,5 @@
 """Exercise the multi-master top with real package contracts and native TLGen."""
+from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support
 from tests.support.paths import REPOSITORY as TEST_REPOSITORY
 import json
 import os
@@ -104,10 +105,14 @@ def test_tlul_rejects_partial_connectivity(resolved):
         Topology.parse(document, composition, settings)
 
 
-def test_dual_host_scenario_contract():
+def test_dual_host_scenario_contract(tmp_path):
     """Load the real authored scenario without substituting a simulator result."""
     from flexsoc.tasks.dv.rtl.functional.tests import load_scenario
 
-    scenario = load_scenario(FIXTURE / "dv/rtl/functional/scenarios", "dual_host")
+    import shutil
+    folder = tmp_path / "dv/rtl/functional/scenarios"
+    shutil.copytree(FIXTURE / "dv/rtl/functional/scenarios", folder)
+    prepare_support(folder.parent)
+    scenario = load_scenario(folder, "dual_host")
     scenario.validate(clocks={"clk_i"}, interfaces={})
     assert not scenario.csr_config and not scenario.rtl_parameters

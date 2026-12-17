@@ -7,7 +7,7 @@ from pathlib import Path
 
 import click
 
-from flexsoc.tasks.config.context import Workspace
+from flexsoc.tasks.config.config import Workspace
 from flexsoc.api.core.evidence.api import EvidenceAPI
 from flexsoc.interfaces.cli.core.evidence.rendering import EvidenceRenderer
 from flexsoc.interfaces.cli.help import FlowHelpCommand

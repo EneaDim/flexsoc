@@ -94,16 +94,13 @@ def _reachable(start: str, links: Mapping[str, set[str]],
     never licenses a partial or asynchronous input path.
     """
     pending = deque([start])
-    visited: set[str] = set()
+    visited: set[str] = {start}
     clocks: set[str] = set()
     complete = True
     count = 0
     boundary_inputs: set[str] = set()
     while pending:
         symbol = pending.popleft()
-        if symbol in visited:
-            continue
-        visited.add(symbol)
         if symbol in endpoints:
             for clock, state in endpoints[symbol]:
                 count += 1
@@ -118,7 +115,10 @@ def _reachable(start: str, links: Mapping[str, set[str]],
             # An output can have both FF launch paths and independent direct
             # input-to-output paths; preserve these instead of discarding them.
             boundary_inputs.add(symbol)
-        pending.extend(links.get(symbol, ()))
+        for neighbor in links.get(symbol, ()):
+            if neighbor not in visited:
+                visited.add(neighbor)
+                pending.append(neighbor)
     return clocks, complete and count > 0, count, boundary_inputs
 
 
@@ -271,6 +271,10 @@ def inspect_io_cones(root: Mapping[str, Any], ports: Mapping[str, dict[str, obje
         for ident in writes:
             writes_at[ident].append((clock, state))
 
+    input_ids = {ident: name for name, ident in top_symbols.items()
+                 if ports[name]["direction"] == "input"}
+    sequential_writes = {ident for _, writes, _, _ in seq for ident in writes}
+
     def output_clock(start: str) -> tuple[str, bool] | None:
         """Prove a complete single-source clock path, accounting for inversion.
 
@@ -278,9 +282,6 @@ def inspect_io_cones(root: Mapping[str, Any], ports: Mapping[str, dict[str, obje
         symbol, register driver, cycle, or second source rejects the proof.
         This is deliberately independent of names and project settings.
         """
-        input_ids = {ident: name for name, ident in top_symbols.items()
-                     if ports[name]["direction"] == "input"}
-        sequential_writes = {ident for _, writes, _, _ in seq for ident in writes}
         pending = deque([(start, 0, frozenset())])
         sources: set[tuple[str, int]] = set()
         complete = True
@@ -309,8 +310,6 @@ def inspect_io_cones(root: Mapping[str, Any], ports: Mapping[str, dict[str, obje
         return source, bool(inversion)
 
     result: dict[str, dict[str, object]] = {}
-    input_ids = {ident: name for name, ident in top_symbols.items()
-                 if ports[name]["direction"] == "input"}
     # An elaborated input can be present in the top but have no active data
     # consumer in this variant. A child port connection by itself is NOT a
     # consumer: look through the hierarchy for a sequential reader or an

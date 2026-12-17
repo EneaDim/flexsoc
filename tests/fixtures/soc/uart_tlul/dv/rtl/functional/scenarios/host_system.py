@@ -1,5 +1,5 @@
 """Exercise the real serial master, generated decoder and released peripherals."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 
 CLK = "clk_i"
 BIT_CYCLES = round(100_000_000 / 115_200)

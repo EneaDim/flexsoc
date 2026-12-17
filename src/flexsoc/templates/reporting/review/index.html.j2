@@ -1,0 +1,15 @@
+<<% extends "reporting/base.html.j2" %>>
+<<% block title %>>FlexSoC Engineering Review<<% endblock %>>
+<<% block identity %>>Engineering review<<% endblock %>>
+<<% block security %>><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"><<% endblock %>>
+<<% block styles %>><<% include "reporting/review/review.css.j2" %>><<% endblock %>>
+<<% block actions %>><button id="export" type="button">Export JSON</button><<% endblock %>>
+<<% block content %>>
+<div class="layout"><aside><div class="eyebrow">Review sections</div><nav id="nav" aria-label="Review sections"></nav><p class="muted">Offline snapshot. No live qualification.</p></aside><main><div id="context" class="eyebrow"></div><h1 id="title"></h1><p id="snapshot" class="muted"></p><div id="states" class="states"></div><div id="limitations"></div><div id="sections"></div><footer>FlexSoC · Derived from recorded stage results · No network required</footer></main></div>
+<<% endblock %>>
+<<% block scripts %>>
+<script type="application/json" id="review-data"><<: payload :>></script>
+<script>
+<<% include "reporting/review/review.js.j2" %>>
+</script>
+<<% endblock %>>

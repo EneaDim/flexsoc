@@ -203,8 +203,9 @@ L1-only items with no RTL allocation and items allocated to L3–L5 are not
 invented RTL obligations. Unmapped executed RTL scenarios remain visible;
 qualification still requires the whole authored scenario inventory to pass.
 An L2 Testplan item may explicitly declare `qualification_gates`, a non-empty
-list of existing mandatory interface-scoped gate identifiers: `graph`, `sdc`,
-`lint`, `cdc`, `rdc`, `formal`, `functional`, `coverage`. Unknown or duplicate
+list of supported interface-scoped gate identifiers: `graph`, `sdc`,
+`lint`, `cdc`, `rdc`, `formal`, `functional`, `coverage`, and `dft`. DFT is
+opt-in; other gates remain mandatory. Unknown or duplicate
 identifiers and allocations outside L2 are rejected. An item without RTL tests
 and without such an allocation still blocks functional Trace. When both are
 present the RTL tests remain mandatory. Trace reports gate-allocated rows as
@@ -325,8 +326,12 @@ three (three independent Trace L2 reports); a single-interface release does not 
 No automatic approvals, proof executions or waiver decisions occur during
 qualification. Missing allocations block L2. Explicit `qualification_gates`
 from sealed L2 Trace are resolved after the existing gates have been evaluated;
-all those gates remain mandatory for every selected interface regardless of
-allocation.
+all gates except DFT remain mandatory for every selected interface regardless
+of allocation. When an L2 item explicitly allocates `dft`, the existing DFT
+result must be current, sealed and review-closed for that interface, with an
+explicit shift-mode SDC bound to an observed primary clock partition. This
+only qualifies the pre-scan RTL screening scope; it is not evidence of scan
+insertion, capture-mode correctness, ATPG or fault coverage.
 
 Per-Testplan outcomes preserve `PASS_REVIEWED` and cannot turn
 an open or failed gate into PASS. The allocation contract is covered by the

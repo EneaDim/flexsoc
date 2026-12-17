@@ -88,7 +88,7 @@ def test_axi_memory_soc(tmp_path, width, buffered):
     for scope in ("cdc", "rdc"):
         result = execute(scope, "--run", "--itf", "axi", "--json", screening=True)
         execute(scope, "--validate", "--itf", "axi")
-        assert result["interface"] == "axi" and len(result["checks"]) == 18
+        assert result["interface"] == "axi" and len(result["checks"]) == (17 if scope == "cdc" else 18)
     execute("tb", "--setup", "--itf", "axi")
     execute("tb", "--validate", "--itf", "axi")
     relative = "dv/rtl/functional/scenarios"

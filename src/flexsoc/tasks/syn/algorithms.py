@@ -1,7 +1,6 @@
 """Technology mapping algorithms recovered from the authored synthesis reference."""
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,8 +28,6 @@ _YOSYS_SEQ_PORTS: dict[str, dict[str, str | None]] = {
     "$sdffce": {"clock": "CLK", "data": "D", "async": None, "sync": "SRST", "async_value": None, "async_value_param": None, "async_polarity": None},
 }
 
-
-_YOSYS_KEEP_ONE = "00000000000000000000000000000001"
 
 
 @dataclass(frozen=True, slots=True)
@@ -302,45 +299,32 @@ class SynthesisAlgorithms:
 
 
     @staticmethod
-    def apply_reset_distribution_preservation(source: Path, destination: Path, top: str) -> tuple[str, ...]:
-        """Add Yosys ``keep`` only to structurally recognized reset-release cells."""
-
-        design = json.loads(source.read_text(encoding="utf-8"))
-        preserved = SynthesisAlgorithms.reset_distribution_cells(design, top)
-        cells = design["modules"][top].get("cells", {})
-        for name in preserved:
-            attrs = cells[name].setdefault("attributes", {})
-            attrs["keep"] = _YOSYS_KEEP_ONE
-        destination.write_text(json.dumps(design, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        return preserved
-
-
-    @staticmethod
-    def apply_async_sequential_preservation(source: Path, destination: Path, top: str) -> tuple[str, ...]:
-        """Fallback: preserve all asynchronously controlled sequential cells.
-
-        This deliberately broad backend-only policy is used only when structural
-        reset-distribution recognition returns no cells.  It is conservative for
-        optimization, but keeps functional RTL free of synthesis attributes and
-        provides a deterministic way to validate reset fanout partitioning.
-        """
-
-        design = json.loads(source.read_text(encoding="utf-8"))
+    def async_sequential_cells(design: dict, top: str) -> tuple[str, ...]:
+        """Return the conservative fallback selection without changing the design."""
         modules = design.get("modules", {})
         if top not in modules:
             raise ValueError(f"top module not found in pre-synthesis JSON: {top}")
-        cells = modules[top].get("cells", {})
-        async_types = {"$adff", "$adffe", "$aldff", "$aldffe"}
-        preserved = tuple(sorted(
-            name for name, cell in cells.items()
-            if str(cell.get("type", "")) in async_types
-        ))
-        for name in preserved:
-            attrs = cells[name].setdefault("attributes", {})
-            attrs["keep"] = _YOSYS_KEEP_ONE
-        destination.write_text(json.dumps(design, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        return preserved
+        return tuple(sorted(name for name, cell in modules[top].get("cells", {}).items()
+                            if cell.get("type") in {"$adff", "$adffe", "$aldff", "$aldffe"}))
 
+    @staticmethod
+    def preservation_selection(top: str, cells: tuple[str, ...]) -> str:
+        """Prepare native select -read identities, never a modified netlist."""
+        if not top or "/" in top or any(c in top for c in "\r\n\x00"):
+            raise ValueError("unsupported Yosys selection module identity")
+        if any(not name or any(c in name for c in "\r\n\x00") for name in cells):
+            raise ValueError("unsupported Yosys selection cell identity")
+        if len(set(cells)) != len(cells):
+            raise ValueError("duplicate Yosys preservation identity")
+        return "".join(f"{top}/{name}\n" for name in cells)
+
+    @staticmethod
+    def verify_preservation_selection(expected: str, observed: Path) -> None:
+        """Reject any native selection different from the intended exact identities."""
+        if not observed.is_file() or observed.is_symlink():
+            raise ValueError("missing native reset preservation selection")
+        if sorted(observed.read_text(encoding="utf-8").splitlines()) != sorted(expected.splitlines()):
+            raise ValueError("native reset preservation selection differs from requested cells")
 
     @staticmethod
     def select_clock_gate_cell(liberty: Path) -> ClockGateCell:

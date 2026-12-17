@@ -102,6 +102,48 @@ def reconcile_domains(domains: list[dict], ports: tuple[dict, ...] | list[dict],
     return tuple(issues)
 
 
+def clockless_ast_issue(ast: dict, graph) -> str:
+    """Reject storage-capable or opaque constructs before interpreting clockless intent."""
+    from flexsoc.tasks.design.rtl.graph.analysis import _nodes
+
+    if graph.events or graph.unresolved_events:
+        return "Clockless intent conflicts with observed or unresolved events"
+    if any(node.get("kind") in {"ProceduralBlock", "PrimitiveInstance", "InstanceArray",
+                                "Subroutine", "Call", "Delay", "Delay3"}
+           for node in _nodes(ast)):
+        return "Clockless automation requires continuous-assignment RTL; review procedural or opaque logic"
+    return ""
+
+
+def clockless_structure_issue(design) -> str:
+    """Require complete, acyclic, unambiguous extracted continuous dependencies."""
+    from graphlib import CycleError, TopologicalSorter
+
+    if design.registers or design.limitations or design.memory_signals or design.ambiguous_event_wires:
+        return "Clockless automation requires complete non-sequential structural evidence"
+    try:
+        TopologicalSorter(design.links).prepare()
+    except CycleError:
+        return "Clockless automation cannot establish acyclic combinational dependencies"
+    if not design.outputs <= design.connected_regions.keys():
+        return "Clockless automation requires observed output drivers"
+    return ""
+
+
+def require_clockless_graph(graph, config: dict) -> None:
+    """Accept only the supported continuous-assignment subset, not arbitrary RTL."""
+    from flexsoc.tasks.design.rtl.graph.ast import read_ast
+    from flexsoc.tasks.dv.rtl.crossing.structural import load_design
+
+    ast = read_ast(graph.ast)
+    issue = clockless_ast_issue(ast, graph)
+    if not issue:
+        issue = clockless_structure_issue(load_design(
+            ast, graph.top, config, consume_ast=True, clockless_candidate=True))
+    if issue:
+        raise ValueError(issue)
+
+
 def require_consistent_domains(domains: list[dict], ports: tuple[dict, ...] | list[dict],
                                events: tuple[dict, ...] | list[dict] = ()) -> None:
     """Require a complete explicit Config for TB driving; never guess periods."""

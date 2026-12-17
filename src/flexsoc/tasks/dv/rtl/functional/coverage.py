@@ -7,16 +7,18 @@ import re
 import shutil
 import subprocess
 import time
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
 from flexsoc.executors.process import ExecutionContext, file_bytes
 from flexsoc.executors.command_log import append_external
 from flexsoc.tasks.base import InternalTask
-from flexsoc.tasks.config.configuration import Configuration
+from flexsoc.tasks.config.config import Configuration
 from flexsoc.tasks.core.evidence.store import EvidenceStore
 from .verification import RTLVerification
 from flexsoc.tasks.design.rtl.flist.flist import Filelist
+from flexsoc.tasks.design.rtl.interfaces import RTL_INTERFACES
 from flexsoc.tasks.core.evidence.sources import rtl_tb_files
 
 
@@ -66,6 +68,7 @@ class Coverage:
             if not path.is_file() or path.is_symlink():
                 continue
             line = 0
+            source = path.relative_to(root).as_posix()
             with path.open(encoding="utf-8", errors="replace") as stream:
                 for raw in stream:
                     match = pattern.match(raw.rstrip("\r\n"))
@@ -76,7 +79,7 @@ class Coverage:
                         line += 1
                     elif marker in {"+", "-"} and line and body.startswith("point:"):
                         kind = re.search(r"(?:^|\s)type=(\S+)", body)
-                        points.append({"file": path.relative_to(root).as_posix(), "line": line,
+                        points.append({"file": source, "line": line,
                                        "type": kind.group(1) if kind else "point", "hits": int(hits)})
         return points
 
@@ -94,6 +97,20 @@ class Coverage:
         if len(matches) == 1 and len(source.parts) == 1:
             return "dut" if matches[0] in dut_files else "tb"
         return "other"
+
+    @staticmethod
+    def _scopes(names: set[str], dut_files: set[str], tb_files: set[str]) -> dict[str, str]:
+        """Index basename candidates once; retain exact/ambiguous path rules."""
+        dut_by_name, tb_by_name = defaultdict(set), defaultdict(set)
+        for path in dut_files:
+            dut_by_name[Path(path).name].add(path)
+        for path in tb_files:
+            tb_by_name[Path(path).name].add(path)
+        result = {}
+        for name in names:
+            basename = Path(name).name
+            result[name] = Coverage._scope({"file": name}, dut_by_name[basename], tb_by_name[basename])
+        return result
 
     @staticmethod
     def _counts(points: list[dict[str, object]]) -> dict[str, object]:
@@ -176,7 +193,7 @@ class CoverageTask(InternalTask[CoverageResult]):
         req = self.coverage.request
         if req.action not in {"run", "summary", "show", "validate"}:
             raise ValueError(f"unsupported coverage action: {req.action}")
-        if req.interface not in {"reg_iface", "tlul", "axi_lite", "axi"}:
+        if req.interface not in RTL_INTERFACES:
             raise ValueError(f"unsupported RTL interface: {req.interface}")
         if req.test is not None:
             raise ValueError("coverage does not run tests; use fx rtest --run --coverage --test NAME")
@@ -237,8 +254,7 @@ class CoverageTask(InternalTask[CoverageResult]):
                 status, reason = "FAIL", "Verilator produced no measured coverage points"
         if filelist.inspect().status != "CLEAN" or self.coverage.evidence.fingerprint(inputs) != before:
             raise RuntimeError("coverage inputs changed during measurement; report not accepted")
-        scopes = {name: self.coverage._scope({"file": name}, dut_files, tb_files)
-                  for name in {p["file"] for p in points}}
+        scopes = self.coverage._scopes({p["file"] for p in points}, dut_files, tb_files)
         classified = [{**p, "scope": scopes[p["file"]]} for p in points]
         scoped = [p for p in classified if p["scope"] == "dut"]
         if status == "PASS" and not scoped:
@@ -262,7 +278,9 @@ class CoverageTask(InternalTask[CoverageResult]):
                         "results_bytes": file_bytes([merged, log, *annotated.rglob("*")]),
                         "database_bytes": file_bytes(databases)},
         }
-        self.coverage.report.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        with self.coverage.report.open("w", encoding="utf-8") as stream:
+            json.dump(data, stream, indent=2, sort_keys=True)
+            stream.write("\n")
         artifacts = [self.coverage.report, log, merged, *annotated.rglob("*")]
         outputs = {p.relative_to(self.coverage.run_dir).as_posix(): p for p in artifacts if p.is_file()}
         EvidenceStore(self.coverage.run_dir).publish("record", self.coverage.stage, inputs, outputs)
