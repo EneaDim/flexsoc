@@ -17,7 +17,7 @@ def test_cdc_run_and_recorded_views(tmp_path):
     produced = cli.execute("cdc", "--run", *common, "--json").require().json()
     assert produced["technical_status"] in {"PASS", "REVIEW"}
     assert produced["freshness"] == "CLEAN" and produced["integrity"] == "VERIFIED"
-    assert len(produced["details"]["checks"]) == 18
+    assert len(produced["details"]["checks"]) == 17
     paths = [Path(produced[key]) for key in ("summary", "report")]
     graph = run / "design/rtl/interfaces/reg_iface/graph"
     observed = [*paths, *graph.glob("*.json"), graph / "slang.log"]

@@ -1,7 +1,7 @@
 """Exercise the DSP shadow-control rejection and recovery contract."""
 from dataclasses import asdict
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 from ..timing import ADC, DSP, FixedTiming, TimingConfig, configuration, program, check_snapshot, encode
 
 

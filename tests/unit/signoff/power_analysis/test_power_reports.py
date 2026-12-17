@@ -32,3 +32,14 @@ def test_signed_instance_power():
     for row in ("1 -1 0 0 bad", "1 0 -1 0 bad", "1 0 0 -1 bad", "inf 0 0 0 bad"):
         with pytest.raises(ValueError, match="bad"):
             instance_power(row)
+
+
+def test_instance_power_stream_matches_text(tmp_path):
+    from flexsoc.tasks.signoff.power import read_instance_power
+    text = "header\n-1e-6 2e-6 1e-7 1.1e-6 u0\n0 0 0 0 u1 with spaces\n"
+    path = tmp_path / "power.rpt"
+    path.write_text(text)
+    assert read_instance_power(path) == instance_power(text)
+    path.write_text(text + "0 1 0 1 u0\n")
+    with pytest.raises(ValueError, match="conflicting"):
+        read_instance_power(path)

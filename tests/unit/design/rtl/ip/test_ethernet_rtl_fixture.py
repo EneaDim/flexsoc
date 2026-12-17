@@ -1,17 +1,20 @@
 """Check authored Ethernet scenario contracts, without executing a simulator."""
+from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support
 from scripts.run_ip_flow import FIXTURES
 from tests.support.rtl import author_ethernet_replay
 from scripts.run_ip_flow import verification_interfaces
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench as RuntimeTestbench, load_scenario, is_scenario_module
+from flexsoc.tasks.dv.rtl.functional.tests import load_scenario, is_scenario_module
 
 
 def test_ethernet_rtl_scenarios_are_executable_plans(tmp_path):
     """Build packet and CSR plans with actual MAC boundary names and independent wire expectations."""
     import inspect
+    from pathlib import Path
 
     run = tmp_path / "ethernet"
     folder = author_ethernet_replay(run)
+    prepare_support(folder.parent)
     names = sorted(p.stem for p in folder.glob("*.py") if is_scenario_module(p))
     original = {"smoke", "reset_defaults", "control_rw", "ifg_rw", "irq_enable_rw",
                 "gmii_min_1000", "gmii_pad_1000", "gmii_no_pad", "gmii_long",
@@ -22,8 +25,8 @@ def test_ethernet_rtl_scenarios_are_executable_plans(tmp_path):
     clocks = {"clk_i", "phy_gtx_clk_i", "phy_gmii_rx_clk_i", "phy_mii_tx_clk_i"}
     for name in names:
         case = load_scenario(folder, name)
-        assert isinstance(case, Scenario)
-        assert inspect.signature(case.sequence).parameters["tb"].annotation is RuntimeTestbench
+        assert Path(type(case).validate.__code__.co_filename) == folder.parent / "support/scenario.py"
+        assert Path(inspect.signature(case.sequence).parameters["tb"].annotation.__init__.__code__.co_filename) == folder.parent / "support/runtime.py"
         case.validate(clocks=clocks, interfaces=verification_interfaces("ethernet"))
         if name in additions:
             assert case.requirements and case.inputs
@@ -72,7 +75,7 @@ def test_packet_cases_expose_their_own_functional_sequence():
         assert {"send", "wait_checked"} <= operations, path
 
 
-def test_control_rw_uses_generated_fields_and_preserves_expected_values(monkeypatch):
+def test_control_rw_uses_generated_fields_and_preserves_expected_values(monkeypatch, tmp_path):
     """Check symbolic authoring with the real map template, without claiming native simulation."""
     import asyncio
     import json
@@ -105,7 +108,11 @@ def test_control_rw_uses_generated_fields_and_preserves_expected_values(monkeypa
     exec(compile(source, "ethernet_regmap.py", "exec"), regmap.__dict__)
     tb = SimpleNamespace(regmap=regmap, drive=AsyncMock(), write=AsyncMock(),
                          check=AsyncMock(), poll=AsyncMock())
-    case = load_scenario(FIXTURES / "ethernet/dv/rtl/functional/scenarios", "control_rw")
+    import shutil
+    folder = tmp_path / "dv/rtl/functional/scenarios"
+    shutil.copytree(FIXTURES / "ethernet/dv/rtl/functional/scenarios", folder)
+    prepare_support(folder.parent)
+    case = load_scenario(folder, "control_rw")
     asyncio.run(case.sequence(tb))
     tb.drive.assert_awaited_once_with("clk_i", phy_speed_i=2, phy_speed_valid_i=1)
     assert tb.write.await_args_list == tb.check.await_args_list == [

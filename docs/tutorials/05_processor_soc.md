@@ -146,7 +146,10 @@ python "$FIXTURE/build.py" --ws "$RUN"
 fx soc --validate
 fx soc --run
 fx flist --run
+fx flist --validate
 fx graph --run
+fx graph --validate
+fx graph --show
 fx lint --run --tool all
 fx lint --validate
 fx sdc --run
@@ -157,11 +160,45 @@ Inspect the actual Graph and timing intent. Run independent system screens:
 
 ```bash
 fx sdc --validate
-fx cdc --run
-fx cdc --show
-fx rdc --run
-fx rdc --show
+SDC="design/rtl/interfaces/$ITF/sdc/demo_soc.sdc"
+fx cdc --run --itf "$ITF" --sdc "$SDC"
+fx cdc --validate --itf "$ITF"
+fx cdc --show --itf "$ITF"
+fx rdc --run --itf "$ITF" --sdc "$SDC"
+fx rdc --validate --itf "$ITF"
+fx rdc --show --itf "$ITF"
+fx cdc --summary --itf "$ITF"
+fx rdc --summary --itf "$ITF"
 ```
+
+### Inspect pre-scan DFT independently
+
+CDC, RDC and DFT consume the same persisted Slang Graph (`graph.json` and
+`ast.json.gz`). The selected SDC is a separate, explicit intent input; none
+of these stages regenerates Graph or executes another analysis. Review the
+clock/reset roots, crossing endpoints, rule findings, timing-exception audit
+and residual obligations before drawing conclusions. A timing exception is
+not a CDC/RDC waiver.
+
+```bash
+fx dft --run --itf "$ITF" --sdc "$SDC"
+fx dft --validate --itf "$ITF"
+fx dft --show --itf "$ITF"
+fx dft --summary --itf "$ITF"
+```
+
+This first screening deliberately uses the accepted functional SDC. The lab
+has not established a scan-shift mode; a REVIEW for unresolved shift controls,
+reset inactivity or multiple partitions is a valid engineering observation.
+A technical FAIL must be diagnosed, not waived. If the run reports a nonzero
+exit, inspect `--show` separately. Do not copy illustrative mode assumptions
+into the functional SDC to make DFT pass. A genuine shift experiment requires
+its own workspace-local `<top>.sdc` with justified stable controls. DFT PASS
+covers only the implemented pre-scan structural checks, not scan insertion,
+ATPG or fault coverage. DFT is optional for L2 unless explicitly allocated by
+the Testplan; an allocated gate also needs current, verified, review-closed
+Evidence. See [DFT screening and review](../reference/05_structural_verification.md#independent-rtl-dft-screening).
+
  Diagnose technical failures; a complete structural report is not
 physical signoff. The firmware scenario below is a separate verification
 objective, not a way to override a structural failure.
@@ -258,6 +295,31 @@ fx coverage --run
 fx coverage --summary
 fx evidence --summary
 ```
+
+### Inspect the autonomous verification workspace
+
+```bash
+FUNCTIONAL="$PWD/dv/rtl/functional"
+ls "$FUNCTIONAL/support"
+find "$FUNCTIONAL/scenarios" -name '*.py' -print
+ls "$FUNCTIONAL/interfaces/$ITF/tb/cocotb"
+```
+
+The generated wrapper, Python testbench and Makefile bind the actual Graph
+ports. Authored `scenarios/` define configuration, stimulus, independent
+expectations and checks. The local `support/` owns drivers, runtime,
+scenario loading, scoreboard and vector export. See the
+[TB and scenario contract](../reference/06_functional_verification.md#scenario-api)
+for the six generated Python modules. Use local imports (`from support import
+Scenario`), not backend imports. Setup preserves authored edits; never replace
+an older workspace's support without an explicit migration.
+
+Use [direct Make/Cocotb execution](../reference/06_functional_verification.md#execute-a-generated-testbench-independently)
+if you want to run the generated testbench without FlexSoC installed. Supply
+its resolved RTL filelist, any scenario-specific parameters, the local CSR
+map and the Model data/code actually consumed by the case. Direct Make does
+not produce framework Evidence or qualification; the commands in this lab use
+`rtest --run` to record those results.
 
 Inspect `sw/build/boot.elf`, `boot.map`, `design/soc/rom.hex`, generated
 RTL and `dv/rtl/functional/interfaces/tlul/results/ibex_boot/run.json` under

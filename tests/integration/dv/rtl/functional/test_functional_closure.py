@@ -91,6 +91,7 @@ def test_ethernet_rtest_acceptance_and_stale_sources(tmp_path, capsys):
     invoke("csr", "--validate")
     invoke("csr", "--py")
     invoke("csr", "--sw")
+    invoke("rtest", "--setup")
     invoke("rtest", "--validate")
     export = invoke("rtest", "--export-c", "--test", "gmii_pad_1000", "--seed", "1", "--json")
     assert export["status"] == "GENERATED" and export["evidence_state"] == "CLEAN"
@@ -114,6 +115,7 @@ def test_ethernet_rtest_acceptance_and_stale_sources(tmp_path, capsys):
     result = invoke("rtest", "--show", "--json")
     assert set(result["scenarios"].values()) == {"STALE"}
     assert snapshot_files(run) == before
+    invoke("rtest", "--setup")
     invoke("rtest", "--validate")
     assert set(invoke("rtest", "--show", "--json")["scenarios"].values()) == {"CLEAN"}
     assert not (run / "dv/rtl/functional/interfaces").exists()

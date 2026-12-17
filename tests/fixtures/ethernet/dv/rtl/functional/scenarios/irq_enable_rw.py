@@ -1,5 +1,5 @@
 """Verify interrupt masking, test events and write-one-to-clear semantics."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 
 
 def build(seed: int = 1) -> Scenario:

@@ -119,14 +119,14 @@ def power_document(data: dict, stage: str, instances: dict | None = None,
 
 def power_instances(workspace: Path, data: dict) -> tuple[dict, str]:
     """Read a sealed instance report through the existing native parser, never impute power."""
-    from flexsoc.tasks.signoff.power import instance_power
+    from flexsoc.tasks.signoff.power import read_instance_power
 
     name = recorded_details(data).get("instance_report")
     if not name:
         return {}, "No recorded instance-level report."
     try:
         path = sealed_output(workspace, data, name)
-        return instance_power(path.read_text(encoding="utf-8")), "Exact mapped instance identities; no inferred RTL attribution."
+        return read_instance_power(path), "Exact mapped instance identities; no inferred RTL attribution."
     except (OSError, ValueError, KeyError) as exc:
         return {}, f"Instance report unavailable: {exc}"
 

@@ -103,7 +103,12 @@ def test_scoped_l2_csr_release(tmp_path):
                                   "--library", str(library)], cwd=REPOSITORY, env=environment,
                                  capture_output=True, text=True, timeout=600)
     assert publication.returncode == 0, (publication.stdout, publication.stderr)
-    assert (run.with_name(f"{run.name}_l2_reloaded") / ".fx/qualification/L2/qualification.json").is_file()
+    published_run = run.with_name(f"{run.name}_l2_reloaded")
+    published = execute("qualify", "--show", "--level", "L2", "--itf", "reg_iface", "--ws", published_run)
+    assert published["status"] == "QUALIFIED" and published["interfaces"] == ["reg_iface"]
+    attestation_path = published_run / ".fx/qualification/L2/reg_iface/qualification.json"
+    assert Path(published["report"]) == attestation_path and attestation_path.is_file()
+    assert attestation_path.with_suffix(".sha256").is_file()
     release = library / "demo/1.0.0"
     manifest = json.loads((release / ".fx/manifest.json").read_text())
     assert manifest["interfaces"] == ["reg_iface"]

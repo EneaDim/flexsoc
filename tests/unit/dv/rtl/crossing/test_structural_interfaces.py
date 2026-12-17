@@ -12,4 +12,4 @@ def test_crossing_docs_accept_axi_full(scope, capsys):
     assert FlexSoCCLI()([scope, "--docs", "--itf", "axi", "--json", "--isolated"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["interface"] == "axi"
-    assert len(data["details"]["rules"]) == 18
+    assert len(data["details"]["rules"]) == (17 if scope == "cdc" else 18)

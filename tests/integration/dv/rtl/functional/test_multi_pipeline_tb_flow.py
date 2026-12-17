@@ -57,6 +57,7 @@ def test_real_multi_pipeline_async_clocks_and_backpressure(tmp_path, monkeypatch
                  ("model", "--validate"),
                  ("mtest", "--validate"),
                  ("mtest", "--run"),
+                 ("rtest", "--setup"),
                  ("rtest", "--validate"),
                  ("rtl", "--validate"),
                  ("rtl", "--top", "--itf", "axi_lite"),

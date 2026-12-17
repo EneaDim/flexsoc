@@ -718,11 +718,44 @@ The SDC file is editable, and `fx sdc --validate --itf "$ITF"` is available for 
 Before proceeding, inspect system CDC/RDC as independent structural screens:
 
 ```bash
-fx cdc --run --itf "$ITF"
+SDC="$VARIANT/sdc/demo_soc.sdc"
+fx cdc --run --itf "$ITF" --sdc "$SDC"
+fx cdc --validate --itf "$ITF"
 fx cdc --show --itf "$ITF"
-fx rdc --run --itf "$ITF"
+fx rdc --run --itf "$ITF" --sdc "$SDC"
+fx rdc --validate --itf "$ITF"
 fx rdc --show --itf "$ITF"
+fx cdc --summary --itf "$ITF"
+fx rdc --summary --itf "$ITF"
 ```
+
+### Inspect pre-scan DFT independently
+
+CDC, RDC and DFT consume the same persisted Slang Graph (`graph.json` and
+`ast.json.gz`). The selected SDC is a separate, explicit intent input; none
+of these stages regenerates Graph or executes another analysis. Review the
+clock/reset roots, crossing endpoints, rule findings, timing-exception audit
+and residual obligations before drawing conclusions. A timing exception is
+not a CDC/RDC waiver.
+
+```bash
+fx dft --run --itf "$ITF" --sdc "$SDC"
+fx dft --validate --itf "$ITF"
+fx dft --show --itf "$ITF"
+fx dft --summary --itf "$ITF"
+```
+
+This first screening deliberately uses the accepted functional SDC. The lab
+has not established a scan-shift mode; a REVIEW for unresolved shift controls,
+reset inactivity or multiple partitions is a valid engineering observation.
+A technical FAIL must be diagnosed, not waived. If the run reports a nonzero
+exit, inspect `--show` separately. Do not copy illustrative mode assumptions
+into the functional SDC to make DFT pass. A genuine shift experiment requires
+its own workspace-local `<top>.sdc` with justified stable controls. DFT PASS
+covers only the implemented pre-scan structural checks, not scan insertion,
+ATPG or fault coverage. DFT is optional for L2 unless explicitly allocated by
+the Testplan; an allocated gate also needs current, verified, review-closed
+Evidence. See [DFT screening and review](../reference/05_structural_verification.md#independent-rtl-dft-screening).
 
 A technical FAIL may be a valid recorded analysis with nonzero exit status;
 stop to diagnose it. A reviewed IP does not automatically close system
@@ -753,7 +786,7 @@ The three files are editable scaffolds. The template sources live under `src/fle
 
 The UART wrapper exposes RX/TX, GPIO data/enable/interrupt and timer interrupt. It does not create an alternate CSR master for the processorless system. The Full AXI wrapper exposes CPU/DMA and peripheral ports with widths derived from the generated top. `AxiBus.from_prefix(dut, "cpu")` in the test binds actual wrapper handles; it does not bind to a Python representation of the fabric.
 
-The 10 ns clock corresponds to the Config and the authored serial timing. TB validation checks the wrapper, Python and current RTL closure with real Slang where applicable. It does not run Make or Verilator. `rtest --run` owns execution. The distinction between wrapper scaffold and authored scenario means you can change stimulus without rewriting the wrapper or copying a simulator runtime into the workspace.
+The 10 ns clock corresponds to the Config and the authored serial timing. TB validation checks the wrapper, Python and current RTL closure with real Slang where applicable. It does not run Make or Verilator. `rtest --run` owns execution. The distinction between wrapper scaffold and authored scenario means you can change stimulus without rewriting the wrapper or changing the generated local support.
 
 <a name="14-rtl-tests-author-and-execute-the-scenario"></a>
 
@@ -775,7 +808,32 @@ fx coverage --run
 fx coverage --summary
 ```
 
-The configured scenario template has sections for the scenario identity, configured fabric and endpoints, independent inputs and expected results, the functional sequence and its entry point. The authored reference scenario uses `Scenario` from `flexsoc.tasks.dv.rtl.functional.tests`.
+### Inspect the autonomous verification workspace
+
+```bash
+FUNCTIONAL="$PWD/dv/rtl/functional"
+ls "$FUNCTIONAL/support"
+find "$FUNCTIONAL/scenarios" -name '*.py' -print
+ls "$FUNCTIONAL/interfaces/$ITF/tb/cocotb"
+```
+
+The generated wrapper, Python testbench and Makefile bind the actual Graph
+ports. Authored `scenarios/` define configuration, stimulus, independent
+expectations and checks. The local `support/` owns drivers, runtime,
+scenario loading, scoreboard and vector export. See the
+[TB and scenario contract](../reference/06_functional_verification.md#scenario-api)
+for the six generated Python modules. Use local imports (`from support import
+Scenario`), not backend imports. Setup preserves authored edits; never replace
+an older workspace's support without an explicit migration.
+
+Use [direct Make/Cocotb execution](../reference/06_functional_verification.md#execute-a-generated-testbench-independently)
+if you want to run the generated testbench without FlexSoC installed. Supply
+its resolved RTL filelist, any scenario-specific parameters, the local CSR
+map and the Model data/code actually consumed by the case. Direct Make does
+not produce framework Evidence or qualification; the commands in this lab use
+`rtest --run` to record those results.
+
+The configured scenario template has sections for the scenario identity, configured fabric and endpoints, independent inputs and expected results, the functional sequence and its entry point. The authored reference scenario uses `Scenario` from the generated local `support` package.
 
 Its `build(seed=1)` returns the actual scenario object. The initial incomplete `functional.py` is renamed and replaced, not left alongside the completed scenario. `validate` builds and accepts the authored scenario but does not simulate it.
 
@@ -1134,7 +1192,11 @@ RUN/
       results/summary.json
     rtl/
       lint/<itf>/                        # analyzer reports
+      cdc/<itf>/                         # independent clock-domain analysis
+      rdc/<itf>/                         # independent reset-domain analysis
+      dft/<itf>/                         # optional pre-scan screening
       functional/
+        support/                         # generated standalone Python modules
         scenarios/<test>.py               # authored native scenario
         layouts/*.json                    # optional authored viewer layout
         interfaces/<itf>/tb/cocotb/       # SV wrapper, Python and Makefile
@@ -1182,7 +1244,7 @@ Paths below are relative to the FlexSoC repository root, not the generated works
 | Model test runner and scenario templates | `src/flexsoc/templates/dv/model/tests/python/model_tests.py.j2` |
 | Model test execution | `src/flexsoc/tasks/dv/model/tests.py` |
 | Cocotb testbench templates | `src/flexsoc/templates/dv/rtl/functional/tb/cocotb/` |
-| RTL scenario and runtime | `src/flexsoc/templates/dv/rtl/functional/tests/scenario.py.j2`, `src/flexsoc/tasks/dv/rtl/functional/tests.py` |
+| RTL scenario and runtime | `src/flexsoc/templates/dv/rtl/functional/tests/scenario.py.j2`, `src/flexsoc/templates/dv/rtl/functional/support/` (local runtime); `src/flexsoc/tasks/dv/rtl/functional/tests.py` (backend orchestration) |
 | Actual public flow regression | `tests/e2e/soc/processorless` — `test_uart_soc`, `test_axi_memory_soc` |
 
 Read the template and its caller together: a template is not a protocol specification. The corresponding upstream primitive in the actual resolved filelist provides the native behavior. The scenario provides independent observations and checks. This separation is what makes the same SoC lifecycle work with three different CSR interconnects and the separate AXI Full subsystem.

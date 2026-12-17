@@ -10,6 +10,7 @@ from flexsoc.tasks.design.rtl.sdc.sdc import Sdc, SdcRequest
 from flexsoc.tasks.dv.rtl.lint.lint import LintRecords, LintRequest
 from flexsoc.tasks.dv.rtl.cdc.cdc import CdcResult, CdcRequest
 from flexsoc.tasks.dv.rtl.rdc.rdc import RdcResult, RdcRequest
+from flexsoc.tasks.dv.rtl.dft.dft import DftResult, DftRequest
 from flexsoc.tasks.dv.rtl.formal import formal as formal_module
 from flexsoc.tasks.dv.rtl.formal.formal import FormalVerification, FormalRequest
 from flexsoc.tasks.dv.rtl.functional.contract import RTLTestsRequest
@@ -21,7 +22,7 @@ from flexsoc.tasks.dv.rtl.functional.coverage import Coverage, CoverageRequest
 
 
 class L2Policy:
-    """Evaluate the mandatory L2 gates and own one evaluation's exact inventory."""
+    """Evaluate mandatory and explicitly allocated L2 gates with an exact inventory."""
 
     def __init__(self, qualification):
         """Select the workspace and scope without running any producer."""
@@ -175,8 +176,20 @@ class L2Policy:
                 result = result_type(**CrossingRecord(request("summary", run, bus), scope).inspect())
                 if (result.freshness, result.integrity, result.upstream) != ("CLEAN", "VERIFIED", "CLEAN") or result.review["status"] not in {"PASS", "PASS_REVIEWED"}:
                     raise ValueError(f"{scope.upper()} technical/review closure: {result.technical_status}/{result.review['status']}")
+                if scope == "dft":
+                    # A review cannot substitute for explicit, observed shift-clock intent.
+                    details = result.details
+                    intent = details.get("sdc", {})
+                    declared = {row["domain"] for row in intent.get("bindings", ())
+                                if row["status"] == "BOUND_PRIMARY"}
+                    observed = {domain for domain, _ in details.get("clock_partitions", ())}
+                    if (details.get("analysis") != "PRE_SCAN_SHIFT_SCREENING" or
+                            not intent.get("path") or not declared & observed):
+                        raise ValueError("DFT requires an explicit shift SDC bound to an observed clock partition")
                 stage = f"dv/rtl/{scope}/{bus}"
-                self.track(stage, required=(result.summary.relative_to(run).as_posix(),))
+                entry = self.track(stage, required=(result.summary.relative_to(run).as_posix(),))
+                if scope == "dft" and intent["path"] not in entry.inputs:
+                    raise ValueError("DFT shift SDC is not sealed in the analysis inputs")
                 if result.review["status"] == "PASS_REVIEWED" or result.review["ledger_state"] == "VERIFIED":
                     self.track(stage + "/reviews")
                 return result.review["status"]
@@ -246,7 +259,10 @@ class L2Policy:
                                      ("RDC", lambda: crossing("rdc", RdcResult, RdcRequest)),
                                      ("Formal", formal), ("RTL tests / Trace", functional), ("Coverage", coverage)):
                 self.gate(f"{bus} / {label}", operation)
-            # Resolve allocations only after evaluating the actual mandatory gates.
+            # DFT is opt-in. The sealed Trace determines the selected interface's allocation.
+            if any("dft" in row.get("qualification_gates", ()) for row in trace_rows):
+                self.gate(f"{bus} / DFT", lambda: crossing("dft", DftResult, DftRequest))
+            # Resolve allocations only after evaluating the actual selected gates.
             # Trace itself never claims that deferred qualification rows have passed.
             for row in trace_rows:
                 gates = qualification_gates(row.get("qualification_gates"), row["level"], row["testplan"])

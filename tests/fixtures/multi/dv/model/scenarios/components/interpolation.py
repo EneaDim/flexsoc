@@ -1,10 +1,10 @@
 """Independent complex interpolation known-answer vectors."""
+import json
 import os
 from dataclasses import asdict
 from pathlib import Path
 
 from demo_model import FixedTiming, TimingConfig, interpolate
-from flexsoc.tasks.dv.vectors import write_vectors
 
 SCENARIO = "interpolation"
 
@@ -37,7 +37,7 @@ def verify():
     artifacts = os.environ.get("FLEXSOC_MODEL_ARTIFACTS")
     if artifacts:
         fields = {name: {"width": config.sample_width, "signed": True} for name in ("i", "q")}
-        write_vectors(Path(artifacts), {
+        data = {
             "schema": 1,
             "case": SCENARIO,
             "seed": 1,
@@ -45,4 +45,9 @@ def verify():
             "inputs": {"adc_in": {"fields": fields, "records": [{"i": i, "q": q} for i, q in samples]}},
             "expected": {"symbols_out": {"fields": fields,
                                          "records": [{"i": i, "q": q} for i, q in expected]}},
-        })
+        }
+        path = Path(artifacts) / "vectors" / f"{data['case']}-{data['seed']}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("x", encoding="utf-8") as stream:
+            json.dump(data, stream, indent=2, sort_keys=True, allow_nan=False)
+            stream.write("\n")

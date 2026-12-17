@@ -1,22 +1,50 @@
-"""Authored functional scenario for <<: top :>>."""
-# 1. Imports and scenario identity.
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+"""Authored functional scenario for <<: top :>>.
 
+Define independent expected results; never use the DUT output as the oracle.
+"""
+
+from support import Scenario, Testbench<<% if csr_names %>>, Register<<% endif %>><<% if output_interfaces %>>, StreamExpectation<<% endif %>>
+
+
+# 1. Test identity and configuration.
 NAME = "functional"
 SEED = 1
-# Configured clocks: <<: clock_names | join(', ') :>>
-# CSR banks: <<: csr_names | join(', ') :>>
-# Functional input interfaces: <<: input_interfaces | join(', ') :>>
-# Functional output interfaces: <<: output_interfaces | join(', ') :>>
-<<% if soc is defined and soc %>># SoC fabric: <<: soc.protocol :>>, address/data widths <<: soc.addr_width :>>/<<: soc.data_width :>>
-# Clock/reset: <<: soc.clock :>> / <<: soc.reset :>>
-# Masters: <<: soc.hosts | join(', ') :>>
-<<% for endpoint, window in soc.windows.items() %>># Endpoint <<: endpoint :>>: base <<: '0x%x' | format(window[0]) :>>, size <<: window[1] :>> bytes
-<<% endfor %>><<% endif %>># 2. Functional sequence: interact with the real DUT through Testbench.
-# The runner supplies tb after reset and ordered CSR configuration.
+# Clock domains: <<: clock_names | join(', ') :>>
+MODEL_CONFIG = {}
+RTL_PARAMETERS = {}
+<<% if csr_names %>># CSR banks: <<: csr_names | join(', ') :>>
+# Ordered initial writes, readbacks and polls use actual generated register paths.
+# CSR_CONFIG = (Register("write", "bank.REGISTER", value), ...)
+<<% endif %>>CSR_CONFIG = ()
+
+
+# 2. Input transactions.
+# Fill each declared input with raw unsigned payload fields. An empty tuple
+# explicitly means that no initial transactions are planned on that interface.
+<<% if input_interfaces %>>INPUTS = {
+<<% for name in input_interfaces %>>    "<<: name :>>": None,  # <<: interface_fields[name] | join(', ') :>>
+<<% endfor %>>}
+<<% else %>>INPUTS = None  # Set {} if no input stream is used.
+<<% endif %>>
+
+# 3. Independent expected outputs.
+# Use StreamExpectation for authored or reference-model-generated records.
+# An empty tuple means no initial output is expected; unexpected outputs fail.
+<<% if output_interfaces %>>EXPECTED = {
+<<% for name in output_interfaces %>>    "<<: name :>>": None,  # <<: interface_fields[name] | join(', ') :>>
+<<% endfor %>>}
+<<% else %>>EXPECTED = None  # Set {} if no output stream is used.
+<<% endif %>>
+
+# 4. Functional sequence: reset and initial CSR_CONFIG precede this function.
+# Passive monitors and initial expected frames are armed by the runner.
 async def sequence(tb: Testbench) -> None:
-    """Drive stimulus and check actual results."""
-<<% if soc is defined and soc and soc.protocol == "axi" %>>    # Bind the actual configured flat AXI ports, not a Python fabric model.
+    """Drive actual interfaces, observe transfers and verify results."""
+<<% if soc is defined and soc %>>    # SoC fabric: <<: soc.protocol :>>, address/data widths <<: soc.addr_width :>>/<<: soc.data_width :>>
+    # Clock/reset: <<: soc.clock :>> / <<: soc.reset :>>
+    # Masters: <<: soc.hosts | join(', ') :>>
+<<% for endpoint, window in soc.windows.items() %>>    # Endpoint <<: endpoint :>>: base <<: '0x%x' | format(window[0]) :>>, size <<: window[1] :>> bytes
+<<% endfor %>><<% if soc.protocol == "axi" %>>    # Bind actual flat AXI ports, not a Python fabric model.
     # from cocotbext.axi import AxiBus, AxiMaster, AxiLiteBus, AxiLiteRam
     # dut = tb.dut
 <<% for name in soc.external_hosts %>>    # <<: name :>> = AxiMaster(AxiBus.from_prefix(dut, "<<: name :>>"),
@@ -24,21 +52,35 @@ async def sequence(tb: Testbench) -> None:
 <<% endfor %>><<% for name in soc.lite_devices %>>    # <<: name :>> = AxiLiteRam(AxiLiteBus.from_prefix(dut, "<<: name :>>"),
     #                   dut.<<: soc.clock :>>, dut.<<: soc.reset :>>, reset_active_level=False)
 <<% endfor %>>    # Initialize ATOP extension pins explicitly when not driven by the BFM.
-<<% endif %>>    raise NotImplementedError("Define functional sequence")
+<<% endif %>>
+<<% endif %>>    # A. Initial functional input driving.
+<<% for name in input_interfaces %>>    # await tb.send("<<: name :>>")
+<<% endfor %>>    # B. Output monitoring and scoreboard checkpoints.
+<<% for name in output_interfaces %>>    # await tb.wait_checked("<<: name :>>")  # For a nonempty expected frame.
+<<% endfor %>><<% if csr_names %>>
+    # C. Optional runtime control changes through the physical CSR bus.
+    # await tb.write("bank.REGISTER", new_value)
+    # await tb.check("bank.REGISTER", new_value)
+    # Arm new expectations before sending the next group of inputs.
+<<% endif %>>
+    # D. Final functional assertions. The runner checks pending/extra outputs.
+    raise NotImplementedError("Define the functional sequence and checks")
 
 
-# 3. Authored configuration, stimulus and independent expected results.
+# 5. Scenario definition, independent of simulator handles.
 def build(seed: int = SEED) -> Scenario:
-    """Define the experiment; no simulator access during validation."""
-    # Keep model_config algorithmic; map hardware parameters and ordered CSR
-    # accesses here, not in the reference Model. A replay may load a verified
-    # vector artifact instead of constructing a new independent oracle.
-    # Use {} for an intentionally empty input/expected mapping. Every output
-    # needs an expectation or an explicit ignore policy; do not omit checks.
-    inputs = None
-    expected = None
-    if inputs is None or expected is None:
+    """Describe the authored experiment without accessing the DUT."""
+    if (INPUTS is None or EXPECTED is None
+            or any(records is None for records in INPUTS.values())
+            or any(frames is None for frames in EXPECTED.values())):
         raise NotImplementedError("Define input transactions and independent expected results")
-    return Scenario(NAME, sequence=sequence, seed=seed,
-                    model_config={}, rtl_parameters={}, csr_config=(),
-                    inputs=inputs, expected=expected)
+    return Scenario(
+        NAME,
+        sequence=sequence,
+        seed=seed,
+        model_config=MODEL_CONFIG,
+        rtl_parameters=RTL_PARAMETERS,
+        csr_config=CSR_CONFIG,
+        inputs=INPUTS,
+        expected=EXPECTED,
+    )

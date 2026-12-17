@@ -1,5 +1,5 @@
 """Basic MAC reset and CSR smoke workload."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario
+from support import Scenario
 from .reset_defaults import build as build_reset_defaults
 
 

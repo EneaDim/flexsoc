@@ -16,7 +16,7 @@ Each guided project connects engineering theory to actual commands and observed 
 | [04. Processorless SoC](04_processorless_soc.md) | UART-controlled GPIO and Timer, composition and system DV |
 | [05. Processor-based SoC](05_processor_soc.md) | Ibex, RV32 firmware and observed system execution |
 
-Each tutorial includes its own executable lifecycle. The Single Clock DSP includes the mapped and physical ASIC continuation; the processorless tutorial includes the AXI4 Full memory variant.
+Each tutorial includes its own executable lifecycle, explicit SDC-backed CDC/RDC, independent DFT screening, and inspection of the standalone TB workspace. Ethernet, Single and Multi include a concrete Model export and RTL import of the same checked vectors. The SoC tutorials retain their system-specific oracles and firmware workloads rather than inventing a numerical vector dependency. The Single Clock DSP includes the mapped and physical ASIC continuation; the processorless tutorial includes the AXI4 Full memory variant.
 
 ## 🎯 Suggested learning routine
 

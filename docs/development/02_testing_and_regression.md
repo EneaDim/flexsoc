@@ -133,8 +133,21 @@ successful `tee` from masking failure. The following requires zero skips.
     make lint 2>&1 | tee "$CAMPAIGN/logs/01-lint.log"
     python -m pytest -v -rs --require-eda tests/unit 2>&1 | tee "$CAMPAIGN/logs/02-unit.log"
     python -m pytest -v -rs --require-eda tests/integration 2>&1 | tee "$CAMPAIGN/logs/03-integration.log"
+    make e2e PYTEST_ARGS="-rs --require-eda --durations=20" 2>&1 | tee "$CAMPAIGN/logs/04-e2e.log"
 )
 ```
+
+Alternatively, `make test` executes Unit, Integration and non-ASIC E2E
+in order. It does not execute the full ASIC E2E workflows. Run
+`make e2e-asic PYTEST_ARGS="-rs --require-eda --durations=20"` only after
+these checks pass, or use `make test-all` for the complete ordered campaign.
+
+The Make targets capture test output, keep failure tracebacks compact and
+report the 20 slowest tests by default. Failed tests retain their captured
+output. Use `PYTEST_ARGS="-s"` for live output during focused debugging, or
+`make e2e PYTEST_ARGS="--lf --lfnf=none --require-eda"` to investigate cached
+failures without repeating successful E2E tests. Retain the full campaign log
+and rerun the complete selection for final acceptance.
 
 Do not treat skipped tests, timeouts, an aggregate runner exit status or
 example report values as native qualification. Retain failing logs and fix the

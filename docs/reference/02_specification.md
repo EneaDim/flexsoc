@@ -160,7 +160,8 @@ uses one. Do not use the testplan as a list of claims that a test has passed.
 | `qualification_gates` | Optional nonempty unique list of supported L2 gates; valid only with `qualification_level: L2` |
 
 The supported explicit L2 gate names are `graph`, `sdc`, `lint`, `cdc`, `rdc`,
-`formal`, `functional` and `coverage`. A generic stage label or the
+`formal`, `functional`, `coverage` and `dft`. DFT is an opt-in pre-scan
+shift screening gate; the other gates remain mandatory. A generic stage label or the
 Qualification command is not an allocation. Trace interprets existing gates
 and actual test observations according to its own policy; accepting the YAML
 alone cannot satisfy them.

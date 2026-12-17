@@ -1,96 +1,17 @@
-"""Portable, integer-valued Model Test vectors and their existing Evidence."""
+"""Framework reader and transfer of sealed Model Test vectors."""
 from __future__ import annotations
 
-import json
-import re
 import shutil
 from pathlib import Path
-from typing import NamedTuple
 
 from flexsoc.tasks.core.evidence.store import EvidenceStore
-
-
-def _identifier(value: object) -> bool:
-    return isinstance(value, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", value) is not None
-
-
-def _identity(case: str, seed: int) -> str:
-    """Use a stable case and seed as the filename, never an authored path."""
-    if not _identifier(case) or type(seed) is not int or seed < 0:
-        raise ValueError("invalid vector case or seed")
-    return f"{case}-{seed}.json"
-
-
-def _scalar(value: object) -> bool:
-    return type(value) in (int, bool, str)
-
-
-def validate_vectors(data: dict) -> None:
-    """Check schema, field widths and signed numerical codes without coercion."""
-    if (not isinstance(data, dict)
-            or set(data) != {"schema", "case", "seed", "configuration", "inputs", "expected"}
-            or type(data["schema"]) is not int or data["schema"] != 1):
-        raise ValueError("invalid portable vector schema")
-    _identity(data["case"], data["seed"])
-    config = data["configuration"]
-    if not isinstance(config, dict) or any(
-            not _identifier(key) or not (_scalar(value) or
-                isinstance(value, list) and all(_scalar(item) for item in value))
-            for key, value in config.items()):
-        raise ValueError("invalid vector configuration")
-    for direction in ("inputs", "expected"):
-        streams = data[direction]
-        if not isinstance(streams, dict) or not streams:
-            raise ValueError(f"missing vector {direction}")
-        for name, stream in streams.items():
-            if (not _identifier(name) or not isinstance(stream, dict)
-                    or set(stream) != {"fields", "records"}):
-                raise ValueError(f"invalid vector stream: {name}")
-            fields, records = stream["fields"], stream["records"]
-            if not isinstance(fields, dict) or not fields:
-                raise ValueError(f"missing vector fields: {name}")
-            for field, fmt in fields.items():
-                if (not _identifier(field) or not isinstance(fmt, dict)
-                        or set(fmt) != {"width", "signed"}
-                        or type(fmt["width"]) is not int or not 1 <= fmt["width"] <= 4096
-                        or type(fmt["signed"]) is not bool):
-                    raise ValueError(f"invalid vector field format: {name}.{field}")
-            if not isinstance(records, list) or not records:
-                raise ValueError(f"missing vector records: {name}")
-            for record in records:
-                if not isinstance(record, dict) or set(record) != set(fields):
-                    raise ValueError(f"vector record fields disagree: {name}")
-                for field, value in record.items():
-                    fmt = fields[field]
-                    bits = fmt["width"] - int(fmt["signed"])
-                    low = -(1 << bits) if fmt["signed"] else 0
-                    if type(value) is not int or not low <= value < (1 << bits):
-                        raise ValueError(f"vector value out of range: {name}.{field}")
-
-
-def write_vectors(artifact_dir: Path, data: dict) -> Path:
-    """Export checked values under the native Model Test artifact directory.
-
-    This is not a PASS decision: only the native runner and Evidence can
-    establish that the authored case actually passed.
-    """
-    validate_vectors(data)
-    path = artifact_dir / "vectors" / _identity(data["case"], data["seed"])
-    if any(part.is_symlink() for part in (path, *path.parents)):
-        raise ValueError(f"unsafe vector artifact path: {path}")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # Reject duplicate exports rather than silently replacing another test's data.
-    with path.open("x", encoding="utf-8") as stream:
-        json.dump(data, stream, indent=2, sort_keys=True, allow_nan=False)
-        stream.write("\n")
-    return path
-
-
-class VerifiedVectors(NamedTuple):
-    """Validated numerical data and the exact files consumed by replay."""
-
-    data: dict
-    dependencies: tuple[Path, ...]
+from flexsoc.templates.dv.rtl.functional.support.export import (
+    VerifiedVectors as VerifiedVectors,
+    validate_vectors as validate_vectors,
+    wire_records as wire_records,
+    write_vectors as write_vectors,
+    _identity,
+)
 
 
 def load_verified_vectors(run_dir: Path, case: str, seed: int, *,
@@ -129,12 +50,6 @@ def load_verified_vectors(run_dir: Path, case: str, seed: int, *,
     if store.inspect_one("dv/model") != evidence:
         raise ValueError("Model Test evidence changed while loading vectors")
     return VerifiedVectors(data, dependencies)
-
-
-def wire_records(stream: dict) -> tuple[dict[str, int], ...]:
-    """Convert validated signed numerical codes to unsigned HDL bit patterns."""
-    return tuple({field: value & ((1 << stream["fields"][field]["width"]) - 1)
-                  for field, value in record.items()} for record in stream["records"])
 
 
 def transfer_verified_vectors(source: Path, target: Path, case: str, seed: int) -> VerifiedVectors:

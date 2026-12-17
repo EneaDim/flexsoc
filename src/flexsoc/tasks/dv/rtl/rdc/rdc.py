@@ -7,6 +7,7 @@ from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.tasks.dv.rtl.crossing.structural import load_design
 from flexsoc.tasks.design.rtl.graph.ast import read_ast
 from flexsoc.tasks.dv.rtl.crossing.records import CrossingRecord
+from flexsoc.tasks.dv.rtl.crossing.sdc import attach_sdc_result, bind_clock_intent, resolve_sdc
 from flexsoc.tasks.dv.rtl.crossing.review import update_reviews
 from .checks import RULES, run_checks
 
@@ -22,6 +23,7 @@ class RdcRequest:
     message: str = ""
     reviewer: str = ""
     reference: str = ""
+    sdc: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,8 @@ class RdcTask(InternalTask[RdcResult]):
     def run(self) -> RdcResult:
         """Dispatch production or read-only inspection."""
         action = self.request.action
+        if self.request.sdc is not None and action != "run":
+            raise ValueError("SDC input requires the run action")
         if action == "run":
             return self.execute_analysis()
         if action == "docs":
@@ -113,11 +117,24 @@ class RdcTask(InternalTask[RdcResult]):
         state = graph.inspect()
         if state.status != "CLEAN":
             raise ValueError(f"Graph is {state.status}; run fx graph --run --itf {self.request.interface}")
-        snapshot = EvidenceStore(graph.run_dir).fingerprint(record.inputs())
+        selected_sdc = (record.sdc_path(self.request.sdc)
+                        if self.request.sdc is not None else None)
+        inputs = record.inputs(selected_sdc)
+        snapshot = EvidenceStore(graph.run_dir).fingerprint(inputs)
         config = json.loads(graph.flist.settings.read_text(encoding="utf-8"))
-        design = load_design(read_ast(state.ast), graph.top, config, consume_ast=True)
+        ast = read_ast(state.ast)
+        constraints = (resolve_sdc(selected_sdc.read_text(encoding="utf-8"), ast, graph.top)
+                       if selected_sdc is not None else None)
+        design = load_design(ast, graph.top, config, consume_ast=True)
+        del ast
+        sdc_details = None
+        if constraints is not None:
+            config, sdc_details = bind_clock_intent(constraints, design, config)
+            sdc_details["path"] = selected_sdc.relative_to(graph.run_dir).as_posix()
         data = run_checks(design, config, state.ports)
-        data.update(schema="flexsoc.rdc.slang.v10", top=graph.top,
+        if sdc_details is not None:
+            attach_sdc_result(data, sdc_details, design)
+        data.update(schema="flexsoc.rdc.slang.v12", top=graph.top,
                     interface=self.request.interface, sequential_elements=len(design.registers),
                     scope="rdc", analysis="Slang AST: supported static composite paths and conservative fallback")
         del design

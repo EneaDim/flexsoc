@@ -66,6 +66,7 @@ def test_all_rtl_scenarios_on_cocotb(tmp_path, monkeypatch, profile, model_count
     model = json.loads(execute("mtest", "--show", "--json"))
     assert model["status"] == "PASS"
     assert len(model["cases"]) == model_count
+    execute("rtest", "--setup")
     execute("rtest", "--validate")
     catalogue = json.loads(execute("rtest", "--show", "--json"))
     scenarios = tuple(catalogue["tests"])

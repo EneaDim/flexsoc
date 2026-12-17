@@ -55,14 +55,18 @@ def model_files(root: Path, languages: tuple[str, ...] | None = None) -> tuple[P
 
 
 def rtl_scenario_files(root: Path) -> tuple[Path, ...]:
-    """Track Python scenario packages and their authored input data recursively."""
-    return authored_files(root, None)
+    """Track scenario packages, local support and their authored data."""
+    return authored_files(root, None) + authored_files(root.parent / "support", None)
 
 
 def rtl_tb_files(root: Path) -> tuple[Path, ...]:
-    """Inventory authored TB helpers while excluding native simulator products."""
-    return authored_files(root, None, excluded=GENERATED_DIRECTORIES | {
+    """Inventory TB sources and shared local support, excluding simulator products."""
+    files = authored_files(root, None, excluded=GENERATED_DIRECTORIES | {
         "results.xml", "coverage.dat", "wave.fst", "wave.vcd"})
+    if (root.name == "cocotb" and root.parent.name == "tb" and
+            root.parent.parent.parent.name == "interfaces"):
+        files += authored_files(root.parents[3] / "support", None)
+    return files
 
 
 def csr_files(root: Path) -> tuple[Path, ...]:

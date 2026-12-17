@@ -101,8 +101,8 @@ From the repository root select the workspace with `FLEXSOC_WS` and one
 interface with `fx config --itf tlul`. First generate the appropriate top,
 then Filelist and Graph explicitly. Lint requires a current Filelist but not
 Graph; CDC and RDC require the current Graph, which verifies Filelist and live
-source/include closure. SDC is not a direct prerequisite of CDC/RDC. None of
-these analyses implicitly executes an upstream stage or repairs its records.
+source/include closure. SDC is an optional, explicitly selected CDC/RDC input.
+None of these analyses implicitly executes an upstream stage or repairs its records.
 
 ```bash
 fx flist --validate
@@ -114,6 +114,68 @@ fx cdc --validate
 fx rdc --run
 fx rdc --validate
 ```
+
+### Optional SDC input
+
+Use the existing SDC stage to generate or accept editable timing constraints,
+then select the exact file when running CDC or RDC:
+
+```bash
+fx sdc --run --itf tlul
+fx sdc --validate --itf tlul
+fx cdc --run --itf tlul --sdc design/rtl/interfaces/tlul/sdc/demo.sdc
+fx rdc --run --itf tlul --sdc design/rtl/interfaces/tlul/sdc/demo.sdc
+```
+
+The example assumes the configured IP name is `demo`. An independently
+written `.sdc` file inside the selected IP workspace may also be selected.
+Relative paths are workspace-relative. Outside files and symlinks are rejected;
+copy an external file into the workspace explicitly. No producer or acceptance
+is invoked by CDC/RDC. Selecting the canonical SDC stage file requires its
+current accepted Evidence. Both consumers record the selected SDC bytes (and
+that acceptance record/seal, when applicable). Summary/show/validate read the
+recorded selection; a change or removal makes the result stale.
+
+The supported declarative subset is documented in
+[the crossing conformance guide](../../tests/unit/dv/rtl/crossing/README.md).
+Explicit asynchronous groups are applied only to resolved observed clock
+roots; conflicts with Config fail explicitly. Clock periods follow the project
+nanosecond convention. Generated clocks resolve a physical master/source
+and an observed target. Transparent wiring and inversion can corroborate
+a 1:1 transform; a register-derived clock records the declared period but
+requires independent waveform/ratio verification. No synchronous relation
+is inferred merely from a generated-clock declaration. I/O delays and virtual clocks do not
+prove external launch domains, and no timing exception establishes protection.
+An unresolved physical clock creates an explicit coverage diagnostic.
+
+For one stable operating mode per run, use literal `set_case_analysis 0` or
+`1` with an exact port/pin selector that resolves to a scalar boundary input.
+The analyzer selects uniquely driven scalar clock/reset mux branches when
+that selector is resolved. Unconstrained analysis is the default. Each
+result records its assignments, selected event muxes and limitations. All
+observed data dependencies and clock/reset combinational review obligations
+remain; this does not prove safe mode switching. Other case propagation,
+forced internal/sequential values and general gate simplification are not
+established by this subset.
+
+Clock-group declarations and explicitly clock-to-clock `set_false_path`,
+`set_max_delay`, and `set_multicycle_path` are audited against the observed
+crossing clock pairs. Logical and physical exclusivity do not prune paths;
+only explicit asynchronous relations supplement Config. The report retains
+SDC source lines, matched assessment/protection counts, unresolved bindings
+and exception references on matching findings. RDC uses the endpoints' clock
+roots, not reset names. A timing cut affecting an observed timed CDC path
+requires independent timing review. No exception changes a protection or
+assessment. `NO_OBSERVED_CROSSING` is not proof of an empty STA path or valid
+exception. Pin/through/edge-specific exceptions, Tcl expansion and complete
+STA exception precedence are not supported here; use native timing analysis
+for actual path matching and timing qualification.
+
+OpenSTA already implements full timing constraint semantics for FlexSoC's
+netlist-based signoff stages. RTL crossing analysis uses the existing Slang
+Graph and a bounded declarative constraint reader rather than requiring
+synthesis, Liberty, a PDK or arbitrary Tcl execution. No new SDC Task or
+executor is introduced.
 
 An explicit run can produce a technical FAIL; do not use a failing command's
 exit status alone to decide whether an intact report exists. Diagnose it
@@ -235,10 +297,16 @@ change warnings globally just to obtain green summaries.
 
 The reader consumes lossless Slang `ast.json.gz` (or historical `ast.json`), compact `graph.json`, `rtl.f`, its
 manifest and `.fx/settings.json`. The producer verifies the snapshot
-again before publication. CDC also consumes its optional authored intent
-file; changing it does not invalidate RDC. Each scope has independent
-technical and review records. Current schema identities are
-`flexsoc.cdc.slang.v11` and `flexsoc.rdc.slang.v10`.
+again before publication. CDC, RDC and DFT use the same persisted Graph
+and shared `Design` extraction from its elaborated AST, not independent
+RTL text parsers. Each scope has independent technical and review records;
+SDC is an explicit optional analysis input. Current schema identities are
+`flexsoc.cdc.slang.v13`, `flexsoc.rdc.slang.v12` and
+`flexsoc.dft.slang.v3`. Older structural results require an explicit rerun.
+Ordinary wire/uwire declaration assignments from the Slang AST use the same
+continuous-assignment extraction as explicit `assign` statements. Variable
+initializers and unsupported net timing/strength semantics remain coverage
+limitations rather than inferred transparent wiring.
 
 The shared engine follows elaborated registers, event controls, instance
 ports, aliases, assignment dependencies and static lane identities. It
@@ -257,6 +325,26 @@ Unsupported procedural control, wider/opaque layouts,
 sequential blocking writes, memories and function effects can leave coverage
 gaps. Latches contribute possible data and enable dependencies, not a timing
 model. There is no Yosys fallback or native simulation in these Tasks.
+
+### Large designs and analysis cost
+
+The shared dependency worklist schedules each observed lane once per query.
+Whole-signal dependencies do not replace exact launch lanes. CDC normalizes
+clock domains before comparing register pairs and avoids a crossing search
+when every endpoint has the same proven clock and edge. RDC can avoid a
+receiver search only when every asynchronous launch has the same proven
+reset domain as that receiver and the existing crossing rule cannot apply.
+Unresolved events, resetless receivers and synchronous resets still retain
+their conservative screening. Reconvergence is evaluated when its required
+distinct domains or candidate paths exist; independent boundary and event
+checks remain enabled. Identical source-location cones are reused within
+one analysis, not persisted as a cache. These optimizations do not change
+rule semantics, coverage diagnostics, review obligations or the report schema.
+
+When profiling, distinguish AST decoding/extraction, rule execution, trace
+construction, report encoding and Evidence inspection. A CLI JSON result
+contains observations, not Python function timings. Keep the `.prof` file
+from `python -m cProfile -o` to inspect cumulative function costs.
 
 ### Common crossing CLI reference
 
@@ -347,7 +435,6 @@ Multiple or mixed drivers do not qualify a direct stage.
 | CDC-014 | Handshake and toggle-pulse candidates | PASS for matched structural toggle/ACK guards; review unqualified handshakes and toggle/XOR candidates. Protocol liveness, event spacing, timing and reset recovery remain obligations. |
 | CDC-015 | Registered Gray encoding candidate | PASS for recognized unit-step updates and qualified receiving chain; otherwise review. Initial alignment, reset transitions and physical skew remain obligations. |
 | CDC-016 | Gray pointer chains and dual-clock storage candidates | Inspect reciprocal pointer chains and dual-clock storage associations; review FIFO ordering, full/empty and data validity. |
-| CDC-017 | Static signal intent | Compare authored static intent against observed inputs; missing intent is NOT_RUN, empty intent is not applicable; invalid declarations fail. |
 | CDC-018 | IP boundary clock/stream intent consistency | Compare boundary clock and stream declarations against saved Graph port facts; review unresolved or mismatched intent, not inferred external launch clocks. |
 
 ### Protection labels and remaining obligations
@@ -388,26 +475,24 @@ with matching opposite-domain address dependencies. `encoding_recognized:
 false` must not be interpreted as Gray. Full/empty correctness, ordering,
 capacity and memory/read variants remain unproven.
 
-### Optional static input intent
+### Boundary checks and engineering references
 
-`dv/rtl/cdc/<itf>/intent.tcl` may declare static input intent for CDC-017. This
-is a literal restricted parser, not general Tcl or an assertion evaluator:
+Accellera is an engineering reference only. The structural rules use
+observed Slang Graph facts, existing Config and explicitly selected SDC;
+no imported module or port contract participates in execution. CDC-018
+compares the observed first/last-FF boundary against configured clocks and
+stream associations. RDC-002 and RDC-018 retain reset polarity and boundary
+checks. Ordinary full-RTL hierarchical dependencies remain analyzed through
+the shared extraction, including paths between distinct instances.
 
-```tcl
-accellera_cdc::set_module -name demo
-accellera_cdc::set_port -name sample_i -direction input -cdc_static clk_i
-```
-
-Use the actual elaborated top, existing data input and declared clock inputs.
-Multiple clocks can use `{clk_a clk_b}`. Whole-line comments and backslash
-continuations are accepted; optional `-type data` follows `-direction input`.
-Unknown commands/options, substitutions, duplicate declarations and wrong
-module names are rejected.
-
-Missing intent is NOT_RUN, empty applicable intent
-is N/A, invalid references fail. A valid declaration creates a behavioral
-obligation, never suppresses a crossing. The user owns the file; CDC does not
-create or edit it.
+CDC-017 is retired: its former pseudo-static declaration check depended on
+an imported contract. A stable SDC case assignment is a mode assumption,
+not proof that an input changes only while clocks are stopped. CDC-018
+continues to expose absent launch-clock intent; temporal pseudo-static
+behavior is not independently qualified by this structural screening.
+Existing rule IDs are not renumbered. A legacy `intent.tcl` in a user's
+workspace is not consumed, tracked or automatically deleted. Export of
+Accellera collateral and qualified black-box abstraction are outside scope.
 
 <a name="6-rdc-reset-domain-crossings"></a>
 
@@ -467,7 +552,7 @@ common assertion without merging their downstream domains.
 | RDC-006 | Reset driven by incompatible clock domain | Inspect registered reset drivers against receiving clock domains; flag incompatible or unresolved drivers. |
 | RDC-007 | Candidate reset synchronizer structure | Recognize direct reset synchronizer structures and receiver associations; PASS for a qualified observed chain, with release and implementation obligations retained. |
 | RDC-008 | Candidate reset synchronizer intermediate fanout | Inspect intermediate reset-chain fanout; flag unsafe or unestablished consumers. |
-| RDC-009 | Independent reset-domain crossing | Inventory independent reset-domain dependencies; distinguish recognized reset distribution from data transfer; review isolation or sequencing. |
+| RDC-009 | Independent reset-domain crossing | Inventory independent or unresolved reset-domain dependencies; distinguish recognized reset distribution from data transfer; review isolation or sequencing. |
 | RDC-010 | Async-reset to resetless crossing | Inventory async-reset to resetless dependencies; review resetless capture safety. |
 | RDC-011 | Multiple reset-domain data reconvergence | Inspect data reconvergence from multiple reset domains; review unresolved coherence. |
 | RDC-012 | Combinational reset driver screening | Inspect combinational reset drivers; review glitch and assertion integrity assumptions. |
@@ -657,7 +742,7 @@ unit probes cannot replace that evidence.
 - [Slang command-line reference](https://www.sv-lang.com/command-line-ref.html)
 - [Verilator 5.050 guide source](https://github.com/verilator/verilator/blob/v5.050/docs/guide/exe_verilator.rst)
 - [Verible lint rule reference](https://chipsalliance.github.io/verible/lint.html)
-- [Accellera CDC/RDC standard 1.0 release](https://accellera.org/news/press-releases/427-accellera-approves-clock-and-reset-domain-crossing-standard-1-0-for-release): IP abstraction and integration collateral context. FlexSoC structural checks are not a claim of standards conformance.
+- [Accellera CDC/RDC standard 1.0 release](https://accellera.org/news/press-releases/427-accellera-approves-clock-and-reset-domain-crossing-standard-1-0-for-release): engineering reference for structural checks and IP integration considerations, not a runtime input or a claim of standards conformance.
 
 The native versions are determined by the repository toolchain lock; live
 upstream rule catalogs may describe later versions.
@@ -670,3 +755,39 @@ upstream rule catalogs may describe later versions.
 2. Which obligations remain even if a structural crossing is classified as protected?
 
 **➡️ Continue:** [Next reference chapter](06_functional_verification.md).
+
+### Independent RTL DFT screening
+
+`fx dft --run --itf reg_iface --sdc shift/probe.sdc` screens pre-scan shift-mode
+intent using the already recorded Slang Graph. Supply a workspace-local SDC
+for the actual shift mode, including the relevant primary clocks and stable
+reset/control assumptions. An omitted SDC leaves test intent unresolved.
+The canonical generated constraint is `<top>.sdc` in the interface SDC folder;
+separate mode directories may retain the same basename. The template describes
+optional operating-mode declarations without applying example assumptions.
+
+`fx dft --docs`, `--summary`, `--show`, `--debug ID`, and `--validate` use the shared stage
+lifecycle; `--accept` and `--revoke` record explicit engineering decisions.
+Results live under `dv/rtl/dft/<itf>/`, independently of CDC and RDC. A changed
+SDC or Graph invalidates the recorded closure. The initial rules screen
+observed input clock binding, asynchronous reset inactivity and incomplete
+sequential events. PASS is scoped to these structural checks; no scan-chain
+insertion, ATPG, fault coverage, capture-mode or transition proof is implied.
+Native OpenROAD DFT is a separate implementation capability, not a prerequisite
+or a substitute for this RTL screening.
+
+The extended pre-scan catalog adds recognized synchronous reset inactivity,
+unresolved combinational event controls (including mux/gate bypass), and
+scan clock/edge partitioning obligations. Case assumptions consumed directly
+by DFT clock/reset checks are distinguished from unused mux assumptions;
+other constraint and extraction diagnostics remain visible. Gate truth tables,
+scan-enable behavior and scan-chain connectivity are not inferred from port
+names. Explicitly qualify the scan architecture and control behavior with
+appropriate netlist inputs and native implementation tools. Black boxes and
+latch coverage limitations cannot establish a structural PASS.
+
+An L2 Testplan may explicitly allocate `qualification_gates: [dft]`. The
+existing qualification policy requires a current, sealed, review-closed DFT
+result with an explicit shift SDC bound to an observed clock partition.
+DFT is not a mandatory gate for unallocated interfaces or IPs. Qualification
+reads the recorded result; it never runs the DFT producer.

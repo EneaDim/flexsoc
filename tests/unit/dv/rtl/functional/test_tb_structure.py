@@ -80,7 +80,7 @@ def test_setup_validate_and_read_only(tmp_path):
     assert not (run / ".fx/evidence/dv/rtl/tb/reg_iface" / "cocotb" / "evidence.json").exists()
     assert {path.name for path in created.outputs} == {"demo_tb.sv", "demo_tb.py", "Makefile"}
     assert {path.name for path in created.root.iterdir()} == {"demo_tb.sv", "demo_tb.py", "Makefile"}
-    assert "from flexsoc.tasks.dv.rtl.functional.tests import Testbench" in (created.root / "demo_tb.py").read_text()
+    assert "from support import Testbench" in (created.root / "demo_tb.py").read_text()
     preserved = task("setup", period=10)
     assert preserved.status == "PRESERVED"
     accepted = task("validate")
@@ -88,6 +88,11 @@ def test_setup_validate_and_read_only(tmp_path):
     assert accepted.evidence_state == "CLEAN"
     record = EvidenceTask(EvidenceRequest(run, "inspect", "dv/rtl/tb/reg_iface/cocotb")).run().entries[0]
     assert record.integrity == "VERIFIED" and record.freshness == "CLEAN"
+    support = run / "dv/rtl/functional/support/scoreboard.py"
+    assert support.relative_to(run).as_posix() in record.inputs
+    support.write_text(support.read_text() + "\n# Authored support revision\n")
+    assert EvidenceTask(EvidenceRequest(run, "inspect", "dv/rtl/tb/reg_iface/cocotb")).run().entries[0].freshness == "STALE"
+    task("validate")
     before = {p: p.stat().st_mtime_ns for p in created.outputs}
     read = task("show")
     assert read.status == "CLEAN"
@@ -180,8 +185,8 @@ endmodule
     result = TBTask(TBRequest(tmp_path, run, "setup", "reg_iface",
                               period_ns=10)).run()
     harness = (result.root / "demo_tb.py").read_text()
-    assert "tb.add_stream('source', direction='input'" in harness
-    assert "tb.add_stream('sink', direction='output'" in harness
+    assert "'source', direction='input'" in harness
+    assert "'sink', direction='output'" in harness
     assert "StreamDriver" not in harness and "StreamMonitor" not in harness
     assert "rx_sample_i" in harness and "rx_valid_i" in harness
     call = next(n for n in ast.walk(ast.parse(harness))
@@ -296,7 +301,7 @@ def test_generated_cocotb_requires_actual_output_checks(tmp_path):
                                period_ns=10)).run()
     harness = (created.root / "demo_tb.py").read_text()
     assert "await ScenarioRunner().run(dut, build_tb)" in harness
-    assert "from flexsoc.tasks.dv.rtl.functional.tests import Testbench" in harness
+    assert "from support import Testbench" in harness
     assert ".vec" not in harness
 
 

@@ -1,7 +1,7 @@
 """Reject invalid/busy command combinations without changing the active epoch."""
 from dataclasses import asdict
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 from ..equalizer import CSR, EqualizerConfig, FixedAdaptiveEqualizer, configuration, program, check_snapshot
 
 

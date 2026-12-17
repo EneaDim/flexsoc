@@ -1,6 +1,6 @@
 """Timer verification through public CSRs and the interrupt pin."""
 import random
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 
 CLK = "clk_i"
 IRQ = "intr_timer_expired_hart0_timer0_o"

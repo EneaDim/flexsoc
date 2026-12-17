@@ -571,15 +571,44 @@ contain the formal-only verification source set.
 > **🔎 Engineering checkpoint.** Identify source/destination domains and reset assumptions for each crossing. Distinguish structural observations from protocol-level correctness.
 
 ```bash
-fx cdc --run
-fx cdc --validate
+SDC="design/rtl/interfaces/$ITF/sdc/demo.sdc"
+fx cdc --run --itf "$ITF" --sdc "$SDC"
+fx cdc --validate --itf "$ITF"
 fx cdc --show
-fx rdc --run
-fx rdc --validate
+fx rdc --run --itf "$ITF" --sdc "$SDC"
+fx rdc --validate --itf "$ITF"
 fx rdc --show
 fx cdc --summary
 fx rdc --summary
 ```
+
+### Inspect pre-scan DFT independently
+
+CDC, RDC and DFT consume the same persisted Slang Graph (`graph.json` and
+`ast.json.gz`). The selected SDC is a separate, explicit intent input; none
+of these stages regenerates Graph or executes another analysis. Review the
+clock/reset roots, crossing endpoints, rule findings, timing-exception audit
+and residual obligations before drawing conclusions. A timing exception is
+not a CDC/RDC waiver.
+
+```bash
+fx dft --run --itf "$ITF" --sdc "$SDC"
+fx dft --validate --itf "$ITF"
+fx dft --show --itf "$ITF"
+fx dft --summary --itf "$ITF"
+```
+
+This first screening deliberately uses the accepted functional SDC. The lab
+has not established a scan-shift mode; a REVIEW for unresolved shift controls,
+reset inactivity or multiple partitions is a valid engineering observation.
+A technical FAIL must be diagnosed, not waived. If the run reports a nonzero
+exit, inspect `--show` separately. Do not copy illustrative mode assumptions
+into the functional SDC to make DFT pass. A genuine shift experiment requires
+its own workspace-local `<top>.sdc` with justified stable controls. DFT PASS
+covers only the implemented pre-scan structural checks, not scan insertion,
+ATPG or fault coverage. DFT is optional for L2 unless explicitly allocated by
+the Testplan; an allocated gate also needs current, verified, review-closed
+Evidence. See [DFT screening and review](../reference/05_structural_verification.md#independent-rtl-dft-screening).
 
 `cdc --run` and `rdc --run` analyze the saved graph for clock and reset
 crossings respectively; `--validate` checks recorded results, `--show`
@@ -641,6 +670,31 @@ fx rtest --show --interfaces
 fx rtest --show
 ```
 
+### Inspect the autonomous verification workspace
+
+```bash
+FUNCTIONAL="$PWD/dv/rtl/functional"
+ls "$FUNCTIONAL/support"
+find "$FUNCTIONAL/scenarios" -name '*.py' -print
+ls "$FUNCTIONAL/interfaces/$ITF/tb/cocotb"
+```
+
+The generated wrapper, Python testbench and Makefile bind the actual Graph
+ports. Authored `scenarios/` define configuration, stimulus, independent
+expectations and checks. The local `support/` owns drivers, runtime,
+scenario loading, scoreboard and vector export. See the
+[TB and scenario contract](../reference/06_functional_verification.md#scenario-api)
+for the six generated Python modules. Use local imports (`from support import
+Scenario`), not backend imports. Setup preserves authored edits; never replace
+an older workspace's support without an explicit migration.
+
+Use [direct Make/Cocotb execution](../reference/06_functional_verification.md#execute-a-generated-testbench-independently)
+if you want to run the generated testbench without FlexSoC installed. Supply
+its resolved RTL filelist, any scenario-specific parameters, the local CSR
+map and the Model data/code actually consumed by the case. Direct Make does
+not produce framework Evidence or qualification; the commands in this lab use
+`rtest --run` to record those results.
+
 `tb --setup` generates the Cocotb testbench and build collateral for the
 selected top; `tb --validate` checks the generated/accepted testbench.
 `rtest --setup` creates editable scenarios, not tests of the finished IP.
@@ -674,6 +728,36 @@ this selection is remembered. Under `dv/rtl/functional/interfaces/$ITF/results/s
 `control.jsonl`, `config.json`, and the input/expected/actual records. A
 requested transfer is not necessarily an accepted transfer. Check that the
 scenario actually makes positive checks and compares observed I/Q data.
+
+### Replay the verified interpolation workload
+
+The independent Python Model Test at
+`dv/model/scenarios/components/interpolation.py` publishes
+`dv/model/results/python/vectors/interpolation-1.json` only after its checks.
+The RTL importer is `dv/rtl/functional/scenarios/timing_recovery/interpolation.py`.
+It reads the data through `support.export.read_vectors`, converts signed I/Q
+codes with `wire_records` and uses the exported expectations in the scoreboard.
+It also specifies the gearbox and samples-per-symbol parameter values and
+checks the CSR snapshots; it does not derive expected outputs from RTL.
+
+```bash
+python -m json.tool dv/model/results/python/vectors/interpolation-1.json
+cat dv/rtl/functional/scenarios/timing_recovery/interpolation.py
+fx rtest --run --test interpolation --seed 1 --coverage --itf "$ITF"
+fx rtest --show --test interpolation --itf "$ITF"
+RESULT="dv/rtl/functional/interfaces/$ITF/results/interpolation"
+python -m json.tool "$RESULT/run.json"
+python -m json.tool "$RESULT/config.json"
+cat "$RESULT/control.jsonl"
+find "$RESULT" -maxdepth 2 -type f | sort
+```
+
+Compare the twelve accepted I/Q samples and three independently expected
+symbols with the actual outputs. The runtime can wait on independent clock
+domains; the scenario does not assume one output per input. The backend
+checks the Model seal separately from the local data reader. Other scenarios
+such as `async_clocks`, `source_switch` and `backpressure` exercise different
+control and transfer contracts; the full catalogue below includes them.
 
 Now execute the entire accepted scenario catalogue, including nested authored
 scenario modules. The smoke case is deliberately included again in the complete

@@ -124,11 +124,13 @@ def mapped_pin_aliases(document: dict, top: str) -> dict:
             index = offset + (len(bits) - i - 1 if net.get("upto") else i)
             alias = name if len(bits) == 1 and not offset else f"{name}[{index}]"
             by_bit.setdefault(bit, set()).add(alias)
+    ordered = {bit: sorted(names) for bit, names in by_bit.items()}
+    del by_bit
     aliases = {}
     for instance, cell in module.get("cells", {}).items():
         for port, bits in cell.get("connections", {}).items():
-            if len(bits) == 1 and type(bits[0]) is int and bits[0] in by_bit:
-                aliases[f"{instance}/{port}"] = sorted(by_bit[bits[0]])
+            if len(bits) == 1 and type(bits[0]) is int and bits[0] in ordered:
+                aliases[f"{instance}/{port}"] = ordered[bits[0]].copy()
     return aliases
 
 

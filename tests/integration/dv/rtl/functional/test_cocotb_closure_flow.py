@@ -72,6 +72,7 @@ def test_real_cocotb_transport_and_scenario_closure(
         ("model", "--validate"),
         ("mtest", "--validate"),
         ("mtest", "--run"),
+        ("rtest", "--setup"),
         ("rtest", "--validate"),
         ("rtl", "--validate"),
         ("rtl", "--top", "--itf", interface),

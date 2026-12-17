@@ -181,3 +181,9 @@ one mapped workload and stops before IMPL. It deliberately defers EQY; omit
 `--skip-eqy` to request post-synthesis equivalence. Investigate failures
 before promotion or continuing physical implementation. A completed PPA
 report is not qualification of every trial. See the [reporting contract](../docs/development/04_reporting.md).
+
+## Structural performance benchmark
+
+`profile_structural.py` is a read-only Linux/WSL developer diagnostic for an
+existing Graph reproducer ZIP. See [performance engineering](../docs/development/01_execution.md#performance-engineering-and-native-ownership).
+It does not publish evidence or replace the public workflow runner.

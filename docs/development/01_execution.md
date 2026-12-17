@@ -226,3 +226,40 @@ Use the actual authored inputs and recorded results to answer these questions. A
 3. Which data is telemetry rather than technical Evidence?
 
 [↑ Return to the chapter index](readme.md)
+
+## Performance engineering and native ownership
+
+Native EDA tools own design transformations and physical calculations. Python
+owns orchestration, structural screening, evidence, result normalization and
+read-only cross-domain correlation. Do not introduce Python rewrites of native
+design artifacts. Synthesis selects reset-preservation cell identities from the native JSON
+and applies attributes in Yosys; native selection and EQY regressions are
+required before accepting this change in a release.
+
+Measure before optimizing. Record input identity, tool versions, result
+cardinality, elapsed time, memory and output bytes. Distinguish tool execution
+from Python parsing, analysis and publication; never infer native CPU or memory
+from Python timings. Compare complete results, including limitations and review
+obligations. Do not weaken integrity or coverage for performance.
+
+For an existing Graph reproducer archive (settings, graph index and native AST),
+use the read-only developer benchmark on Linux/WSL:
+
+```bash
+python scripts/profile_structural.py "$HOME/flexsoc-rdc-reproducer.zip" --itf axi --scope cdc
+python scripts/profile_structural.py "$HOME/flexsoc-rdc-reproducer.zip" --itf axi --scope rdc
+```
+
+Each invocation measures a separate Python process. RSS is the cumulative
+process high-water mark in KiB, not a phase allocation. This diagnostic calls
+structural analysis directly; it does not run Slang, publish Evidence or measure
+the entire CLI lifecycle. Use `/usr/bin/time -v fx ...` on a disposable workspace
+for the full command, and existing native execution metrics for subprocesses.
+
+### Evidence and qualification
+
+Evidence hashes file contents in bounded blocks. Repeated verification is an
+intentional integrity boundary: a same-size edit with restored modification
+time must still be detected. Do not cache hashes by filesystem metadata or
+remove the pre/post-publication checks. Measure redundant verification on
+real lifecycle workloads before proposing changes to this shared contract.

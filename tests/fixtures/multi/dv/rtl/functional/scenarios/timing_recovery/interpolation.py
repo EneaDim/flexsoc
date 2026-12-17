@@ -1,16 +1,16 @@
 """Replay verified I/Q interpolation through the actual ADC transport."""
 from pathlib import Path
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
-from flexsoc.tasks.dv.vectors import load_verified_vectors, wire_records
+from support import Scenario, StreamExpectation, Testbench
+from support.export import read_vectors, wire_records
 from ..timing import FixedTiming, TimingConfig, check_snapshot, configuration
 
 
 def build(seed=1):
     """Freeze loop correction and replay the Model's checked complex ramp."""
-    # 1. Load the verified Model workload and check the hardware data format.
+    # 1. Load the portable Model workload and check the hardware data format.
     run = Path(__file__).resolve().parents[5]
-    vector = load_verified_vectors(run, "interpolation", seed)
+    vector = read_vectors(run, "interpolation", seed)
     data = vector.data
     cfg = TimingConfig(**data["configuration"])
     factor = 2

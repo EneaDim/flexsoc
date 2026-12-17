@@ -17,6 +17,7 @@ from flexsoc.tasks.core.evidence.store import EvidenceStore
 from flexsoc.templates.engine import templates
 from flexsoc.tasks.core.evidence.sources import model_files
 from flexsoc.tasks.design.model.reference import ReferenceModel
+from flexsoc.tasks.dv.vectors import validate_vectors
 from flexsoc.tasks.design.soc.verification import scaffold_context
 
 from .scenarios import LANGUAGES, ModelScenarios
@@ -179,6 +180,18 @@ class ModelTestsTask(InternalTask[ModelTestsResult]):
             for path in folder.rglob("*"):
                 if path.is_symlink():
                     raise ValueError(f"unsafe Model Tests artifact: {path}")
+                if path.is_file() and path.parent == folder / "vectors" and path.suffix == ".json":
+                    # Portable artifacts are data, not a native PASS assertion.
+                    # Validate them before publishing the overall Model result.
+                    try:
+                        vector = json.loads(path.read_text(encoding="utf-8"))
+                        validate_vectors(vector)
+                        if path.name != f"{vector['case']}-{vector['seed']}.json":
+                            raise ValueError("vector filename disagrees with identity")
+                    except (OSError, ValueError) as exc:
+                        failed = True
+                        with (folder / "stderr.log").open("a", encoding="utf-8") as log:
+                            log.write(f"\nInvalid portable vector {path.name}: {exc}\n")
                 if path.is_file() and path != folder / "model_tests":
                     outputs[path.relative_to(self.run_dir).as_posix()] = path
         test_status = ("FAILED" if failed or "FAILED" in cases.values()

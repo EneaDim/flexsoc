@@ -294,45 +294,6 @@ def test_fifo_candidate_requires_reciprocal_direct_gray_chains():
     assert not checks(design)["CDC-016"]["findings"]
 
 
-def test_literal_static_intent_is_review_not_crossing_suppression():
-    """Check static reference consistency without executing Tcl or hiding paths."""
-    from flexsoc.tasks.dv.rtl.cdc.checks import parse_static_intent
-
-    text = ("# Static input assumptions\naccellera_cdc::set_module -name top\n"
-            "accellera_cdc::set_port -name data -direction input \\\n"
-            "  -cdc_static {clk_a clk_b}\n")
-    intent = parse_static_intent(text, "top")
-    assert intent == {"data": ("clk_a", "clk_b")}
-    design = design_from(port("clk_a"), port("clk_b"), port("data"), variable("q"), variable("r"),
-                         process("clk_a", assignment(named("q"), named("data"))),
-                         process("clk_b", assignment(named("r"), named("q"))))
-    config = {"clock_domains": [{"clock": "clk_a"}, {"clock": "clk_b"}]}
-    plain = checks(design, config)
-    observed = {c["id"]: c for c in run_checks(design, config, static_intent=intent)["checks"]}
-    assert observed["CDC-004"]["findings"] == plain["CDC-004"]["findings"]
-    item = observed["CDC-017"]["findings"][0]
-    assert item["status"] == "REVIEW" and item["receivers"] == ["top.q"]
-    assert item["obligation"]
-    result = run_checks(design, config, static_intent={"absent": ("missing",)})
-    assert result["technical_status"] == "FAIL"
-    assert next(c for c in result["checks"] if c["id"] == "CDC-017")["status"] == "FAIL"
-
-
-@pytest.mark.parametrize("text", [
-    "accellera_cdc::set_module -name wrong",
-    "accellera_cdc::set_module -name top\nexec touch forbidden",
-    "accellera_cdc::set_module -name top\naccellera_cdc::set_port -name data -direction input -cdc_static $clock",
-    "accellera_cdc::set_module -name top\naccellera_cdc::set_port -name data -direction input -cdc_static {clk clk}",
-    "accellera_cdc::set_module -name top\naccellera_cdc::set_port -name data -direction input -cdc_static clk\naccellera_cdc::set_port -name data -direction input -cdc_static clk",
-])
-def test_static_intent_rejects_unsupported_or_duplicate_declarations(text):
-    """Refuse ambiguous or executable collateral rather than partially accepting it."""
-    from flexsoc.tasks.dv.rtl.cdc.checks import parse_static_intent
-
-    with pytest.raises(ValueError):
-        parse_static_intent(text, "top")
-
-
 def test_nested_typedef_struct_members_and_array_lanes():
     """Use Slang's serialized typedef and field layout, not field-name heuristics."""
     inner = "100 inner_t"
@@ -528,10 +489,10 @@ def test_trace_does_not_invent_cross_file_end_or_configuration_position():
                                     "source_file_end": "b.sv", "source_line_end": 19}, "register_assignment")
     assert loc.file == "a.sv" and loc.line == 8 and loc.end_line is None
     assert SourceLocation.from_node({"source_line": 3}, "process_start") is None
-    result = run_checks(Design(), {}, (), {"missing": ("clk",)})
-    finding = next(c for c in result["checks"] if c["id"] == "CDC-017")["findings"][0]
+    result = run_checks(Design(), {"input_clock_domains": {"missing": "clk"}}, ())
+    finding = next(c for c in result["checks"] if c["id"] == "CDC-018")["findings"][0]
     assert finding["rtl_trace"]["kind"] == "UNAVAILABLE"
-    assert finding["rtl_trace"]["configuration_reference"].endswith("intent.tcl")
+    assert finding["rtl_trace"]["configuration_reference"] == ".fx/settings.json"
     assert finding["rtl_trace"]["locations"] == []
 
 

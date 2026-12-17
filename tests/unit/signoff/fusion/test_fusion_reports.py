@@ -18,3 +18,11 @@ def test_fusion_exact_names():
         correlate(timing, instance_power("0.1 0.2 0.3 0.6 g9\n"))
     with pytest.raises(ValueError, match="conflicting"):
         instance_power("0.1 0.2 0.3 0.6 g0\n0.1 0.2 0.3 0.7 g0\n")
+
+
+def test_top_hotspots_retain_tie_order():
+    timing = {"checks": [{"startpoint": "a", "endpoint": "b", "path_group": "clk", "path_type": "max",
+                          "type": "check", "slack": 1e-10, "source_path": [{"instance": "g0"}]}]}
+    powers = {f"g{i}": {"total_w": i % 4} for i in reversed(range(100))}
+    expected = sorted(powers, key=lambda name: (-powers[name]["total_w"], name))[:10]
+    assert [row["instance"] for row in correlate(timing, powers)["hotspots"]] == expected

@@ -1,4 +1,5 @@
 """Verify generated fabrics and the actual enabled UART structural elaboration."""
+from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support
 from tests.support.paths import REPOSITORY as TEST_REPOSITORY
 import json
 import os
@@ -125,9 +126,12 @@ for name, text in tlgen.generate(xbar):
     # This proves the actual structural elaboration, not serial functional PASS.
 
 
-def test_fixture_scenario_contract():
+def test_fixture_scenario_contract(tmp_path):
     """Load the real authored serial scenario without inventing simulator results."""
-    path = FIXTURE / "dv/rtl/functional/scenarios"
+    import shutil
+    path = tmp_path / "dv/rtl/functional/scenarios"
+    shutil.copytree(FIXTURE / "dv/rtl/functional/scenarios", path)
+    prepare_support(path.parent)
     scenario = load_scenario(path, "host_system")
     scenario.validate(clocks={"clk_i"}, interfaces={})
     assert not scenario.csr_config and not scenario.rtl_parameters

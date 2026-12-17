@@ -1,5 +1,5 @@
 """Exercise the reset-to-idle transition and a stable idle state."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 from fsm_ip_model import inputs, outputs
 
 

@@ -1,5 +1,6 @@
 """Construct canonical crossing findings and source provenance."""
 from collections import Counter, defaultdict
+from functools import lru_cache
 from .design import Design, Register, SourceLocation
 
 def event_logic_findings(design: Design, config: dict, *, reset: bool = False) -> list[dict]:
@@ -13,6 +14,11 @@ def event_logic_findings(design: Design, config: dict, *, reset: bool = False) -
     for reg in design.registers.values():
         signal = reg.reset if reset else reg.clock
         edge = reg.reset_edge if reset else reg.edge
+        key = (signal, edge)
+        if key in groups:
+            groups[key]["receivers"].append(reg.name)
+            groups[key]["receiver_locations"].append({"name": reg.name, "file": reg.file, "line": reg.line})
+            continue
         if not signal or not design.has_combination(signal):
             continue
         # Follow the combinational cone until its sequential/input frontiers.
@@ -28,20 +34,18 @@ def event_logic_findings(design: Design, config: dict, *, reset: bool = False) -
                 pending.extend(design.links.get(node, ()))
         drivers, inputs = design.frontier({(signal, None)})
         boundary = {design.inputs[e] for e in inputs}
-        key = (signal, edge)
-        if key not in groups:
-            kind = "reset" if reset else "clock"
-            item = finding("RDC-012" if reset else "CDC-013", "REVIEW",
-                           f"Combinational {kind} driver; glitch freedom not established", destination=reg)
-            item.update(event_signal=design.names.get(signal, signal), event_edge=edge,
-                        logic_shapes=sorted(shapes) or ["OTHER_OR_OPAQUE"],
-                        event_cone=sorted(design.names.get(node, design.inputs.get(node, node)) for node in seen),
-                        declared_event_inputs=sorted(boundary & declared),
-                        other_boundary_inputs=sorted(boundary - declared),
-                        sequential_drivers=sorted(design.registers[e].name for e in drivers),
-                        receivers=[], receiver_locations=[],
-                        obligation=f"Establish glitch-free {kind} behavior for every permitted control transition and operating mode.")
-            groups[key] = item
+        kind = "reset" if reset else "clock"
+        item = finding("RDC-012" if reset else "CDC-013", "REVIEW",
+                       f"Combinational {kind} driver; glitch freedom not established", destination=reg)
+        item.update(event_signal=design.names.get(signal, signal), event_edge=edge,
+                    logic_shapes=sorted(shapes) or ["OTHER_OR_OPAQUE"],
+                    event_cone=sorted(design.names.get(node, design.inputs.get(node, node)) for node in seen),
+                    declared_event_inputs=sorted(boundary & declared),
+                    other_boundary_inputs=sorted(boundary - declared),
+                    sequential_drivers=sorted(design.registers[e].name for e in drivers),
+                    receivers=[], receiver_locations=[],
+                    obligation=f"Establish glitch-free {kind} behavior for every permitted control transition and operating mode.")
+        groups[key] = item
         groups[key]["receivers"].append(reg.name)
         groups[key]["receiver_locations"].append({"name": reg.name, "file": reg.file, "line": reg.line})
     return list(groups.values())
@@ -173,6 +177,18 @@ def add_source_trace(design: Design, result: dict, scope: str, crossings: list[t
                             events.add(root)
             event_references[ident] = events
         return event_references[ident]
+
+    @lru_cache(maxsize=32)
+    def locations_for(identifiers):
+        """Reuse identical observed cones; keep the exact original ordering."""
+        unique, missing = {}, set()
+        for ident in sorted(identifiers, key=lambda key: (design.names.get(key, ""), key)):
+            name, entries = add_locations(ident)
+            if not entries:
+                missing.add(name)
+            unique.update(entries)
+        return sorted(unique.values(), key=lambda ref: sort_keys[id(ref)]), sorted(missing)
+
     for check in result["checks"]:
         if check["status"] == "REVIEW":
             check["review_reason"] = ("COVERAGE_ONLY" if not check["findings"] else
@@ -259,23 +275,17 @@ def add_source_trace(design: Design, result: dict, scope: str, crossings: list[t
             # Include event drivers and the exact same source coordinates.
             for ident in tuple(referenced):
                 referenced.update(events_for(ident))
-            unique, missing = {}, set()
-            for ident in sorted(referenced, key=lambda key: (design.names.get(key, ""), key)):
-                name, entries = add_locations(ident)
-                if not entries:
-                    missing.add(name)
-                unique.update(entries)
-            refs = sorted(unique.values(), key=lambda ref: sort_keys[id(ref)])
+            refs, missing = locations_for(frozenset(referenced))
             item["rtl_trace"] = {"kind": "OBSERVED_DEPENDENCY_WITNESS" if path else "ASSOCIATED_LOCATIONS" if refs else "UNAVAILABLE",
                                  "path": [design.registers[key].name if key in design.registers else design.names.get(key, design.inputs.get(key, key)) for key in path],
                                  "protection_paths": [[design.registers[key].name if key in design.registers else design.names.get(key, design.inputs.get(key, key)) for key in chain] for chain in protection_paths],
                                  "locations": refs,
-                                 "unlocated_signals": sorted(missing),
+                                 "unlocated_signals": missing,
                                  "note": "Conservative dependency witness and associated source statements; not a complete sensitized path" if path else
                                          "Associated source positions, not an ordered dependency path" if refs else
                                          "No source position established; inspect the configuration or unresolved analysis context"}
-            if check["id"] in {"CDC-002", "CDC-017", "CDC-018", "RDC-018", "RDC-014"} or item.get("reset_relationship") == "COORDINATED_EPOCH":
-                item["rtl_trace"]["configuration_reference"] = "dv/rtl/cdc/<interface>/intent.tcl" if check["id"] == "CDC-017" else ".fx/settings.json"
+            if check["id"] in {"CDC-002", "CDC-018", "RDC-018", "RDC-014"} or item.get("reset_relationship") == "COORDINATED_EPOCH":
+                item["rtl_trace"]["configuration_reference"] = ".fx/settings.json"
     related_checks = defaultdict(set)
     for check in result["checks"]:
         for item in check["findings"]:

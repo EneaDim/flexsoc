@@ -27,12 +27,12 @@ class UniqueLoader(yaml.SafeLoader):
         return mapping
 
 
-# These are existing mandatory, interface-scoped L2 qualification gates.
+# These are supported interface-scoped L2 gates; DFT is explicitly allocated.
 # Neither an arbitrary stage name nor Qualification itself is an allocation.
 L2_GATE_LABELS = {
     "graph": "Graph / Filelist", "sdc": "SDC", "lint": "Lint",
     "cdc": "CDC", "rdc": "RDC", "formal": "Formal",
-    "functional": "RTL tests / Trace", "coverage": "Coverage",
+    "functional": "RTL tests / Trace", "coverage": "Coverage", "dft": "DFT",
 }
 
 

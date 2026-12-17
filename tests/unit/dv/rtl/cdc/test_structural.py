@@ -15,7 +15,7 @@ def test_clock_crossing_and_depth():
     assert checks["CDC-005"]["status"] == "REVIEW"
     assert checks["CDC-016"]["coverage"] == "PARTIAL"
     assert not checks["CDC-016"]["findings"]
-    assert checks["CDC-017"]["status"] == "NOT_RUN"
+    assert "CDC-017" not in checks
     design.registers["s"] = Register("top.s", "b", "", "posedge", "", "top.sv", 3, frozenset({"r"}), True, "r")
     result = run_checks(design, {})
     assert not next(c for c in result["checks"] if c["id"] == "CDC-005")["findings"]

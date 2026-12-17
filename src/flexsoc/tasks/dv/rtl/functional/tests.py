@@ -45,6 +45,7 @@ from flexsoc.tasks.dv.rtl.functional.scenario import (
 from flexsoc.tasks.dv.rtl.functional.waveform import WaveSignal as WaveSignal, WaveformViewer
 
 
+from .support_files import prepare_support, require_support
 from .contract import RTLTestsRequest, RTLTestsResult
 from .verification import RTLVerification
 from .simulator import Simulator
@@ -60,6 +61,7 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
 
     def setup(self) -> None:
         """Create missing authored sources, without overwriting edits."""
+        prepare_support(self.verification.root)
         self.verification.scenarios.mkdir(parents=True, exist_ok=True)
         self.verification.root.mkdir(parents=True, exist_ok=True)
         package = self.verification.scenarios / "__init__.py"
@@ -80,6 +82,8 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
                     soc=scaffold_context(self.verification.run_dir),
                     clock_names=[item["clock"] for item in self.verification.config.get("clock_domains", ())],
                     csr_names=sorted(self.verification.config.get("csr_banks", {})),
+                    interface_fields={name: tuple(binding["fields"]) for name, binding in
+                                      self.verification.config.get("verification_interfaces", {}).items()},
                     input_interfaces=[name for name, binding in self.verification.config.get("verification_interfaces", {}).items()
                                       if binding["direction"] == "input"],
                     output_interfaces=[name for name, binding in self.verification.config.get("verification_interfaces", {}).items()
@@ -88,6 +92,8 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
     def validate(self) -> None:
         """Validate all authored scenarios before accepting their inputs."""
         sources = self.verification.source_files()
+        if (self.verification.root / "support").exists():
+            require_support(self.verification.root)
         for source in sources:
             if source.is_symlink() or not source.is_file():
                 raise FileNotFoundError(f"RTL authored source missing: {source}")
@@ -209,7 +215,7 @@ class RTLTestsTask(InternalTask[RTLTestsResult]):
             inputs.update(vector_inputs)
         before = evidence.fingerprint(inputs)
         input_hashes = {path.relative_to(self.verification.scenarios).as_posix(): before[path.relative_to(run_root).as_posix()]
-                        for path in scenario_files}
+                        for path in scenario_files if path.is_relative_to(self.verification.scenarios)}
         result = Simulator(self.verification).execute_test(top, req.interface, target, self.verification.scenarios, sources,
                                    req.test, parameters=scenario.rtl_parameters, coverage=req.coverage,
                                    filelist=filelist, closure=closure, input_hashes=input_hashes)

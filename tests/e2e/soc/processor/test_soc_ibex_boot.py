@@ -119,7 +119,7 @@ def test_ibex_boot(tmp_path, buffered, interface):
     for scope in ("cdc", "rdc"):
         result = execute(scope, "--run", "--itf", interface, "--json", screening=True)
         execute(scope, "--validate", "--itf", interface)
-        assert result["interface"] == interface and len(result["checks"]) == 18
+        assert result["interface"] == interface and len(result["checks"]) == (17 if scope == "cdc" else 18)
     execute("tb", "--setup", "--itf", interface, "--period-ns", 10)
     execute("tb", "--validate", "--itf", interface)
     execute("rtest", "--setup")

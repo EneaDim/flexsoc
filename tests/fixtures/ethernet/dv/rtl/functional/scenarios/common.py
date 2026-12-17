@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import binascii
-from flexsoc.tasks.dv.rtl.functional.tests import Testbench
+from support import Testbench
 
 
 # 1. Independent frame encoding: bytes and MII/GMII wire symbols.

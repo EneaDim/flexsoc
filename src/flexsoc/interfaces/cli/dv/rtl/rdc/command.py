@@ -43,6 +43,8 @@ class RdcCLI:
 @click.option("--project-root", type=click.Path(path_type=Path), default=repository_root)
 @click.option("--itf", type=click.Choice(RTL_INTERFACES), default="reg_iface")
 @click.option("--run", "produce", is_flag=True, help="Execute supported structural checks.")
+@click.option("--sdc", type=click.Path(path_type=Path),
+              help="With --run: explicit SDC path inside the selected workspace (relative to its root).")
 @click.option("--validate", is_flag=True, help="Validate and renew current recorded Evidence; rerun stale analysis explicitly.")
 @click.option("--summary", is_flag=True, help="Summarize recorded checks (default).")
 @click.option("--show", is_flag=True, help="Show rule inventory and bounded finding previews.")
@@ -55,7 +57,7 @@ class RdcCLI:
 @click.option("--reference", help="Optional supporting verification reference.")
 @click.option("--require-closed/--no-require-closed", default=False, help="With --summary: exit nonzero unless engineering closure is complete.")
 @click.option("--json", "as_json", is_flag=True, help="Return the structured result, including the complete reference-encoded technical report.")
-def command(ws, project_root, itf, produce, validate, summary, show, debug, docs, accept, revoke,
+def command(ws, project_root, itf, produce, sdc, validate, summary, show, debug, docs, accept, revoke,
             message, reviewer, reference, require_closed, as_json):
     """Construct one request and render its structured result."""
     actions = [name for name, enabled in (("run", produce), ("validate", validate), ("summary", summary),
@@ -64,6 +66,8 @@ def command(ws, project_root, itf, produce, validate, summary, show, debug, docs
     if len(actions) > 1:
         raise click.UsageError("select one action (only --docs --debug RULE may be combined)")
     action = actions[0] if actions else "summary"
+    if sdc is not None and action != "run":
+        raise click.UsageError("--sdc requires --run")
     selector = next((value for value in (accept, revoke, debug) if value is not None), None)
     decision = action in {"accept", "revoke"}
     if decision and (not message or not message.strip()):
@@ -83,7 +87,7 @@ def command(ws, project_root, itf, produce, validate, summary, show, debug, docs
             raise click.UsageError("invalid rule, finding, crossing or review target ID")
     try:
         data = RdcAPI().execute(RdcRequest(action, ws, itf, project_root, selector,
-            message or "", reviewer or "", reference or "")).as_dict()
+            message or "", reviewer or "", reference or "", sdc=sdc)).as_dict()
     except (OSError, ValueError, RuntimeError, KeyError) as exc:
         raise click.ClickException(str(exc)) from exc
     if as_json:

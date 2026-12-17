@@ -1,5 +1,5 @@
 """Measure accepted-edge latency and initiation interval in both equalizer modes."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 from ..equalizer import EqualizerConfig, FixedAdaptiveEqualizer, configuration, program, check_snapshot
 
 

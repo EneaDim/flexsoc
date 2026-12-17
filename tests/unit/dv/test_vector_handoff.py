@@ -1,4 +1,5 @@
 """Exercise the explicit handoff without invoking native ASIC producers."""
+from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support, require_support
 from pathlib import Path
 
 import pytest
@@ -123,6 +124,7 @@ def test_dsp_fixture_replays_native_model_artifact(tmp_path, profile, case, sour
     store.publish("record", "design/rtl/csr/py", {bank.relative_to(trial).as_posix(): bank for bank in banks},
                   {regmap.relative_to(trial).as_posix(): regmap})
     scenarios = trial / "dv/rtl/functional/scenarios"
+    prepare_support(scenarios.parent)
     scenario = load_scenario(scenarios, case, seed=1)
     assert scenario.model_vector == transferred
     assert scenario.inputs[source_stream] == wire_records(transferred.data["inputs"][source_stream])
@@ -147,7 +149,8 @@ def test_dsp_fixture_replays_native_model_artifact(tmp_path, profile, case, sour
     tb = trial / "dv/rtl/functional/interfaces/tlul/tb/cocotb/demo_tb.py"
     tb.parent.mkdir(parents=True)
     tb.write_text("# Authored TB contract\n")
-    store.publish("accept", "dv/rtl/tb/tlul/cocotb", {tb.relative_to(trial).as_posix(): tb})
+    store.publish("accept", "dv/rtl/tb/tlul/cocotb",
+                  {p.relative_to(trial).as_posix(): p for p in (tb, *require_support(scenarios.parent))})
     gls = GlsTask(GlsRequest(action="run", run_dir=trial, interface="tlul", test=case))
     inputs = {}
     gls.prepare({"test": case, "seed": 1}, None, {}, {"parameters": parameters}, inputs, {})

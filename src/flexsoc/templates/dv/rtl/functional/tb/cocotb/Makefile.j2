@@ -45,14 +45,14 @@ endif
 ifeq ($(filter clean veryclean distclean,$(MAKECMDGOALS)),)
   ifneq ($(GATES),yes)
     ifeq ($(strip $(FLEXSOC_FILELIST)),)
-      $(error Missing FLEXSOC_FILELIST; run fx rtest --run)
+      $(error Supply FLEXSOC_FILELIST with the native RTL source list)
     endif
     COMPILE_ARGS += -f $(FLEXSOC_FILELIST)
   endif
 endif
 # 4. Scenario identity, result paths and waveforms.
 export COCOTB_RESULTS_FILE ?= $(abspath results.xml)
-TEST_NAME ?= smoke
+TEST_NAME ?= functional
 SEED ?= 1
 HDL_COVERAGE ?= 0
 COVERAGE_FILE ?= $(abspath ../../coverage/cocotb/$(TEST_NAME).dat)
@@ -86,13 +86,13 @@ export FLEXSOC_ARTIFACTS ?= $(abspath $(dir $(COCOTB_RESULTS_FILE)))
 export COCOTB_RANDOM_SEED := $(SEED)
 export FLEXSOC_SCENARIOS := $(abspath ../../../../scenarios)
 export FLEXSOC_REGMAP ?= $(abspath ../../../../../../../design/rtl/csr/py/<<: top :>>_regmap.py)
-export PYTHONPATH := $(PWD):$(PYTHONPATH)
+export PYTHONPATH := $(PWD):$(abspath ../../../..):$(PYTHONPATH)
 FLEXSOC_TB_SOURCE ?= $(abspath <<: top :>>_tb.sv)
 VERILOG_SOURCES += $(FLEXSOC_TB_SOURCE)
 
 # 7. Delegate the actual simulator invocation to installed Cocotb.
 COCOTB_MAKEFILES := $(shell cocotb-config --makefiles 2>/dev/null)
 ifeq ($(strip $(COCOTB_MAKEFILES)),)
-  $(error cocotb is not installed in this environment; run: uv sync)
+  $(error Install the required Cocotb and simulator dependencies in this environment)
 endif
 include $(COCOTB_MAKEFILES)/Makefile.sim

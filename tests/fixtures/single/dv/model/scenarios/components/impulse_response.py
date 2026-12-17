@@ -1,9 +1,9 @@
 """Impulse response and signed rounding against hand-computed FIR outputs."""
+import json
 import os
 from dataclasses import asdict
 from pathlib import Path
 
-from flexsoc.tasks.dv.vectors import write_vectors
 from demo_model import EqualizerConfig, FixedAdaptiveEqualizer
 from dsp_model.arithmetic.fixed import round_shift
 from dsp_model.filtering.fir import fir_sample
@@ -53,7 +53,7 @@ def verify():
     # RTL test. Keep the existing four-point engineering plot unchanged.
     artifacts = os.environ.get("FLEXSOC_MODEL_ARTIFACTS")
     if artifacts:
-        write_vectors(Path(artifacts), {
+        data = {
             "schema": 1,
             "case": SCENARIO,
             "seed": 1,  # This known-answer test is deterministic.
@@ -70,4 +70,9 @@ def verify():
                     "records": [{"result": result} for result in expected],
                 },
             },
-        })
+        }
+        path = Path(artifacts) / "vectors" / f"{data['case']}-{data['seed']}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("x", encoding="utf-8") as stream:
+            json.dump(data, stream, indent=2, sort_keys=True, allow_nan=False)
+            stream.write("\n")

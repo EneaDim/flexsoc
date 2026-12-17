@@ -5,7 +5,7 @@ from pathlib import Path
 from flexsoc.tasks.core.asic import StageResult, current_external, require_files
 from flexsoc.tasks.signoff.common import AnalysisRequest, AnalysisTask
 from flexsoc.tasks.signoff.opensta import context, execute_sta
-from flexsoc.tasks.signoff.power import instance_power, power_report
+from flexsoc.tasks.signoff.power import read_instance_power, power_report
 
 
 @dataclass(frozen=True)
@@ -24,7 +24,7 @@ def run_power_analysis(work: Path, values: dict) -> dict:
     result = power_report(work, values, activity=True)
     per_cell = work / "instance_power.rpt"
     require_files(per_cell)
-    instances = instance_power(per_cell.read_text(encoding="utf-8"))
+    instances = read_instance_power(per_cell)
     negative_internal = sum(row["internal_w"] < 0 for row in instances.values())
     negative_total = sum(row["total_w"] < 0 for row in instances.values())
     result.update(instance_report=str(per_cell), instance_count=len(instances),

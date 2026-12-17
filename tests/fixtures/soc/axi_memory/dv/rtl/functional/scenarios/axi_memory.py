@@ -1,5 +1,5 @@
 """Drive real AXI pins with the pinned Cocotb AXI BFM; check the RTL memory."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 
 RAM = 0x80000000
 PERIPHERAL = 0x10000000

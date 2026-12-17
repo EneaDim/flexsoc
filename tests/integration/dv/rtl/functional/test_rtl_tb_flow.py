@@ -19,6 +19,7 @@ from flexsoc.interfaces.cli.main import FlexSoCCLI
 @pytest.mark.parametrize("profile,interface", (
     ("single", "axi_lite"),
     ("single", "reg_iface"),
+    ("single", "tlul"),
     ("multi", "axi_lite"),
 ))
 def test_real_rtl_testbench_and_python_csr_master(tmp_path, monkeypatch, capsys,
@@ -68,6 +69,7 @@ def test_real_rtl_testbench_and_python_csr_master(tmp_path, monkeypatch, capsys,
     execute("model", "--validate")
     execute("mtest", "--validate")
     execute("mtest", "--run")
+    execute("rtest", "--setup")
     execute("rtest", "--validate")
 
     execute("rtest", "--validate")

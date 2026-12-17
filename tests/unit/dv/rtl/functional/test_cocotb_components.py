@@ -20,11 +20,38 @@ def test_scoreboard_compares_actual_values_and_masks():
 def test_generated_scaffold_imports_shared_runtime():
     """Only structural bindings are rendered into the authored workspace."""
     source = templates.render("dv/rtl/functional/tb/cocotb/tb.py.j2", clocks=[],
-        resets=[], csr_bindings=[], driver_class="RegIfaceDriver", bindings=[], inputs="()", outputs="()")
+        resets=[], csr_bindings=[], driver_class="RegIfaceDriver", input_bindings=[], output_bindings=[], inputs="()", outputs="()")
     ast.parse(source)
-    assert "from flexsoc.tasks.dv.rtl.functional.tests import Testbench" in source
+    assert "from support import Testbench" in source
     assert "await ScenarioRunner().run(dut, build_tb)" in source
     assert "drivers." not in source and ".vec" not in source
+
+
+@pytest.mark.parametrize("driver_class", ("RegIfaceDriver", "TLULDriver", "AXILiteDriver"))
+def test_rendered_tb_groups_real_bindings_and_scoreboard(driver_class):
+    """Render complete conditional sections without invented DUT interfaces."""
+    source = templates.render(
+        "dv/rtl/functional/tb/cocotb/tb.py.j2",
+        clocks=[("'clk'", 10000, "True")],
+        resets=[("'main'", "'clk'", "'rst_n'", "True")],
+        csr_bindings=[dict(name="'ctrl'", clock="'clk'", reset="'rst_n'", active_low="True")],
+        driver_class=driver_class,
+        input_bindings=[dict(name="'source'", clock="'clk'", valid="'in_valid'",
+                             ready="None", fields="{'data': 'in_data'}")],
+        output_bindings=[dict(name="'sink'", clock="'clk'", valid="'out_valid'",
+                              ready="'out_ready'", fields="{'result': 'out_data'}")],
+        inputs="('in_valid', 'in_data', 'out_ready')", outputs="('out_valid', 'out_data')",
+    )
+    ast.parse(source)
+    sections = ("Testbench and scoreboard", "Clock and reset", "CSR control",
+                "Input driving", "Output monitoring", "Simulation entry point")
+    assert [source.index(section) for section in sections] == sorted(source.index(section) for section in sections)
+    assert "scoreboard=scoreboard" in source
+    assert f"from support import {driver_class}" in source
+    assert ("reset=getattr(dut, 'rst_n')" in source) == (driver_class == "AXILiteDriver")
+    assert "'source', direction='input'" in source
+    assert "'sink', direction='output'" in source
+    assert "from flexsoc" not in source
 
 
 def test_measurement_checks_bounds_and_actual_failure():
@@ -115,16 +142,26 @@ def test_stream_binding_keeps_independent_monitor_and_pin_ownership(ready):
                       ready="in_ready", fields={"data": "in_data"})
 
 
-def test_generic_scenario_template_is_explicit_and_unfinished():
+def test_generic_scenario_template_is_explicit_and_unfinished(tmp_path):
     """Render the real template; it must not accept an empty fake test."""
     source = templates.render("dv/rtl/functional/tests/scenario.py.j2", top="demo",
         clock_names=["clk"], csr_names=[], input_interfaces=["source"],
-        output_interfaces=["sink"])
-    namespace = {}
-    exec(compile(source, "functional.py", "exec"), namespace)
-    assert namespace["sequence"].__annotations__["tb"] is RuntimeTestbench
+        output_interfaces=["sink"], interface_fields={"source": ["data"], "sink": ["result"]})
+    assert '"source": None,  # data' in source
+    assert '"sink": None,  # result' in source
+    assert "await tb.send(\"source\")" in source
+    assert "await tb.wait_checked(\"sink\")" in source
+    assert "Register(" not in source
+    from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support
+    from flexsoc.tasks.dv.rtl.functional.scenario import load_scenario
+    root = tmp_path / "dv/rtl/functional"
+    prepare_support(root)
+    scenarios = root / "scenarios"
+    scenarios.mkdir()
+    (scenarios / "__init__.py").write_text("")
+    (scenarios / "functional.py").write_text(source)
     with pytest.raises(NotImplementedError, match="independent expected results"):
-        namespace["build"]()
+        load_scenario(scenarios, "functional")
 
 
 def test_register_paths_and_legacy_calls_share_one_access_path():

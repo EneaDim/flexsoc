@@ -1,5 +1,5 @@
 """Verify concurrent events and reset from an active state against the model."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 from fsm_ip_model import inputs, outputs, step
 
 

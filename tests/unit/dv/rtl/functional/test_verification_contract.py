@@ -1,4 +1,6 @@
 """Verify the authored Ethernet closure plans, without simulating a DUT."""
+from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support
+from dataclasses import asdict
 import binascii
 import hashlib
 import shutil
@@ -18,7 +20,16 @@ HISTORICAL = {"TP-AB-FCS", "TP-AB-TX", "TP-AB-RX", "TP-AB-PHY"}
 GATE_ALLOCATIONS = {"TP-CDC", "TP-L2"}
 
 
-def test_native_allocations_preserve_gate_ownership():
+@pytest.fixture
+def scenario_folder(tmp_path):
+    """Generate local support beside a copy of the authored scenarios."""
+    folder = tmp_path / "dv/rtl/functional/scenarios"
+    shutil.copytree(SCENARIOS, folder)
+    prepare_support(folder.parent)
+    return folder
+
+
+def test_native_allocations_preserve_gate_ownership(scenario_folder):
     """Every scenario is allocated; historical comparisons and native gates are distinct."""
     plan = SpecDocuments(ROOT / "spec").read()["testplan"]
     names = {path.stem for path in scenario_sources(SCENARIOS)}
@@ -36,16 +47,16 @@ def test_native_allocations_preserve_gate_ownership():
     assert all(row["verification_status"] == "NOT_CLOSED" for row in requirements["historical_requirements"])
     assert plan["TP-FPGA"]["level"] == "L5"
     for name in NEW:
-        case = load_scenario(SCENARIOS, name)
+        case = load_scenario(scenario_folder, name)
         assigned = {req for row in plan.values() if name in row["rtl_tests"] for req in row["requirements"]}
         assert case.requirements and set(case.requirements) <= assigned
 
 
 @pytest.mark.parametrize("name", sorted(NEW))
-def test_new_plans_validate_against_real_interface_contract(name):
+def test_new_plans_validate_against_real_interface_contract(name, scenario_folder):
     """All new scenarios must build with actual declared fields, clocks and parameters."""
     config = fixture_settings("ethernet")
-    scenario = load_scenario(SCENARIOS, name, seed=7)
+    scenario = load_scenario(scenario_folder, name, seed=7)
     scenario.validate(clocks={domain["clock"] for domain in config["clock_domains"]},
                       interfaces=config["verification_interfaces"])
     assert scenario.name == name and scenario.seed == 7
@@ -60,12 +71,14 @@ def test_new_plans_validate_against_real_interface_contract(name):
 
 
 @pytest.mark.parametrize("name,mii", [("gmii_full_duplex", False), ("mii_full_duplex", True)])
-def test_full_duplex_vectors_are_independent_reproducible(name, mii):
+def test_full_duplex_vectors_are_independent_reproducible(name, mii, scenario_folder):
     """The two directions use distinct payloads and an independent CRC expectation."""
-    case = load_scenario(SCENARIOS, name, seed=7)
-    same = load_scenario(SCENARIOS, name, seed=7)
-    other = load_scenario(SCENARIOS, name, seed=8)
-    assert case.inputs == same.inputs and case.expected == same.expected
+    case = load_scenario(scenario_folder, name, seed=7)
+    same = load_scenario(scenario_folder, name, seed=7)
+    other = load_scenario(scenario_folder, name, seed=8)
+    assert case.inputs == same.inputs
+    assert {name: tuple(map(asdict, frames)) for name, frames in case.expected.items()} == {
+        name: tuple(map(asdict, frames)) for name, frames in same.expected.items()}
     assert case.inputs != other.inputs
     tx = bytes(item["data"] for item in case.inputs["packet_tx"])
     rx = bytes(item["data"] for item in case.expected["packet_rx"][0].records)
@@ -77,9 +90,9 @@ def test_full_duplex_vectors_are_independent_reproducible(name, mii):
         assert bytes(symbols) == b"\x55" * 7 + b"\xd5" + data + binascii.crc32(data).to_bytes(4, "little")
 
 
-def test_event_burst_vectors_and_clock_ratio():
+def test_event_burst_vectors_and_clock_ratio(scenario_folder):
     """The source emits multiple distinguishable errors between CSR observations."""
-    case = load_scenario(SCENARIOS, "event_burst", seed=7)
+    case = load_scenario(scenario_folder, "event_burst", seed=7)
     frames = case.expected["packet_rx"]
     assert len(frames) == 12
     assert sum(frame.records[-1]["error"] for frame in frames) == 8

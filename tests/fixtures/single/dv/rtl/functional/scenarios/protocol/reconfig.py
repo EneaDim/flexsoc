@@ -1,5 +1,5 @@
 """Commit a new independent filter epoch after the old output is checked."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 from ..equalizer import EqualizerConfig, FixedAdaptiveEqualizer, configuration, program, check_snapshot
 
 

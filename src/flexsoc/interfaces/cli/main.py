@@ -33,6 +33,7 @@ COMMANDS = {
     'lint': ('dv.rtl.lint.command', 'LintCLI', 'Run selected RTL analyzers and inspect diagnostics'),
     'cdc': ('dv.rtl.cdc.command', 'CdcCLI', 'Screen clock crossings from the saved graph'),
     'rdc': ('dv.rtl.rdc.command', 'RdcCLI', 'Screen reset crossings from the saved graph'),
+    'dft': ('dv.rtl.dft.command', 'DftCLI', 'Screen pre-scan shift-mode RTL testability'),
     'tb': ('dv.rtl.functional.tb', 'TBCLI', 'Prepare and validate Cocotb testbench structure'),
     'rtest': ('dv.rtl.functional.command', 'RTLTestsCLI', 'Validate and execute functional RTL scenarios'),
     'coverage': ('dv.rtl.functional.coverage', 'CoverageCLI', 'Aggregate recorded instrumented Verilator coverage'),
@@ -134,7 +135,7 @@ class FlexSoCCLI:
         logged_actions = {"--run", "--fetch", "--top", "--rtl", "--reg", "--doc", "--sw", "--export", "--py", "--wave", "--report", "--clean"}
         if args[0] in {"mtest", "rtest"}:
             logged_actions.add("--view")
-        if args[0] in {"tb", "rtest", "lint", "coverage", "cdc", "rdc", "formal"}:
+        if args[0] in {"tb", "rtest", "lint", "coverage", "cdc", "rdc", "dft", "formal"}:
             logged_actions.update({"--setup", "--validate"})
         elif args[0] in {"rtl", "csr", "graph", "flist", "sdc", "soc"}:
             logged_actions.add("--validate")

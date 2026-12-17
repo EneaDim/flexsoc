@@ -1,16 +1,16 @@
 """Replay the verified Model impulse through the actual RTL transport."""
 from pathlib import Path
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
-from flexsoc.tasks.dv.vectors import load_verified_vectors, wire_records
+from support import Scenario, StreamExpectation, Testbench
+from support.export import read_vectors, wire_records
 from ..equalizer import EqualizerConfig, FixedAdaptiveEqualizer, check_snapshot, configuration
 
 
 def build(seed=1):
     """Use the Model artifact as the output oracle, never the RTL response."""
-    # 1. Load the verified Model workload and check the hardware data format.
+    # 1. Load the portable Model workload and check the hardware data format.
     run = Path(__file__).resolve().parents[5]
-    vector = load_verified_vectors(run, "impulse_response", seed)
+    vector = read_vectors(run, "impulse_response", seed)
     data = vector.data
     numeric = dict(data["configuration"])
     taps = tuple(numeric.pop("initial_taps"))

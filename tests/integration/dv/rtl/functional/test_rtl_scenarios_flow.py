@@ -41,7 +41,7 @@ def _scaffold(tmp_path, monkeypatch, profile):
     for args in (('csr', '--validate'), ('csr', '--py'),
                  ('model', '--validate'),
                  ('mtest', '--run'),
-                 ('rtest', '--validate')):
+                 ('rtest', '--setup'), ('rtest', '--validate')):
         assert cli(list(args)) == 0, args
     return cli, run
 

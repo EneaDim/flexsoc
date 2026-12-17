@@ -58,3 +58,22 @@ def test_measurements_are_grouped_from_sealed_control_events(tmp_path):
     assert 'Measured acceptance criteria' in html and '&lt;latency_ps&gt;' in html
     assert '90 .. 100' in html and '90 .. 101' in html
     assert '<td>3</td><td>1</td><td class="FAIL">FAIL</td>' in html
+
+
+def test_mixed_numeric_and_exact_expected_ordinals(tmp_path):
+    """Never align an exact-only expected subset with all observed transactions."""
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"vectors": {"out": {"fields": {"data": 8}, "format": "hex"}}}))
+    paths = {config}
+    for category, name, content in (("expected", "out.vec", "02\n"),
+                                    ("actual", "out.vec", "01\n02\n"),
+                                    ("expected", "out.numeric.jsonl", '{"ordinal":0}\n')):
+        folder = tmp_path / category
+        folder.mkdir(exist_ok=True)
+        path = folder / name
+        path.write_text(content)
+        paths.add(path)
+    html = explorers(tmp_path, paths)
+    assert "Numerical reference" in html
+    dataset = json.loads(re.search(r'<script type="application/json">(.*?)</script>', html)[1])
+    assert dataset["records"] == {"actual": [["1"], ["2"]]}

@@ -1,13 +1,13 @@
 """Functional Ethernet tests, using independent expected packet outcomes."""
 
 import binascii
+import json
 import os
 import random
 from pathlib import Path
 
 import pytest
 
-from flexsoc.tasks.dv.vectors import write_vectors
 
 from ethernet_model import (
     PREAMBLE,
@@ -293,7 +293,7 @@ def test_gmii_pad_1000():
         def wire_records(frame_bytes):
             return [{"data": byte, "error": 0} for byte in frame_bytes]
 
-        write_vectors(Path(artifacts), {
+        data = {
             "schema": 1, "case": scenario.name, "seed": 1,
             "configuration": {"speed": scenario.speed_mbps, "length": len(scenario.body),
                               "padding": scenario.padding, "ifg": scenario.ifg,
@@ -302,7 +302,12 @@ def test_gmii_pad_1000():
                        "wire_rx": {"fields": wire_fields, "records": wire_records(expected_wire)}},
             "expected": {"wire_tx": {"fields": wire_fields, "records": wire_records(expected_wire)},
                          "packet_rx": {"fields": packet_fields, "records": packet_records(expected_body)}},
-        })
+        }
+        path = Path(artifacts) / "vectors" / f"{data['case']}-{data['seed']}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("x", encoding="utf-8") as stream:
+            json.dump(data, stream, indent=2, sort_keys=True, allow_nan=False)
+            stream.write("\n")
 
 
 def test_mii_100():

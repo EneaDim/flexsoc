@@ -87,3 +87,21 @@ def test_imported_rtl_ownership(tmp_path):
                         ("design/rtl/dependencies/packages/gpio/1.0.0/design/rtl/gpio.sv", "ip"),
                         ("design/rtl/interfaces/axi_lite/xbar/xbar_main.sv", "ip")):
         assert LintBackend.ownership(str(run / path), project, run) == owner
+
+
+def test_normalization_resolves_source_once(tmp_path, monkeypatch):
+    project, run = tmp_path / "project", tmp_path / "run"
+    project.mkdir()
+    run.mkdir()
+    backend = LintBackend("demo")
+    original = backend.absolute_source
+    calls = []
+    def resolve(file, project, run):
+        calls.append(file)
+        return original(file, project, run)
+    monkeypatch.setattr(backend, "absolute_source", resolve)
+    for file in ("", "file:", "file://" + str(run / "rtl.sv"), "unknown.sv"):
+        row = backend._entry("slang", file, 1, 2, "inferred-latch", "warning", "message", project, run)
+        assert row["file"] == backend._file(file, project, run)
+        assert row["owner"] == backend.ownership(file, project, run)
+    assert len(calls) == 4

@@ -93,7 +93,14 @@ def explorers(output: Path, sealed: set[Path]) -> str:
                 fields = info["fields"]
                 suffix = {"hex": ".vec", "jsonl": ".jsonl"}[info["format"]]
                 records, truncated, times = {}, [], {}
+                numerical = output / "expected" / f"{name}.numeric.jsonl" in sealed
+                if numerical:
+                    parts.append(f'<p>Numerical reference — {escape(name)}: see the sealed '
+                                 'numerical expectations and comparison policy below. '
+                                 'Raw actual codes are shown without an expected overlay.</p>')
                 for category in ("inputs", "requested", "accepted", "expected", "actual"):
+                    if numerical and category == "expected":
+                        continue
                     path = output / category / (name + suffix)
                     if path not in sealed:
                         continue

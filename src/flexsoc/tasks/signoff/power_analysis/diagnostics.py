@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from flexsoc.tasks.core.evidence.store import EvidenceStore
-from flexsoc.tasks.signoff.power import instance_power
+from flexsoc.tasks.signoff.power import read_instance_power
 
 
 def trace_declarations(path: Path, scope: str, instances: set[str]) -> dict:
@@ -104,7 +104,7 @@ def inspect_activity(root: Path, details: dict) -> dict:
         if wave.suffix.lower() != ".vcd":
             raise ValueError("VCD header diagnostics require a VCD trace")
         cells = recorded(details["instance_report"])
-        instances = set(instance_power(cells.read_text(encoding="utf-8")))
+        instances = set(read_instance_power(cells))
         return {"status": "OBSERVED", "wave": str(wave), "report": str(report),
                 **trace_declarations(wave, values["activity_scope"][0], instances)}
     except (OSError, ValueError, TypeError) as exc:

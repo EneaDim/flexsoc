@@ -41,7 +41,7 @@ class RTLVerification:
                 return ()
             raise FileNotFoundError(f"RTL scenarios package missing: {self.scenarios}")
         files = rtl_scenario_files(self.scenarios)
-        if (self.scenarios / "__init__.py") not in files or len(files) < 2:
+        if (self.scenarios / "__init__.py") not in files or sum(path.is_relative_to(self.scenarios) for path in files) < 2:
             raise ValueError("RTL scenarios must contain an __init__.py and test modules")
         if any(path.is_symlink() or not path.is_file() for path in files):
             raise ValueError("unsafe RTL scenario module")

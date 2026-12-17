@@ -1,5 +1,5 @@
 """Check two GMII frames with a configured inter-frame gap."""
-from flexsoc.tasks.dv.rtl.functional.tests import Register, Scenario, StreamExpectation, Testbench
+from support import Register, Scenario, StreamExpectation, Testbench
 from .common import link_clocks, packet_vectors
 
 

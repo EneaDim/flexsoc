@@ -26,20 +26,24 @@ def mapped_qor(document: dict, top: str, liberty: Path) -> dict:
             raise ValueError(f"duplicate Liberty cell {name}")
         library[name] = (area, kind)
 
+    active: set[str] = set()
+
     @lru_cache(maxsize=None)
-    def leaves(module: str, ancestors: tuple[str, ...] = ()) -> Counter:
+    def leaves(module: str) -> Counter:
         """Expand only design hierarchy; do not expand Liberty black boxes."""
-        if module in ancestors:
+        if module in active:
             raise ValueError(f"recursive mapped hierarchy: {module}")
+        active.add(module)
         counts = Counter()
         for cell in modules[module].get("cells", {}).values():
             kind = cell["type"]
             attrs = modules.get(kind, {}).get("attributes", {})
             blackbox = any(str(attrs.get(key, "0")).strip("0") for key in ("blackbox", "whitebox"))
             if kind not in library and kind in modules and not blackbox:
-                counts.update(leaves(kind, (*ancestors, module)))
+                counts.update(leaves(kind))
             else:
                 counts[kind] += 1
+        active.remove(module)
         return counts
 
     counts = leaves(top)

@@ -32,3 +32,12 @@ def test_invalid_payload_and_unsafe_destination(tmp_path):
     with pytest.raises(ValueError, match="unsafe"):
         write_report(tmp_path / "alias/new", report("x", "x", {}, []))
     assert not (tmp_path / "new").exists()
+
+
+def test_export_exact_bytes_for_large_payload(tmp_path):
+    data = report("probe", "Example", {"rows": [{"n": i, "s": "<>&"} for i in range(1000)]}, [])
+    expected_html = render(data).encode()
+    expected_json = (json.dumps(data, indent=2, ensure_ascii=True, allow_nan=False) + "\n").encode()
+    write_report(tmp_path / "review", data)
+    assert (tmp_path / "review/index.html").read_bytes() == expected_html
+    assert (tmp_path / "review/report.json").read_bytes() == expected_json

@@ -1,7 +1,7 @@
 """Use a smaller elaborated tap count and a distinct committed configuration."""
 from dataclasses import asdict
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 from ..equalizer import EqualizerConfig, check_snapshot, configuration, predict
 
 

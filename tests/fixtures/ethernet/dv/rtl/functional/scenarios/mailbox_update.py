@@ -1,5 +1,5 @@
 """Check coherent TX configuration updates while an actual frame is in flight."""
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 from .common import check_events, configure_link, link_clocks, packet_vectors
 
 

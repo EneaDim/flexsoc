@@ -1,4 +1,5 @@
 """Verify the selected upstream source closure and generated first-boot profile."""
+from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support
 from tests.support.paths import REPOSITORY as TEST_REPOSITORY
 import json
 import shutil
@@ -103,6 +104,7 @@ def test_ibex_scenario_contract(tmp_path):
     for name in ("ibex_boot.py", "ibex_smoke.py", "_uart_timing.py"):
         shutil.copyfile(FIXTURE / relative / name, root / name)
     shutil.copyfile(FIXTURE.parent / "uart_tlul" / relative / "host_system.py", root / "_uart_peer.py")
+    prepare_support(root.parent)
     assert {source.stem for source in scenario_sources(root)} == {"ibex_boot", "ibex_smoke"}
     timing = run_path(str(root / "_uart_timing.py"))
     assert timing["BIT_CYCLES"] == round((1 << 20) / timing["NCO"])

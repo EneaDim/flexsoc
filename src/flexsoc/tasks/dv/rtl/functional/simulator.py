@@ -155,6 +155,10 @@ class Simulator:
             "seed": self.verification.request.seed, "attempt": uuid.uuid4().hex,
             "runtime_sources_sha256": {name: EvidenceStore(self.verification.run_dir).sha256(Path(__file__).with_name(name))
                                for name in ("tests.py", "scenario.py", "runtime.py", "simulator.py", "verification.py", "contract.py")},
+            "local_support_sha256": {
+                p.relative_to(self.verification.root).as_posix(): EvidenceStore(self.verification.run_dir).sha256(p)
+                for p in self.verification.source_files() if p.is_relative_to(self.verification.root / "support")
+            },
             "runtime_artifacts": [p.relative_to(output).as_posix() for p in
                                   (output / "config.json", output / "control.jsonl",
                                    *(p for category in ("inputs", "requested", "accepted", "expected", "actual")

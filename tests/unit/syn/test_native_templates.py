@@ -59,10 +59,13 @@ def test_recipe_commands(profile):
 def test_yosys_commands_are_template_owned(physical_cells):
     """Render both native tie and buffer choices without opaque script strings."""
     text = templates.render("syn/yosys/synth_asic.ys.j2", top="demo", liberty="/tech/cells.lib",
-        preserved_json="/run/preserved.json", plot="", abc_script="/run/profile.abc",
+        gold_json="/run/gold.json", selection="/run/select.txt", selected="/run/selected.txt",
+        selection_count=2, plot="", abc_script="/run/profile.abc",
         constraints="/run/abc.constr", tie_hi=("HI", "Y") if physical_cells else (),
         tie_lo=("LO", "Y") if physical_cells else (), min_buffer=("BUF", "A", "Y") if physical_cells else (),
         raw_v="/run/demo.v", raw_json="/run/demo.json")
+    assert "read_json /run/gold.json" in text
+    assert "select -assert-count 2 %" in text and "setattr -set keep 1" in text
     assert "abc -keepff -liberty /tech/cells.lib -script /run/profile.abc -constr /run/abc.constr" in text
     assert ("hilomap -singleton -hicell HI Y -locell LO Y" in text) == physical_cells
     assert ("insbuf -buf BUF A Y" in text) == physical_cells

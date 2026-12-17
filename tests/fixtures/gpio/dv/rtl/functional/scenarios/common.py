@@ -1,6 +1,6 @@
 """GPIO checks based on independent pin values, not generated RTL internals."""
 from gpio_model import InterruptConfig, interrupt_value
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, Testbench
+from support import Scenario, Testbench
 import random
 
 CLK = "clk_i"

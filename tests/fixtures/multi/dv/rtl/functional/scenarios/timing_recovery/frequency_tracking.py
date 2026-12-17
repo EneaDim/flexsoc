@@ -2,7 +2,7 @@
 from dataclasses import asdict
 import numpy as np
 
-from flexsoc.tasks.dv.rtl.functional.tests import Scenario, StreamExpectation, Testbench
+from support import Scenario, StreamExpectation, Testbench
 from ..timing import TimingConfig, check_snapshot, configuration, predict
 from ..utilities.stimulus import qpsk
 

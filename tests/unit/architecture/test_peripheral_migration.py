@@ -1,5 +1,7 @@
 """Check actual authored configuration, specification links and scenario plans."""
+from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support
 import json
+import shutil
 
 import pytest
 from scripts.run_ip_flow import FIXTURES, fixture_languages
@@ -27,6 +29,11 @@ def test_peripheral_sources(tmp_path, monkeypatch, profile, count):
         from tests.support.rtl import author_ethernet_replay
 
         folder = author_ethernet_replay(run)
+    else:
+        folder = run / "dv/rtl/functional/scenarios"
+        shutil.copytree(root / "dv/rtl/functional/scenarios", folder)
+        shutil.copytree(root / "design/model", run / "design/model")
+    prepare_support(folder.parent)
     for name in names:
         scenario = load_scenario(folder, name)
         scenario.validate(clocks={domain["clock"] for domain in config["clock_domains"]},
@@ -57,12 +64,15 @@ def test_peripheral_sources(tmp_path, monkeypatch, profile, count):
     ("fifo_reset", (("WDATA", 0x34, 0x10002), ("FIFO_CTRL", 1, 2), ("FIFO_CTRL", 2, 0))),
     ("host_ownership", (("FIFO_CTRL", 1, 0),)),
 ))
-def test_uart_registered_fifo_effects(name, checkpoints):
+def test_uart_registered_fifo_effects(name, checkpoints, tmp_path):
     """The bus response can precede a registered FIFO write or clear effect."""
     import asyncio
     from unittest.mock import AsyncMock, call
 
-    folder = FIXTURES / "uart/dv/rtl/functional/scenarios"
+    folder = tmp_path / "dv/rtl/functional/scenarios"
+    shutil.copytree(FIXTURES / "uart/dv/rtl/functional/scenarios", folder)
+    shutil.copytree(FIXTURES / "uart/design/model", tmp_path / "design/model")
+    prepare_support(folder.parent)
     scenario = load_scenario(folder, name)
     ctx = AsyncMock()
     asyncio.run(scenario.sequence(ctx))
@@ -73,12 +83,15 @@ def test_uart_registered_fifo_effects(name, checkpoints):
         ]
 
 
-def test_uart_host_boot_sequence():
+def test_uart_host_boot_sequence(tmp_path):
     """The autonomous host scenario never uses the device CSR interface."""
     import asyncio
     from unittest.mock import AsyncMock, call
 
-    folder = FIXTURES / "uart/dv/rtl/functional/scenarios"
+    folder = tmp_path / "dv/rtl/functional/scenarios"
+    shutil.copytree(FIXTURES / "uart/dv/rtl/functional/scenarios", folder)
+    shutil.copytree(FIXTURES / "uart/design/model", tmp_path / "design/model")
+    prepare_support(folder.parent)
     scenario = load_scenario(folder, "host_boot")
     assert scenario.rtl_parameters == {"EnableHost": 1}
     assert scenario.timeout_us >= 3000

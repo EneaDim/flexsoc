@@ -1,4 +1,5 @@
 """Exercise the actual AXI Full producer and reusable vertical RTL stages."""
+from flexsoc.tasks.dv.rtl.functional.support_files import prepare_support
 from tests.support.paths import REPOSITORY as TEST_REPOSITORY
 import json
 import shutil
@@ -78,9 +79,13 @@ def test_axi_full_native_elaboration(tmp_path, width, buffered, single):
     assert not (run / ".fx/evidence/config").exists()
 
 
-def test_axi_memory_scenario_contract():
+def test_axi_memory_scenario_contract(tmp_path):
     """Validate the real authored scenario without substituting a simulator."""
-    scenario = load_scenario(FIXTURE / "dv/rtl/functional/scenarios", "axi_memory")
+    import shutil
+    folder = tmp_path / "dv/rtl/functional/scenarios"
+    shutil.copytree(FIXTURE / "dv/rtl/functional/scenarios", folder)
+    prepare_support(folder.parent)
+    scenario = load_scenario(folder, "axi_memory")
     scenario.validate(clocks={"clk_i"}, interfaces={})
     assert not scenario.csr_config and not scenario.rtl_parameters
 

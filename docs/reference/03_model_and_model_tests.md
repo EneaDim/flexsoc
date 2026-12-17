@@ -372,13 +372,13 @@ a floating-point wire value. For example:
 ```
 
 This abbreviated schema example is not the complete authored Single vector.
-An authored Python test calls
-`flexsoc.tasks.dv.vectors.write_vectors(artifact_dir, data)` after checking its
-independent expected results, where `artifact_dir` is the path obtained from
-`FLEXSOC_MODEL_ARTIFACTS`. The writer validates the schema and rejects
-unsafe destinations and duplicate exports. The test runner, not the writer,
-establishes the native PASS. A consumer uses
-`load_verified_vectors(run_dir, case, seed, runner="python")`; this requires
+An authored Model Test writes a portable JSON document to
+`$FLEXSOC_MODEL_ARTIFACTS/vectors/<case>-<seed>.json` after checking independent
+expected results. Use exclusive creation to avoid duplicate exports. The Model
+Task validates the schema and filename before publishing its overall result.
+No RTL setup or backend import is required to author this data. An RTL scenario
+reads it with `support.export.read_vectors`; the framework independently uses
+`load_verified_vectors(run_dir, case, seed, runner="python")`, which requires
 RECORDED/CLEAN/VERIFIED execution Evidence, overall PASS, the matching passing
 case and runner exit, sealed summary and exact vector. It returns data and
 all workspace-owned dependency files. `wire_records` converts already validated
@@ -633,3 +633,32 @@ or CDC simulation; use the [RTL explorer](06_functional_verification.md#result-r
 2. How do boundary values and quantization influence the choice of test vectors?
 
 **➡️ Continue:** [Next reference chapter](04_rtl_design.md).
+
+### Numerical vector implementation
+
+The portable schema-1/2 validation, exact wire encoding and writer are implemented
+in the pure `templates/dv/rtl/functional/support/export.py` template, without a dependency on framework tasks. The existing
+`flexsoc.tasks.dv.vectors` reader verifies the sealed Model Test result and
+returns its source closure; it does not duplicate numerical validation.
+Authored Model tests write JSON directly under the selected runner
+`vectors/` directory, without importing FlexSoC. The Model Tests Task validates
+the portable file before recording the result; malformed vector exports prevent
+a PASS even if the native test process succeeded. Local RTL support reads the
+portable data without importing the backend. A standalone vector file by itself
+is not Model Evidence. The authored Python Model test can also run directly
+with native pytest: execute its actual test entry point from `design/model`,
+with `FLEXSOC_MODEL_ARTIFACTS` pointing to an empty runner output directory.
+When executing independently of FlexSoC, there is no Model seal or framework
+PASS; use `mtest --run` to record the verified producer closure. Numerical
+and exact output data use the same schema for standalone and framework runs.
+
+Schema 2 retains the schema-1 configuration and exact input format. Expected
+fields may additionally declare `fractional_bits`, `atol` and `rtol` alongside
+`width` and `signed`. Their records contain finite mathematical references,
+not quantized codes. The tolerance is in reference units and is nonnegative.
+Exact fields keep the original two-key format. `StreamExpectation.from_vector`
+converts exact fields and retains numerical references and their comparison
+policy. `wire_records` intentionally rejects numerical expected streams.
+The numerical format and independent oracle do not by themselves establish
+Model PASS or RTL PASS. See the functional verification chapter for decoding
+and comparison semantics.

@@ -55,10 +55,13 @@ def render(document: dict) -> str:
 def write_report(folder: Path, document: dict) -> None:
     """Create a new review directory; never replace existing reports or stage artifacts."""
     html = render(document)
-    content = json.dumps(document, indent=2, ensure_ascii=True, allow_nan=False) + "\n"
     folder = folder.absolute()
     if any(path.is_symlink() for path in (folder, *folder.parents)):
         raise ValueError("unsafe review destination")
     folder.mkdir(parents=True, exist_ok=False)
-    (folder / "report.json").write_text(content, encoding="utf-8")
+    # Do not keep the complete HTML and pretty JSON in memory simultaneously.
     (folder / "index.html").write_text(html, encoding="utf-8")
+    del html
+    with (folder / "report.json").open("w", encoding="utf-8") as stream:
+        json.dump(document, stream, indent=2, ensure_ascii=True, allow_nan=False)
+        stream.write("\n")

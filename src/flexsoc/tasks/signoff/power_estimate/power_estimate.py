@@ -5,7 +5,7 @@ from pathlib import Path
 from flexsoc.tasks.core.asic import StageResult, number
 from flexsoc.tasks.signoff.common import AnalysisRequest, AnalysisTask
 from flexsoc.tasks.signoff.opensta import context, execute_sta
-from flexsoc.tasks.signoff.power import instance_power, power_report
+from flexsoc.tasks.signoff.power import read_instance_power, power_report
 
 
 @dataclass(frozen=True)
@@ -29,7 +29,7 @@ def run_power_estimate(work: Path, values: dict, assumptions: dict) -> dict:
                   duty=assumptions["duty"])
     if values["instance_power"]:
         report = work / "instance_power.rpt"
-        instances = instance_power(report.read_text(encoding="utf-8"))
+        instances = read_instance_power(report)
         result.update(instance_report=str(report), instance_count=len(instances),
                       negative_total_instances=sum(row["total_w"] < 0 for row in instances.values()))
     return result
